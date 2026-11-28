@@ -44,8 +44,9 @@ export type { Lang, ReadAloudStats };
 
 /** The helper version with /tts/write (Adapted, Summary), ElevenLabs, /tts/play and the pronunciation folder. */
 const MIN_HELPER_VERSION = 12;
-/** The helper version that knows Adapted's simplifyLongFormulas (older ones ignore it). */
-const LONG_FORMULAS_HELPER_VERSION = 20;
+/** The helper version whose Adapted simplifyLongFormulas also covers long tables (older ones ignore
+ * the flag or simplify formulas only). */
+const LONG_FORMULAS_HELPER_VERSION = 23;
 export interface ReadAloudContext {
   remId: string;
   title: string;
@@ -213,11 +214,11 @@ export async function startWrite(
   mode: 'adapted' | 'summary',
   targetWords: number | null,
   instructions: string,
-  /** Adapted: say formulas too long to follow by ear by what they compute. */
+  /** Adapted: say formulas and tables too long to follow by ear by what they compute or give. */
   simplifyLongFormulas = false
 ): Promise<string> {
   if (simplifyLongFormulas) {
-    const problem = await helperProblem(LONG_FORMULAS_HELPER_VERSION, 'Simplifying long formulas');
+    const problem = await helperProblem(LONG_FORMULAS_HELPER_VERSION, 'Simplifying long formulas and tables');
     if (problem) throw new Error(problem);
   }
   const body = await postJSON<{ taskId?: string }>('/tts/write', {

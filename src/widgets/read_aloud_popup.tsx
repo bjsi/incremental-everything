@@ -483,10 +483,10 @@ export function ReadAloudPopup() {
             onChange={(e) => setSimplifyLongFormulas(e.target.checked)}
             disabled={busy}
           />
-          Simplify formulas too long to follow by ear
+          Simplify formulas and tables too long to follow by ear
           <span style={muted}>
-            : say what they compute and depend on, not every symbol (short ones are still read in
-            full)
+            : say what a formula computes and depends on, and what a table gives, its pattern and
+            a few values, not every symbol or cell (short ones are still read in full)
           </span>
         </label>
       )}

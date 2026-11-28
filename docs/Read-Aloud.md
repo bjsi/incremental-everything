@@ -30,9 +30,14 @@ An audio Rem and everything under it is never read again, so running Read aloud 
 
 In **Adapted** and **Summary**, press **Write the script with AI** (`⌘↵`), read the result, edit it if you like, then **Generate**. Formulas are read the way a teacher reads them: subscripts as “V sub A” in English and “V índice A” in Portuguese.
 
-### Long formulas { #long-formulas }
+### Long formulas and tables { #long-formulas }
 
-Adapted reads every formula in full. Tick **Simplify formulas too long to follow by ear** (Adapted only) and a formula with an integral, a sum, nested fractions or more than about a dozen symbols is said by what it computes and depends on instead: *the yaw moment comes out proportional to L squared, times a function of a, times the cosine of omega sub e t*, rather than every limit, `dx` and fraction. Short formulas (*F = m a*) are still read in full, and nothing is added that the note does not say. The checkbox is kept with the note's draft, and it needs the media-bridge helper at version 20 or later.
+Adapted reads every formula and table in full. Tick **Simplify formulas and tables too long to follow by ear** (Adapted only) and:
+
+- a formula with an integral, a sum, nested fractions or more than about a dozen symbols is said by what it computes and depends on: *the yaw moment comes out proportional to L squared, times a function of a, times the cosine of omega sub e t*, rather than every limit, `dx` and fraction. Short formulas (*F = m a*) are still read in full;
+- a table with more than about four rows of values, or more than about twelve numbers, is said by what it lists against what (ranges and units), the pattern the note gives or the values plainly show, at most three anchor values, and *the other values are in the table*. A short table, and a table of conditions (each row a value and when it applies, up to about ten rows), are still read, row by row as sentences.
+
+Nothing is added that the note does not say. The checkbox is kept with the note's draft, and it needs the media-bridge helper at version 23 or later (20 to 22 simplify formulas only).
 
 With **Also insert the summary text under the audio** (on by default), a Summary's text is also added under its audio Rem, headed *Summary of this document, written by AI*, with one Rem per line and the foreign terms in italics.
 

@@ -6,7 +6,9 @@ rems and skips as the Literal script, but formulas kept as LaTeX, italics as *x*
   - adapted: the whole note, content unchanged, made listenable (formulas and units in
     words, foreign terms marked, abbreviations expanded); with simplify_long_formulas (the
     popup's checkbox), a formula too long to follow by ear is said by what it computes and
-    depends on instead of symbol by symbol;
+    depends on instead of symbol by symbol, and a long table by what it gives, its pattern
+    and a few anchor values (LONG_FORMULAS + LONG_TABLES; the PSCPP Corpus Reader's audio
+    always adds both);
   - summary: a spoken summary of about a target number of words (the plugin sets it: a
     share of the note's length, capped by a maximum duration), plus the user's
     additional instructions. A summary more than 25 % over the target gets one retry
@@ -122,7 +124,7 @@ not in the note.""",
 }
 
 
-# Added to the Adapted task when the popup's "long formulas" checkbox is on.
+# Added to the Adapted task when the popup's "long formulas and tables" checkbox is on.
 LONG_FORMULAS = """\
 Long formulas are the one exception to keeping everything word for word. A listener \
 cannot follow a formula with an integral, a sum, nested fractions or more than about a \
@@ -136,6 +138,25 @@ $N(t) \\propto \\int_{-L/2}^{L/2} x \\sin(kx\\cos\\chi - \\omega_e t)\\,dx = \
 guinada, somando a força ao longo do casco, sai proporcional a L ao quadrado, vezes uma \
 função de a, vezes o cosseno de ômega índice e vezes t." Short formulas (F = m a, \
 k = 2 pi over L sub w) are still read in full."""
+
+# Added with LONG_FORMULAS (the same checkbox): a long table said by what it gives.
+LONG_TABLES = """\
+Long tables are not read out either. A listener cannot hold a grid of numbers, so a table \
+with more than about four rows of values, or more than about twelve numbers in all, is \
+never read row by row or cell by cell. Say instead, in one or two sentences, what it lists \
+against what, the range of its rows and columns, and the units; then the trend or pattern \
+the note gives or the values plainly show (what grows or falls with what), adding no \
+interpretation beyond that; then at most three values as anchors (the extremes, or a row \
+or value the note itself uses or names); and close by saying that the other values are in \
+the table ("the other values are in Table 2.7"). Still read in full: a short table (a few \
+rows of a few values), and a table of conditions whose rows are each a value and when it \
+applies, up to about ten rows, read as plain sentences. Example: for a table of C2 against \
+significant wave height (0.5 to 4 m) and ship length (75 m or less to 400 m), say "Table \
+two point seven gives C two for significant wave heights from half a metre to four metres \
+and ship lengths from 75 metres or less to 400 metres. C two grows with wave height and \
+falls with ship length: from zero for the longest ships in the lowest waves, to 0.40 for \
+ships of 75 metres or less in four-metre waves. The other values are in the table.\""""
+
 
 
 def task_text(mode: str) -> str:
@@ -156,7 +177,7 @@ def build_prompt(mode: str, source: str, lang: str, title: str,
               "language keeps that language and its prefix.")
     parts = [task_text(mode)]
     if mode == "adapted" and simplify_long_formulas:
-        parts.append(LONG_FORMULAS)
+        parts += [LONG_FORMULAS, LONG_TABLES]
     if mode == "summary" and target_words:
         parts.append(f"Length: about {target_words} words, never more. Any questions and answers "
                      "asked for below count within it. Leave out the less important details to "
@@ -420,7 +441,8 @@ def main() -> None:
     ap.add_argument("--words", type=int, help="summary target in words")
     ap.add_argument("--instructions", default="")
     ap.add_argument("--simplify-long-formulas", action="store_true",
-                    help="adapted: say long formulas by what they compute, not symbol by symbol")
+                    help="adapted: say long formulas by what they compute, not symbol by symbol, "
+                         "and long tables by what they give, not cell by cell")
     ap.add_argument("--prompt", action="store_true", help="print the prompt; no call")
     a = ap.parse_args()
     source = a.outline.read_text(encoding="utf-8")
