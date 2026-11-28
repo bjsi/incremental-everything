@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.261 - November 28th, 2026
+
+### ✨ Improved
+
+**Read Aloud → Adapted**: the checkbox is now **Simplify formulas and tables too long to follow by ear**. Besides long formulas, a long table (more than about four rows of values, or about twelve numbers) is said by what it lists against what, the pattern its values show, at most three anchor values, and *the other values are in the table*, instead of cell by cell. Short tables, and tables of conditions (each row a value and when it applies), are still read row by row. Needs the media-bridge helper at version 23.
+
+📖 [Read Aloud → Long formulas and tables](Read-Aloud.md#long-formulas)
+
 ## v1.0.260 - November 26th, 2026
 
 ### ✨ Improved
