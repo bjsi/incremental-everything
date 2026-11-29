@@ -198,6 +198,7 @@ import {
   restoreListRem,
 } from '../lib/listify';
 import { resolvePriorityTargets } from '../lib/priority_targets';
+import { toggleTextToSpeech } from '../lib/text_to_speech_toggle';
 // Static, not dynamic: any chunk a dynamic import() emits here is evaluated by
 // the RemNote index sandbox as a classic script and dies on `import.meta`.
 import {
@@ -2946,6 +2947,17 @@ export async function registerCommands(plugin: ReactRNPlugin) {
         }
         await plugin.app.toast(`Tagged ${added} rem${added === 1 ? '' : 's'} with #ignore.`);
       }
+    },
+  });
+
+  plugin.app.registerCommand({
+    id: 'toggle-text-to-speech',
+    name: 'Toggle Text to Speech',
+    description:
+      "Add or remove RemNote's Text to Speech powerup on the card on screen in the queue, or on the selected/focused Rems in the editor (native /tts works only in the editor and has no shortcut).",
+    keyboardShortcut: 'opt+shift+t',
+    action: async () => {
+      await toggleTextToSpeech(plugin);
     },
   });
 
