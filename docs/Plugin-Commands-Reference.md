@@ -345,6 +345,11 @@ Turn statements into [True or False cards](Utilities-True-or-False-Cards.md). Al
 
   **Use Case:** During [Incremental Reading](IR-Flow--Reading-Extracting-and-Clozing.md), use this to signal that a snippet has already been read but wasn't important enough to make Incremental — it stays in place for archive or future consultation, and the de-emphasized styling tells you not to re-process it next time you're exposed to it.
 
+- <a id="toggle-text-to-speech"></a>**Toggle Text to Speech** (`Opt+Shift+T` / `Alt+Shift+T`)
+  Adds or removes RemNote's own **Text to Speech** powerup, the one behind the native `/tts` command, which works only in the editor and has no shortcut. This one also works **in the queue**, on the card or Incremental Rem on screen (or on the Rem selected in the previewer); in the editor it acts on the **selected Rems**, or on the focused Rem.
+  **Multi-rem behavior:** if every target already has the powerup it is removed from all of them; otherwise it is added where it is missing.
+  The powerup also covers everything below the Rem that carries it. When a Rem gets it from an ancestor, the command changes nothing and names that ancestor, so you can turn it off there.
+
 - **Tag Rems With Images** — `quick: img`
   Scans for images and tags each Rem that holds one with **`HasImage`** — so RemNote's native document filter can isolate them. Checks **front text and back text**, so an image on the back of a flashcard counts.
 

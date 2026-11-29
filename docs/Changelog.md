@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.262 - November 28th, 2026
+
+### ✨ New
+
+**Toggle Text to Speech**: added `Opt+Shift+T` (`Alt+Shift+T` on Windows) to turn RemNote's Text to Speech on or off for the card on screen in the queue, or for the selected or focused Rems in the editor.
+
+📖 [Plugin Commands → Toggle Text to Speech](Plugin-Commands-Reference.md#toggle-text-to-speech)
+
 ## v1.0.261 - November 28th, 2026
 
 ### ✨ Improved
