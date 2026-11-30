@@ -10,6 +10,13 @@ import { descriptorChain } from './descriptor_chain';
 
 /** RemType.PORTAL. A type-only import keeps this module loadable outside RemNote (tests). */
 const REM_TYPE_PORTAL = 6;
+/**
+ * PORTAL_TYPE.EMBEDDED_QUEUE, SCAFFOLD and SEARCH_PORTAL: portals that show a query's
+ * results, not rems the user put there. RemNote adds a SEARCH_PORTAL under a rem when
+ * its References are expanded, listing the rems that link to it (the "Ver também" lines
+ * in other notes), so reading it would append those back-links to the note.
+ */
+const NON_CONTENT_PORTAL_TYPES = new Set([2, 3, 4]);
 
 /** A safety net for huge trees; the popup says when it was hit. */
 const MAX_REMS = 3000;
@@ -338,6 +345,13 @@ async function collect(
     return;
   }
   if ((rem.type as number) === REM_TYPE_PORTAL) {
+    const portalType = await rem
+      .getPortalType()
+      .catch(() => (rem as unknown as { portalType?: number }).portalType);
+    if (NON_CONTENT_PORTAL_TYPES.has(portalType as number)) {
+      count(stats, 'searchPortals');
+      return;
+    }
     // The bridge hands these back as raw rem data, without the methods collect()
     // calls ("isPowerupProperty is not a function"): re-fetch them by id, in order.
     const raw = await rem.getPortalDirectlyIncludedRem().catch(() => [] as PluginRem[]);

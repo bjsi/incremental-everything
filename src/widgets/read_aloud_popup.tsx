@@ -99,6 +99,7 @@ const SKIP_LABELS: Record<string, string> = {
   embeds: 'embed',
   properties: 'property',
   aiNotices: 'AI-audio notice',
+  searchPortals: 'references or search list',
 };
 
 /** en-US-AndrewMultilingualNeural → Andrew; Kore → Kore. */
@@ -167,7 +168,7 @@ export function ReadAloudPopup() {
   const [share, setShare] = useState(DEFAULT_SHARE);
   const [instructions, setInstructions] = useState('');
   const [insertText, setInsertText] = useState(true);
-  const [simplifyLongFormulas, setSimplifyLongFormulas] = useState(false);
+  const [simplifyLongFormulas, setSimplifyLongFormulas] = useState(true);
   const [engine, setEngine] = useState('auto');
   const [voice, setVoice] = useState('');
   const [plan, setPlan] = useState<TtsPlan | null>(null);
@@ -198,7 +199,7 @@ export function ReadAloudPopup() {
         if (draft.share) setShare(draft.share);
         if (draft.instructions) setInstructions(draft.instructions);
         if (draft.insertText !== undefined) setInsertText(draft.insertText);
-        if (draft.simplifyLongFormulas) setSimplifyLongFormulas(true);
+        if (draft.simplifyLongFormulas !== undefined) setSimplifyLongFormulas(draft.simplifyLongFormulas);
         if (draft.mode && (draft.mode === 'literal' || draft[draft.mode])) setMode(draft.mode);
       }
       setRestored(true);
@@ -224,7 +225,7 @@ export function ReadAloudPopup() {
         share,
         instructions,
         insertText,
-        ...(simplifyLongFormulas ? { simplifyLongFormulas } : {}),
+        simplifyLongFormulas,
       };
       const worthKeeping =
         literalEdited || !!scripts.adapted || !!scripts.summary || !!instructions.trim();

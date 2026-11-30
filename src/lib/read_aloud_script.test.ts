@@ -27,6 +27,8 @@ interface Fake {
   type?: number;
   /** A portal's targets. */
   portal?: Fake[];
+  /** PORTAL_TYPE: 4 = search portal (a rem's expanded References). */
+  portalType?: number;
 }
 
 const m = (text: string, f: Record<string, unknown> = {}) => ({ i: 'm', text, ...f });
@@ -43,6 +45,7 @@ function fakeRem(f: Fake): any {
     isTable: async () => !!f.table,
     isCode: async () => false,
     // As the bridge returns them: raw data, none of the methods.
+    getPortalType: async () => f.portalType,
     getPortalDirectlyIncludedRem: async () => (f.portal ?? []).map((t) => ({ _id: t._id, text: t.text })),
     getChildrenRem: async () => (f.children ?? []).map(fakeRem),
     getParentRem: async () => (f.parent ? fakeRem(f.parent) : undefined),
@@ -208,6 +211,26 @@ describe('buildReadAloudScript', () => {
       '    - Filho do alvo',
       '  - Segundo alvo',
     ]);
+  });
+
+  it('skips a search portal (the References RemNote lists under a rem)', async () => {
+    const root: Fake = {
+      _id: 'R',
+      text: ['Explicação'],
+      children: [
+        { _id: 'C', text: ['Conteúdo'] },
+        {
+          _id: 'REFS',
+          text: [],
+          type: 6,
+          portalType: 4,
+          portal: [{ _id: 'BACK', text: ['Ver também: Explicação'] }],
+        },
+      ],
+    };
+    const out = await buildReadAloudScript(plugin, fakeRem(root));
+    assert.deepEqual(out.source.split('\n'), ['- Explicação', '  - Conteúdo']);
+    assert.equal(out.stats.skipped.searchPortals, 1);
   });
 });
 
