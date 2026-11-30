@@ -32,12 +32,12 @@ In **Adapted** and **Summary**, press **Write the script with AI** (`⌘↵`), r
 
 ### Long formulas and tables { #long-formulas }
 
-Adapted reads every formula and table in full. Tick **Simplify formulas and tables too long to follow by ear** (Adapted only) and:
+**Simplify formulas and tables too long to follow by ear** (Adapted only) is ticked by default. Untick it to have every formula and table read in full. While it is ticked:
 
 - a formula with an integral, a sum, nested fractions or more than about a dozen symbols is said by what it computes and depends on: *the yaw moment comes out proportional to L squared, times a function of a, times the cosine of omega sub e t*, rather than every limit, `dx` and fraction. Short formulas (*F = m a*) are still read in full;
 - a table with more than about four rows of values, or more than about twelve numbers, is said by what it lists against what (ranges and units), the pattern the note gives or the values plainly show, at most three anchor values, and *the other values are in the table*. A short table, and a table of conditions (each row a value and when it applies, up to about ten rows), are still read, row by row as sentences.
 
-Nothing is added that the note does not say. The checkbox is kept with the note's draft, and it needs the media-bridge helper at version 23 or later (20 to 22 simplify formulas only).
+Nothing is added that the note does not say. The checkbox, ticked or not, is kept with the note's draft, and it needs the media-bridge helper at version 23 or later (20 to 22 simplify formulas only).
 
 With **Also insert the summary text under the audio** (on by default), a Summary's text is also added under its audio Rem, headed *Summary of this document, written by AI*, with one Rem per line and the foreign terms in italics.
 
@@ -136,7 +136,7 @@ Without whisper, only the length of each call is checked. A redone call is paid 
 | Notices that an audio was made by AI (*Audio gerado por IA, apenas para introduzir a matéria.*, *AI-generated audio…*) | Skipped, when the notice ends its line and starts the Rem or follows a dash or colon. A Rem whose notice sits right above an audio is left out whole, title included (*PP 8A Como ventos e ondas fecham portos — Audio gerado por IA…*). A sentence that only talks about AI audio is still read. |
 | Tables | “Table omitted.” |
 | Formulas | Literal: “formula omitted”. Adapted and Summary: said in words. |
-| Portals | Their Rems, once. |
+| Portals | Their Rems, once. A Rem's expanded **References** (the Rems that link to it, which RemNote lists in a portal under it), search portals and embedded queues are skipped. |
 | A descriptor you start on | Its concept first (front only), then any descriptors in between, then the Rem and its children, as [Add pronunciation](#pronunciation-descriptors) reads one. The audio is still named after the Rem. |
 | Bold, italic, links, page numbers, emoji, arrows | Formatting dropped; `p. 12` is read “page 12”, `kN` “kilonewtons” (and the Portuguese equivalents). |
 | Italic words in the other language | Marked as foreign terms (for example `<en>fairway</en>` in a Portuguese line), so Azure pronounces them in their own language. Acronyms are never marked. |

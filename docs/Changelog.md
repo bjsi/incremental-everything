@@ -2,6 +2,20 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.263 - November 30th, 2026
+
+### ✨ Improved
+
+**Read Aloud → Adapted**: **Simplify formulas and tables too long to follow by ear** is now ticked by default, and unticking it is remembered with the note's draft.
+
+📖 [Read Aloud → Long formulas and tables](Read-Aloud.md#long-formulas)
+
+### 🐛 Fixed
+
+**Read Aloud**: fixed the script ending with the "Ver também" back-links from other notes when the Rem's References had been expanded in RemNote; that list is no longer read.
+
+📖 [Read Aloud → Reading rules](Read-Aloud.md#reading-rules)
+
 ## v1.0.262 - November 28th, 2026
 
 ### ✨ New
