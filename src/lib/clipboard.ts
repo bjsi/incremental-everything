@@ -12,7 +12,7 @@
 
 import { RNPlugin } from '@remnote/plugin-sdk';
 import { mediaBridgeEnabledId } from './consts';
-import { MEDIA_BRIDGE_URL } from './media_bridge';
+import { MEDIA_BRIDGE_URL } from './bridge/media_bridge';
 import { getIESetting } from './settings';
 
 export const copyTextPopupWidgetId = 'copy_text_popup';

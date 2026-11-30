@@ -2,7 +2,7 @@
 //
 // The plugin's own iframe can't run a YouTube player, so the queue shows our
 // player page inside an Embed Website (`ew`) Rem that RemNote renders, and
-// drives it over postMessage (lib/youtube_embed_bridge.ts). Rather than leave
+// drives it over postMessage (lib/bridge/youtube_embed_bridge.ts). Rather than leave
 // an embed Rem behind per video, there is a single player document per
 // knowledge base: a document with one `ew` child whose URL is rewritten for
 // each video. See findings/VIDEO_PLAYBACK.md.

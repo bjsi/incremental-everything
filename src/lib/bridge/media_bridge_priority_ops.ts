@@ -9,15 +9,15 @@
  */
 import { PluginRem, ReactRNPlugin } from '@remnote/plugin-sdk';
 import type { BridgeOpJob, BridgeOpResult } from './media_bridge_ops';
-import { defaultCardPriorityId, powerupCode, prioritySlotCode } from './consts';
-import { CARD_PRIORITY_CODE, SOURCE_SLOT } from './card_priority/types';
-import { getRawCardPriorityString } from './card_priority/slot_access';
-import { setCardPriority, updateCardPriorityCache } from './card_priority';
-import { getIncrementalRemFromRem, setIncRemPriority, updateIncrementalRemCache } from './incremental_rem';
-import { resolveRemTextForBreadcrumb } from './richTextRemRefs';
-import { getIESetting } from './settings';
-import { readPriorityColorScale } from './priority_color_scale';
-import { scalePercentile } from './unified_percentile';
+import { defaultCardPriorityId, powerupCode, prioritySlotCode } from '../consts';
+import { CARD_PRIORITY_CODE, SOURCE_SLOT } from '../card_priority/types';
+import { getRawCardPriorityString } from '../card_priority/slot_access';
+import { setCardPriority, updateCardPriorityCache } from '../card_priority';
+import { getIncrementalRemFromRem, setIncRemPriority, updateIncrementalRemCache } from '../incremental_rem';
+import { resolveRemTextForBreadcrumb } from '../richTextRemRefs';
+import { getIESetting } from '../settings';
+import { readPriorityColorScale } from '../priority_color_scale';
+import { scalePercentile } from '../unified_percentile';
 
 type Kind = 'IncRem' | 'Card';
 

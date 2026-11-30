@@ -1,5 +1,5 @@
 import { PluginRem, RichTextInterface, RNPlugin } from '@remnote/plugin-sdk';
-import { MEDIA_BRIDGE_URL } from './media_bridge_url';
+import { MEDIA_BRIDGE_URL } from './bridge/media_bridge_url';
 import { prepareForSetText, storeUrlsViaImport } from './localize_media';
 
 /**

@@ -46,11 +46,12 @@ import { registerIncrementalRemTracker } from '../register/tracker';
 import { registerNoticeHost } from '../lib/notice';
 import { registerAudioPlaylist } from '../lib/audio_playlist';
 import { registerExtractEditorHost } from '../lib/extract_editor';
-import { registerLogosBridge } from '../lib/logos_bridge';
-import { registerMediaBridge } from '../lib/media_bridge';
-import { registerExternalPriorityBridge } from '../lib/external_priority_bridge';
-import { registerExternalCardVideoBridge } from '../lib/external_card_video_bridge';
-import { registerExternalMediaBridge } from '../lib/external_media_bridge';
+import { registerLogosBridge } from '../lib/bridge/logos_bridge';
+import { registerMediaBridge } from '../lib/bridge/media_bridge';
+import { registerExternalPriorityBridge } from '../lib/bridge/external_priority_bridge';
+import { registerExternalCardVideoBridge } from '../lib/bridge/external_card_video_bridge';
+import { registerExternalMediaBridge } from '../lib/bridge/external_media_bridge';
+import { registerExternalSessionBridge } from '../lib/bridge/external_session_bridge';
 import { registerWindowSourcesPresence } from '../lib/window_sources';
 import { registerOpenInWindowListener } from '../lib/open_in_window';
 import { registerSendToWindowWatcher } from '../lib/send_to_window';
@@ -157,13 +158,14 @@ async function onActivate(plugin: ReactRNPlugin) {
   // Long-polls the local Logos helper while the Logos Bridge setting is on.
   registerLogosBridge(plugin);
   // Long-polls the local media-bridge helper while its setting is on, and stores
-  // in RemNote the images outside tools wrote as links to it (lib/media_bridge.ts).
+  // in RemNote the images outside tools wrote as links to it (lib/bridge/media_bridge.ts).
   registerMediaBridge(plugin);
   // Answers card-priority and card-video requests from other plugins
   // (docs/Priority-Bridge-for-Other-Plugins.md). Card videos first: the
   // priority bridge announces `ready`, on which clients resend both.
   registerExternalCardVideoBridge(plugin);
   registerExternalMediaBridge(plugin);
+  registerExternalSessionBridge(plugin);
   registerExternalPriorityBridge(plugin);
   // Publishes this window's open PDFs/articles so a command run in another
   // RemNote window can find them.

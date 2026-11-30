@@ -1,5 +1,5 @@
 import React from 'react';
-import { YouTubeEmbedInfo, YouTubePlayerCommand } from '../lib/youtube_embed_bridge';
+import { YouTubeEmbedInfo, YouTubePlayerCommand } from '../lib/bridge/youtube_embed_bridge';
 import { YT_PLAYING } from './PluginYouTubePlayer';
 
 // Play/pause, ±30 s and speed buttons for the plugin's YouTube player, for the

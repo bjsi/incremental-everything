@@ -260,6 +260,12 @@ export const IncrementalRep = z.object({
       /** The web page read, for a session the Chrome Companion recorded ('externalRep'). */
       webUrl: z.string().optional(),
       /**
+       * On an 'externalRep' another plugin logged through the session bridge
+       * (lib/bridge/external_session_bridge.ts): the key it gave, e.g. "sierra-exam:<id>".
+       * A second request with the same key adds nothing.
+       */
+      externalKey: z.string().optional(),
+      /**
        * A queue review whose page was opened with Open URL (Use Companion): when
        * it was clicked. The Companion then swaps the wall-clock time after it for
        * the reading it measured.

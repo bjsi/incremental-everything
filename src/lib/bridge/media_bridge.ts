@@ -15,7 +15,7 @@
  * becomes a stored %LOCAL_FILE% copy and the rem stops depending on the helper.
  *
  * The same channel carries the rem operations the RemNote MCP lacks (move,
- * untag, get-image, incrementalize), run by lib/media_bridge_ops.ts. The poll
+ * untag, get-image, incrementalize), run by lib/bridge/media_bridge_ops.ts. The poll
  * sends `v=2` so the helper knows this build understands them; an older build
  * gets localize jobs only.
  *
@@ -24,11 +24,11 @@
  * without the helper gets a localhost probe.
  */
 import { PluginRem, ReactRNPlugin } from '@remnote/plugin-sdk';
-import { mediaBridgeEnabledId } from './consts';
-import { collectExternalMedia, localizeMediaInRems } from './localize_media';
+import { mediaBridgeEnabledId } from '../consts';
+import { collectExternalMedia, localizeMediaInRems } from '../localize_media';
 import { runBridgeOp } from './media_bridge_ops';
-import { getIESetting } from './settings';
-import { showNotice } from './notice';
+import { getIESetting } from '../settings';
+import { showNotice } from '../notice';
 
 import { MEDIA_BRIDGE_URL } from './media_bridge_url';
 

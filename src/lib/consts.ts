@@ -826,12 +826,12 @@ export const aiNotePowerupCode = 'aiNote';
 export const localizeMediaCommandId = 'localize-external-media';
 export const localizeMediaTreeCommandId = 'localize-external-media-tree';
 
-// Logos Bible Software bridge (lib/logos_bridge.ts + scripts/logos_bridge/).
+// Logos Bible Software bridge (lib/bridge/logos_bridge.ts + scripts/logos_bridge/).
 export const logosBridgeEnabledId = 'logos-bridge-enabled';
 export const logosAutoOpenId = 'logos-auto-open';
 export const openInLogosCommandId = 'open-in-logos';
 
-// Local Media Bridge (lib/media_bridge.ts + scripts/media_bridge/): uploads images
+// Local Media Bridge (lib/bridge/media_bridge.ts + scripts/media_bridge/): uploads images
 // that outside tools (the RemNote MCP) write as http://127.0.0.1:3460 links.
 export const mediaBridgeEnabledId = 'media-bridge-enabled';
 /** Secret the AI helper requires on /search (its pairing-token file); see lib/rem_search_client.ts. */

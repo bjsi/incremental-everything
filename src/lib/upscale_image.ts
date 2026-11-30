@@ -19,7 +19,7 @@
 import { PluginRem, RNPlugin, RichTextInterface, SelectionType } from '@remnote/plugin-sdk';
 import { mediaBridgeEnabledId, pendingUpscaleJobsKey, UPSCALE_IMAGE_POPUP } from './consts';
 import { imageUrlsOf, prepareForSetText, storeImageInRemNote } from './localize_media';
-import { MEDIA_BRIDGE_URL } from './media_bridge';
+import { MEDIA_BRIDGE_URL } from './bridge/media_bridge';
 import { showMessageDialog } from './message_dialog';
 import { showNotice } from './notice';
 import { getIESetting } from './settings';

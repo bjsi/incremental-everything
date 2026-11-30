@@ -1,8 +1,8 @@
 import { AppEvents, RNPlugin } from '@remnote/plugin-sdk';
-import { setCardPriority, updateCardPriorityCache } from './card_priority';
-import { defaultCardPriorityId, enableFlashcardPrioritisationId } from './consts';
-import { findClosestAncestorWithAnyPriority } from './priority_inheritance';
-import { getIESetting } from './settings';
+import { setCardPriority, updateCardPriorityCache } from '../card_priority';
+import { defaultCardPriorityId, enableFlashcardPrioritisationId } from '../consts';
+import { findClosestAncestorWithAnyPriority } from '../priority_inheritance';
+import { getIESetting } from '../settings';
 
 /**
  * Card priority for other plugins (e.g. an importer creating flashcards).
@@ -34,14 +34,17 @@ import { getIESetting } from './settings';
  *                    {requestId, done: remId[], failed: remId[]}
  *                    — written as a manual priority (history event 'import').
  *
- * PROTOCOL v2 adds card videos (lib/external_card_video_bridge.ts), on keys of
+ * PROTOCOL v2 adds card videos (lib/bridge/external_card_video_bridge.ts), on keys of
  * the same `ie-bridge.v1.` family; v1 clients are unaffected. A client tells
  * them apart by the version in `pong` / `ready`.
  *
- * PROTOCOL v3 adds store-media (lib/external_media_bridge.ts): audio stored in
+ * PROTOCOL v3 adds store-media (lib/bridge/external_media_bridge.ts): audio stored in
  * RemNote under its real type, through the Local Media Bridge helper.
+ *
+ * PROTOCOL v4 adds log-session (lib/bridge/external_session_bridge.ts): a study session
+ * done outside RemNote, recorded on a Rem that is then dismissed.
  */
-export const PRIORITY_BRIDGE_VERSION = 3;
+export const PRIORITY_BRIDGE_VERSION = 4;
 export const PRIORITY_BRIDGE_KEYS = {
   ready: 'ie-bridge.v1.ready',
   ping: 'ie-bridge.v1.ping',

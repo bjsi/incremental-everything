@@ -31,8 +31,8 @@ import {
   READ_ALOUD_POPUP,
   readAloudTagId,
 } from './consts';
-import { MEDIA_BRIDGE_URL } from './media_bridge';
-import { runAudio } from './media_bridge_ops';
+import { MEDIA_BRIDGE_URL } from './bridge/media_bridge';
+import { runAudio } from './bridge/media_bridge_ops';
 import { showMessageDialog } from './message_dialog';
 import { showNotice } from './notice';
 import { resolvePriorityTargets } from './priority_targets';

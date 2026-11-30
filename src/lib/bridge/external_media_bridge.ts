@@ -1,5 +1,5 @@
 import { AppEvents, RNPlugin } from '@remnote/plugin-sdk';
-import { isBridgeFileUrl, storeServedMedia } from './audio_restore';
+import { isBridgeFileUrl, storeServedMedia } from '../audio_restore';
 import { firstTime, reply, unwrap } from './external_priority_bridge';
 
 /**

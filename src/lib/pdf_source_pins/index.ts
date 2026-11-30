@@ -607,7 +607,7 @@ const notFoundDialog = (candidates: string[]): MessageDialog => ({
  * One Rem: try every candidate without writing anything, pin the best match and
  * append its pins. Silent — the caller reports, so a run over many Rems does not
  * raise a toast or a dialog per Rem. Also run by the Local Media Bridge's
- * `pin-quote` (lib/media_bridge_ops.ts).
+ * `pin-quote` (lib/bridge/media_bridge_ops.ts).
  */
 export async function pinOneQuote(
   plugin: ReactRNPlugin,

@@ -6,6 +6,7 @@ Other RemNote plugins can work with **flashcard priorities** through a small mes
 - **Set** a flashcard's priority. Incremental RemNote applies it as a **manual** priority, exactly as if you had set it in the Priority popup.
 - **Link a video** on your computer to a flashcard, shown under its answer: a [card video](Incremental-Video.md#card-video). The other plugin asks Incremental RemNote to open its folder dialog and matches the videos to its cards. Since v1.0.195.
 - **Store audio** in RemNote so that it plays everywhere, the iPhone included. The other plugin hands the file to the [Local Media Bridge](Local-Media-Bridge.md) helper, and Incremental RemNote has RemNote store it. Since v1.0.229.
+- **Log a study session** done outside RemNote, such as the time you spent on an exam the other plugin imports. The Rem is made Incremental, the session is added to its Repetition History, and the Rem is dismissed, so the time counts in your statistics without the Rem coming up in the queue. Since v1.0.264.
 
 The typical client is an **importer**: before it creates the cards, it shows you the priority each one would inherit and lets you type a different one, and it can link each question to the video that explains it.
 
@@ -107,12 +108,27 @@ The plugin SDK has no upload call. The only way a plugin can upload on its own, 
 
 Audio stored the old way can be repaired with the helper's [`restore-audio`](Local-Media-Bridge.md#operations) command.
 
+### Logging a session (version 4) { #log-session }
+
+| Request key (client writes) | Payload | Answer key (Incremental RemNote writes) | Answer |
+|---|---|---|---|
+| `ie-bridge.v1.log-session` | `{ requestId, items: [{ remId, key, date, reviewTimeSeconds, dismiss? }] }` | `ie-bridge.v1.log-session-ack` | `{ requestId, done: remId[], failed: remId[] }` |
+
+- `date` is when the session **ended**, in milliseconds; `reviewTimeSeconds` is its length (more than 0, at most a day). The entry is an **External session**, the same as **Add session** in the [Repetition History](Repetition-History-and-Statistics.md) popup, so it counts on that day in the Study Dashboard.
+- What happens depends on the Rem:
+    - **Neither Incremental nor dismissed**: it is made Incremental, the session is added, and it is dismissed right away (`dismiss: false` leaves it Incremental). Its priority is not passed on to the cards below it.
+    - **Incremental already**: the session is added and the Rem stays Incremental.
+    - **Dismissed already**: the session is added to its dismissed history.
+- `key` names the session, for example `my-plugin-exam:<id>`. A Rem whose history already has a session with that key is reported in `done` without a second entry, so resending is safe.
+- A Rem that does not exist, or an item out of range, is listed in `failed`; retrying it will not help.
+- Check the bridge version in `pong` (4 or later) first: an older Incremental RemNote never answers.
+
 ### Delivery { #delivery }
 
 Events only reach running listeners, and nothing is queued for a plugin that is off:
 
 - Treat a missing answer, after a timeout of a few seconds, as "Incremental RemNote is not running".
-- Keep unconfirmed `set-priority` items in your own synced storage. Send them again when you hear `ie-bridge.v1.ready`, and drop the ones listed in the acknowledgement.
+- Keep unconfirmed `set-priority` (and `log-session`) items in your own synced storage. Send them again when you hear `ie-bridge.v1.ready`, and drop the ones listed in the acknowledgement.
 - Incremental RemNote ignores a `requestId` it has already handled, so resending is safe. A second open window may answer too; the first answer wins.
 - **One request at a time per answer key.** RemNote removes a widget's listener per key, not per callback, so two requests waiting on the same answer key in one widget would cancel each other.
 
@@ -154,4 +170,4 @@ await ask(plugin, 'ie-bridge.v1.set-priority', 'ie-bridge.v1.set-priority-ack', 
 });
 ```
 
-The implementation is in [`src/lib/external_priority_bridge.ts`](https://github.com/hugomarins/incremental-remnote/blob/main/src/lib/external_priority_bridge.ts) for card videos, [`src/lib/external_card_video_bridge.ts`](https://github.com/hugomarins/incremental-remnote/blob/main/src/lib/external_card_video_bridge.ts), and for audio, [`src/lib/external_media_bridge.ts`](https://github.com/hugomarins/incremental-remnote/blob/main/src/lib/external_media_bridge.ts).
+The implementation is in [`src/lib/bridge/external_priority_bridge.ts`](https://github.com/hugomarins/incremental-remnote/blob/main/src/lib/bridge/external_priority_bridge.ts) for card videos, [`src/lib/bridge/external_card_video_bridge.ts`](https://github.com/hugomarins/incremental-remnote/blob/main/src/lib/bridge/external_card_video_bridge.ts), and for audio, [`src/lib/bridge/external_media_bridge.ts`](https://github.com/hugomarins/incremental-remnote/blob/main/src/lib/bridge/external_media_bridge.ts).

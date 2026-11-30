@@ -7,7 +7,7 @@
  * add a playable audio file, rewrite rich text exactly, or make a rem Incremental the way this
  * plugin does (its slots, history, cache and inheritance cascade). Outside tools
  * queue these as jobs on the media-bridge helper (scripts/media_bridge/
- * media_bridge.py), and lib/media_bridge.ts hands them here. Each returns the
+ * media_bridge.py), and lib/bridge/media_bridge.ts hands them here. Each returns the
  * JSON the helper passes back to the caller, with `ok` false when any rem failed.
  */
 import {
@@ -18,19 +18,19 @@ import {
   RichTextInterface,
   SetRemType,
 } from '@remnote/plugin-sdk';
-import { dismissedPowerupCode, powerupCode } from './consts';
+import { dismissedPowerupCode, powerupCode } from '../consts';
 import {
   getIncrementalRemFromRem,
   initIncrementalRem,
   setIncRemPriority,
   updateIncrementalRemCache,
-} from './incremental_rem';
-import { imageUrlsOf, isRemNoteHostedUrl, localizeMediaInRems } from './localize_media';
-import { restoreMislabelledAudio } from './audio_restore';
-import { isPin, pinFromSourceFinder, pinOneQuote, SourceView, sourceViews } from './pdf_source_pins';
-import { quoteCandidates } from './pdf_source_pins/quote';
-import { applyHeadingLevel, clearHeading, getHeadingLevel, HeadingLevel } from './outline_restructure';
-import { removeCardPriorityFromRems } from './card_priority/remove_scoped';
+} from '../incremental_rem';
+import { imageUrlsOf, isRemNoteHostedUrl, localizeMediaInRems } from '../localize_media';
+import { restoreMislabelledAudio } from '../audio_restore';
+import { isPin, pinFromSourceFinder, pinOneQuote, SourceView, sourceViews } from '../pdf_source_pins';
+import { quoteCandidates } from '../pdf_source_pins/quote';
+import { applyHeadingLevel, clearHeading, getHeadingLevel, HeadingLevel } from '../outline_restructure';
+import { removeCardPriorityFromRems } from '../card_priority/remove_scoped';
 import { runOpenPdf, runOpenRem } from './media_bridge_open_ops';
 import { runPriorityGet, runPrioritySet } from './media_bridge_priority_ops';
 

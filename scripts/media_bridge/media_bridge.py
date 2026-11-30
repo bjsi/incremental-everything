@@ -7,7 +7,7 @@ Why: since RemNote 1.29 the desktop window runs sandboxed (webSecurity on), so a
 image written into a rem as `![](file:///…)` — e.g. by the RemNote MCP — is never
 uploaded and renders as "Unable to find this image". RemNote still uploads
 http(s) images (its main process fetches them), but only when something asks it to.
-That something is the Incremental Everything plugin (src/lib/media_bridge.ts):
+That something is the Incremental Everything plugin (src/lib/bridge/media_bridge.ts):
 
   1. `media_bridge.py put fig.png`  copies the file into the bridge store and prints
      an http://127.0.0.1:3460/files/… URL, served by this helper.
@@ -18,7 +18,7 @@ That something is the Incremental Everything plugin (src/lib/media_bridge.ts):
      a stored %LOCAL_FILE% copy and the rem no longer depends on this helper.
 
 The same job channel carries the operations the RemNote MCP cannot do, each run by the
-plugin with its own code (src/lib/media_bridge_ops.ts):
+plugin with its own code (src/lib/bridge/media_bridge_ops.ts):
 
   move <rem>[,<rem>…] <parent> [first|last|N|before:<id>|after:<id>]
   tag <rem>[,<rem>…] <tag rem id>   adds a tag (works on PDF rems, which the MCP's tag_rems refuses)

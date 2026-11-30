@@ -10,10 +10,10 @@
  */
 import { BuiltInPowerupCodes, PluginRem, ReactRNPlugin } from '@remnote/plugin-sdk';
 import type { BridgeOpJob, BridgeOpResult } from './media_bridge_ops';
-import { createPdfHighlight, HighlightRect } from './pdf_highlight_create';
-import { existingPageRemNear } from './pdf_source_pins';
-import { openRemInNewPane, waitForPaneOpen } from './remHelpers';
-import { safeRemTextToString } from './pdfUtils';
+import { createPdfHighlight, HighlightRect } from '../pdf_highlight_create';
+import { existingPageRemNear } from '../pdf_source_pins';
+import { openRemInNewPane, waitForPaneOpen } from '../remHelpers';
+import { safeRemTextToString } from '../pdfUtils';
 
 const fail = (summary: string): BridgeOpResult => ({ ok: false, summary, message: summary });
 

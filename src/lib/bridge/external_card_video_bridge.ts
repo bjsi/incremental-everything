@@ -1,6 +1,6 @@
 import { AppEvents, RNPlugin } from '@remnote/plugin-sdk';
-import { cardVideoPowerupCode } from './consts';
-import { chooseLocalVideo, scanVideoFolder, setCardVideo, VideoFolder } from './local_video';
+import { cardVideoPowerupCode } from '../consts';
+import { chooseLocalVideo, scanVideoFolder, setCardVideo, VideoFolder } from '../local_video';
 import { firstTime, reply, unwrap } from './external_priority_bridge';
 
 /**
