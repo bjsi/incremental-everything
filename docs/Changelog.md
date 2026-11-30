@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.264 - November 30th, 2026
+
+### ✨ New
+
+**Priority Bridge**: other plugins can now log a study session done outside RemNote, such as the time you spent on an exam an importer brings in. The Rem is made Incremental, the session is added to its Repetition History, and the Rem is dismissed right away, so the time counts in your statistics without the Rem coming up in the queue.
+
+📖 [Priority Bridge for Other Plugins → Logging a session](Priority-Bridge-for-Other-Plugins.md#log-session)
+
 ## v1.0.263 - November 30th, 2026
 
 ### ✨ Improved
