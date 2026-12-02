@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.272 - December 2nd, 2026
+
+### ✨ New
+
+**Corpus Provider**: Added **Follow the Queue in the Corpus Reader** (`quick: fqr`), a switch. While it is on, your provider's reader is told each flashcard the queue shows and when its answer is revealed, so it can open the passage the card comes from beside RemNote. The command appears only when the provider offers `follow-queue`.
+
+📖 [Corpus Provider → `follow-queue`](Corpus-Provider.md#op-follow-queue)
+
 ## v1.0.271 - December 2nd, 2026
 
 ### ✨ Improved

@@ -17,6 +17,7 @@ Each feature checks for its own **capability**. A provider offers only the capab
 | `suggest-parent` | The [parent selector](Create-Incremental-Rem-from-PDF-Highlights.md#corpus-suggestion) | Names the Rem in your notes for the section the highlight comes from, so the selector can suggest it |
 | `semantic-search` | [Find Sources](Source-Pins.md#find-sources) | Finds the passages that say what a Rem says, by meaning: operation `find-passages` |
 | `open-in-reader` | [Open in Corpus Reader](#op-open-in-reader) | Gives the address of the passage a Rem comes from, in the provider's own reader |
+| `follow-queue` | [Follow the Queue in the Corpus Reader](#op-follow-queue) | Is told each flashcard the queue shows, so the provider's reader can open its passage |
 
 ## Setting one up { #setup }
 
@@ -142,6 +143,17 @@ For a provider that has a reader of its own: a page in the browser showing the b
 
 The reader can talk back to RemNote (open a Rem or a PDF, show and set priorities) through the [Local Media Bridge](Local-Media-Bridge.md#jobs).
 
+### `follow-queue` { #op-follow-queue }
+
+For a provider whose reader can follow RemNote's flashcard queue. The command **Follow the Queue in the Corpus Reader** (`quick: fqr`) is a switch. While it is on, the plugin sends the card on screen each time the queue shows one, and again when its answer is revealed:
+
+```json
+{ "op": "follow-queue", "remId": "CardRem", "cardId": "Card", "ancestors": ["parent id", "grandparent id"],
+  "text": "the Rem's text, up to 300 characters", "revealed": false }
+```
+
+and `{ "op": "follow-queue", "stop": true }` when the queue is left or the switch is turned off. The answer is not used (an `ok` is enough). What the reader does with it is its own business: typically it opens the passage the card comes from once `revealed` is true, so the passage does not give the answer away. The queue never waits for the provider.
+
 ### Unknown operations { #unknown-op }
 
 A provider that gets an `op` it does not implement should answer `{"error": "unsupported op"}` (exit 0) or exit with an error. The plugin only sends the operations listed under `capabilities`, so this happens only with a mismatch.
@@ -156,6 +168,7 @@ A provider that gets an `op` it does not implement should answer `{"error": "uns
   - **Outside the tree:** when the suggested Rem is outside the tree the selector shows, it gets a row of its own at the top.
 - **Pin Source Quote:** when a book in the `find-source` answer carries `quote`, that text is searched first, then the Rem's own.
 - **Find Sources:** runs only when the provider lists `semantic-search`; its operation is `find-passages`.
+- **Follow the Queue in the Corpus Reader:** registered only when the provider lists `follow-queue`.
 - **Open in Corpus Reader:** registered only when the provider lists `open-in-reader`, whether or not it searches by meaning.
 
 ## For developers { #developers }

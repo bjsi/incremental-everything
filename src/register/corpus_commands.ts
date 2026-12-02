@@ -6,10 +6,12 @@ import {
   findInterferenceCommandId,
   findSourcesCommandId,
   findSourcesInTreeCommandId,
+  followQueueInCorpusReaderCommandId,
   openInCorpusReaderCommandId,
 } from '../lib/consts';
 import { getCorpusStatus } from '../lib/corpus';
 import { OPEN_IN_READER, openInCorpusReader } from '../lib/corpus/open_in_reader';
+import { FOLLOW_QUEUE, registerFollowQueueInReader, toggleFollowQueueInReader } from '../lib/corpus/follow_queue_reader';
 import {
   askYourSourcesCommand,
   checkStatementCommand,
@@ -26,6 +28,7 @@ const RECHECK_MS = 5 * 60_000;
 
 let registered = false;
 let readerRegistered = false;
+let followRegistered = false;
 
 /**
  * The commands that need a corpus provider able to search by meaning (`semantic-search`,
@@ -59,6 +62,19 @@ export function registerCorpusCommands(plugin: ReactRNPlugin) {
         description: "Open your corpus provider's reader on the passage this Rem comes from.",
         quickCode: 'oir',
         action: async () => openInCorpusReader(plugin),
+      });
+    }
+    if (!followRegistered && offers(FOLLOW_QUEUE)) {
+      followRegistered = true;
+      // The provider's reader follows the flashcard queue: it opens the passage each card
+      // comes from. A switch: the same command turns it off.
+      registerFollowQueueInReader(plugin);
+      await plugin.app.registerCommand({
+        id: followQueueInCorpusReaderCommandId,
+        name: 'Follow the Queue in the Corpus Reader',
+        description: "Turn on or off: your corpus provider's reader opens the passage of each flashcard the queue shows.",
+        quickCode: 'fqr',
+        action: async () => toggleFollowQueueInReader(plugin),
       });
     }
     // Whatever is still missing is looked for again later (the helper may start after RemNote).
