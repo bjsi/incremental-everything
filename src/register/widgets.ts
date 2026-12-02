@@ -1,5 +1,5 @@
 import { QueueItemType, ReactRNPlugin, WidgetLocation } from '@remnote/plugin-sdk';
-import { pageRangeWidgetId, parentSelectorWidgetId, parentPickWidgetId, historyMoveWidgetId, powerupCode, priorityGraphPowerupCode, incremNotesSidebarWidgetId, enableMasteryDrillId, pluginHubWidgetId, onboardingTipsWidgetId, cardVideoPowerupCode, mcScissorsWidgetId, mcAssertionsWidgetId, menuHubWidgetId, READ_ALOUD_POPUP, AUDIO_PLAYLIST_FLOAT, EXTRACT_EDITOR_FLOAT } from '../lib/consts';
+import { pageRangeWidgetId, parentSelectorWidgetId, parentPickWidgetId, historyMoveWidgetId, powerupCode, priorityGraphPowerupCode, incremNotesSidebarWidgetId, enableMasteryDrillId, pluginHubWidgetId, onboardingTipsWidgetId, cardVideoPowerupCode, mcScissorsWidgetId, mcAssertionsWidgetId, menuHubWidgetId, READ_ALOUD_POPUP, AUDIO_PLAYLIST_FLOAT, EXTRACT_EDITOR_FLOAT, FIND_FIGURE_POPUP, SEND_IMAGE_POPUP } from '../lib/consts';
 import { getIESetting } from '../lib/settings';
 import { screenFittedHeight } from '../lib/utils';
 import { CLUSTER_EXTRA_DETAIL_WIDGET } from '../lib/cluster_extra_detail';
@@ -731,6 +731,20 @@ export async function registerWidgets(plugin: ReactRNPlugin) {
     dimensions: {
       width: 960,
       height: screenFittedHeight(640, 1100),
+    },
+  });
+  // Find Figure in Corpus: the corpus provider's figures for the focused Rem, one inserted under it (lib/corpus/figures).
+  plugin.app.registerWidget(FIND_FIGURE_POPUP, WidgetLocation.Popup, {
+    dimensions: {
+      width: 860,
+      height: screenFittedHeight(560, 900),
+    },
+  });
+  // Send Image to Corpus: the role and the figure of a Rem's image before it goes into the provider's index.
+  plugin.app.registerWidget(SEND_IMAGE_POPUP, WidgetLocation.Popup, {
+    dimensions: {
+      width: 820,
+      height: screenFittedHeight(520, 760),
     },
   });
   // Find Sources: review the passages found by meaning, pin the accepted ones (lib/find_sources).

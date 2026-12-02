@@ -817,6 +817,13 @@ export const findInterferenceCommandId = 'find-interference';
 export const openInCorpusReaderCommandId = 'open-in-corpus-reader';
 export const followQueueInCorpusReaderCommandId = 'follow-queue-in-corpus-reader';
 export const playPassageInCorpusReaderCommandId = 'play-passage-in-corpus-reader';
+export const findFigureInCorpusCommandId = 'find-figure-in-corpus';
+export const sendImageToCorpusCommandId = 'send-image-to-corpus';
+/** Find Figure in Corpus / Send Image to Corpus: the popups (lib/corpus/figures.ts). */
+export const FIND_FIGURE_POPUP = 'find_figure_popup';
+export const SEND_IMAGE_POPUP = 'send_image_popup';
+/** Session key: a popup asks the index widget to open a PDF at a page (registerCorpusOpenPdf). */
+export const corpusOpenPdfRequestKey = 'corpusOpenPdfRequest';
 export const findSourcesInTreeCommandId = 'find-sources-in-tree';
 export const checkStatementsInTreeCommandId = 'check-statements-in-tree';
 export const FIND_SOURCES_POPUP = 'find_sources_popup';

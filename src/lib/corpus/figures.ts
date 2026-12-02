@@ -1,0 +1,330 @@
+import { AppEvents, BuiltInPowerupCodes, PluginRem, ReactRNPlugin, RichTextInterface, RNPlugin } from '@remnote/plugin-sdk';
+import { FIND_FIGURE_POPUP, SEND_IMAGE_POPUP, corpusOpenPdfRequestKey } from '../consts';
+import { imageUrlsOf } from '../localize_media';
+import { ancestorIds, openSourceRemId, selectedOrFocusedRems } from '../pdf_source_pins';
+import { getPdfInfoFromHighlight, safeRemTextToString } from '../pdfUtils';
+import { runOpenPdf } from '../bridge/media_bridge_open_ops';
+import { CorpusUnavailableError, corpusRequest } from './index';
+
+/**
+ * Figures of the corpus provider (docs/Corpus-Provider.md): the provider keeps the figures
+ * and tables of the library's books, each with one or more images (the original, an
+ * upscale, a redraw, an explanatory drawing…).
+ *
+ * - Find Figure in Corpus (`find-figures`): the figures the focused Rem speaks of, shown
+ *   in a popup; one is inserted under the Rem, stored in RemNote.
+ * - Send Image to Corpus (`add-figure`): an image of the focused Rem goes into the
+ *   provider's index, with a role and the place the provider proposes.
+ *
+ * The plugin knows nothing about how the provider keeps them: every picture travels inside
+ * the provider's answers.
+ */
+export const FIND_FIGURES = 'find-figures';
+export const ADD_FIGURE = 'add-figure';
+
+const MAX_TEXT = 1200;
+const FIND_TIMEOUT_MS = 60_000;
+const IMAGE_TIMEOUT_MS = 60_000;
+const ADD_TIMEOUT_MS = 110_000;
+
+export interface CorpusFigureImage {
+  id: string;
+  /** The provider's own word for what the image is (original, upscaled, mnemonic…). */
+  role: string;
+  roleLabel?: string;
+  /** source = from the book, derived = made from the book's figure, made = not from the book. */
+  group?: 'source' | 'derived' | 'made' | (string & {});
+  part?: string;
+  preferred?: boolean;
+  width?: number | null;
+  height?: number | null;
+  /** A small picture, as a data: URL. */
+  thumb?: string | null;
+}
+
+export interface CorpusFigureBook {
+  id: string;
+  title?: string;
+  cite?: string;
+  pdfRemIds?: string[];
+}
+
+export interface CorpusFigure {
+  id: string;
+  label?: string;
+  caption?: string;
+  description?: string;
+  kind?: string;
+  page?: number | null;
+  section?: string;
+  /** Not a figure of the book: an image someone made (explanatory, mnemonic, external). */
+  made?: boolean;
+  book?: CorpusFigureBook | null;
+  /** How it was found, shown as is. */
+  how?: string;
+  /** add-figure candidates: why the provider proposes it. */
+  why?: string;
+  syllabus?: string | null;
+  readerUrl?: string | null;
+  images: CorpusFigureImage[];
+}
+
+export interface FindFiguresAnswer {
+  how?: string;
+  named?: string[];
+  book?: CorpusFigureBook | null;
+  note?: string;
+  figures?: CorpusFigure[];
+}
+
+/** What the provider is told about the Rem: enough to name its book and its passage. */
+export interface FigureRequest {
+  remId: string;
+  ancestors: string[];
+  text: string;
+  parentText?: string;
+  selection?: string;
+  sourceRemId?: string;
+  page?: number;
+  openSourceRemId?: string;
+}
+
+export interface FindFigureContext {
+  request: FigureRequest;
+  title: string;
+}
+
+export interface SendImageContext {
+  request: FigureRequest;
+  title: string;
+  /** The Rem's images, as RemNote addresses them. */
+  urls: string[];
+  knowledgeBaseId?: string;
+}
+
+const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+async function figureRequest(plugin: ReactRNPlugin, rem: PluginRem): Promise<FigureRequest> {
+  const text = flat(
+    [await safeRemTextToString(plugin, rem.text), rem.backText ? await safeRemTextToString(plugin, rem.backText) : '']
+      .filter(Boolean)
+      .join(' ')
+  ).slice(0, MAX_TEXT);
+  const request: FigureRequest = { remId: rem._id, ancestors: await ancestorIds(rem), text };
+  const parent = await rem.getParentRem();
+  if (parent) request.parentText = flat(await safeRemTextToString(plugin, parent.text)).slice(0, MAX_TEXT);
+  try {
+    const sel = await plugin.editor.getSelectedText();
+    if (sel?.richText?.length) request.selection = flat(await plugin.richText.toString(sel.richText)).slice(0, MAX_TEXT);
+  } catch {
+    /* no selection */
+  }
+  if (await rem.hasPowerup(BuiltInPowerupCodes.PDFHighlight)) {
+    const { pdfRemId, pageIndex } = await getPdfInfoFromHighlight(plugin, rem);
+    if (pdfRemId) request.sourceRemId = pdfRemId;
+    if (pageIndex) request.page = pageIndex;
+  }
+  const open = await openSourceRemId(plugin).catch(() => undefined);
+  if (open) request.openSourceRemId = open;
+  return request;
+}
+
+const titleOf = (text: string) => (text.length > 70 ? `${text.slice(0, 70)}…` : text) || 'this Rem';
+
+/** Command: Find Figure in Corpus. Opens the popup, which asks the provider itself. */
+export async function findFigureInCorpus(plugin: ReactRNPlugin) {
+  const rem = (await selectedOrFocusedRems(plugin))[0];
+  if (!rem) {
+    await plugin.app.toast('Find Figure in Corpus: put the cursor in a Rem first.');
+    return;
+  }
+  const request = await figureRequest(plugin, rem);
+  const context: FindFigureContext = { request, title: titleOf(request.text) };
+  await plugin.widget.openPopup(FIND_FIGURE_POPUP, context as unknown as Record<string, unknown>);
+}
+
+/** Command: Send Image to Corpus. The focused Rem must hold an image. */
+export async function sendImageToCorpus(plugin: ReactRNPlugin) {
+  const rem = (await selectedOrFocusedRems(plugin))[0];
+  if (!rem) {
+    await plugin.app.toast('Send Image to Corpus: put the cursor in a Rem that holds an image.');
+    return;
+  }
+  const urls = [...imageUrlsOf(rem.text), ...imageUrlsOf(rem.backText)].filter(Boolean);
+  if (!urls.length) {
+    await plugin.app.toast('Send Image to Corpus: this Rem holds no image.');
+    return;
+  }
+  const request = await figureRequest(plugin, rem);
+  const kb = await plugin.kb.getCurrentKnowledgeBaseData();
+  const context: SendImageContext = { request, title: titleOf(request.text), urls: [...new Set(urls)], knowledgeBaseId: kb?._id };
+  await plugin.widget.openPopup(SEND_IMAGE_POPUP, context as unknown as Record<string, unknown>);
+}
+
+/** The reason of a failed provider call, for a toast or the popup. */
+export const corpusWhy = (e: unknown) =>
+  e instanceof CorpusUnavailableError ? e.message : e instanceof Error ? e.message : String(e);
+
+export function findFigures(plugin: RNPlugin, request: FigureRequest, query = '') {
+  return corpusRequest<FindFiguresAnswer>(
+    plugin,
+    FIND_FIGURES,
+    { ...request, ...(query.trim() ? { query: query.trim() } : {}) },
+    { timeoutMs: FIND_TIMEOUT_MS }
+  );
+}
+
+/** "Figure 2.1 — Channel and fairway definition (PIANC 121, p. 37)". */
+export function figureCaption(figure: CorpusFigure, image?: CorpusFigureImage): string {
+  const label = (figure.label ?? '').trim();
+  const caption = (figure.caption ?? '').trim();
+  const head =
+    label && caption && !caption.toLowerCase().startsWith(label.toLowerCase())
+      ? `${label} — ${caption}`
+      : caption || label;
+  const where = [figure.book?.cite || figure.book?.title, figure.page ? `p. ${figure.page}` : ''].filter(Boolean).join(', ');
+  const role = image && image.group && image.group !== 'source' ? (image.roleLabel ?? image.role).toLowerCase() : '';
+  const tail = [where, role].filter(Boolean).join('; ');
+  return [head, tail ? `(${tail})` : ''].filter(Boolean).join(' ');
+}
+
+/**
+ * Insert one image of a figure as the last child of `remId`: the provider hands over the
+ * picture (`figure-image`), RemNote stores it (the data-URI door of lib/localize_media),
+ * and the new Rem's text is the image followed by its caption. The provider is then told
+ * the Rem the image lives in (`figure-inserted`). Returns the new Rem's id.
+ */
+export async function insertFigureImage(
+  plugin: RNPlugin,
+  remId: string,
+  figure: CorpusFigure,
+  image: CorpusFigureImage,
+  options: { caption?: boolean } = {}
+): Promise<string> {
+  const parent = await plugin.rem.findOne(remId);
+  if (!parent) throw new Error('the Rem is gone');
+  const got = await corpusRequest<{ ok?: boolean; reason?: string; mime?: string; data?: string }>(
+    plugin,
+    'figure-image',
+    { imageId: image.id },
+    { timeoutMs: IMAGE_TIMEOUT_MS, capability: FIND_FIGURES }
+  );
+  if (!got.ok || !got.data || !/^image\//.test(got.mime ?? '')) throw new Error(got.reason || 'the provider sent no image');
+  const parsed = await plugin.richText.parseFromMarkdown(`![](data:${got.mime};base64,${got.data})`);
+  const element = (parsed ?? []).find((el) => typeof el !== 'string' && (el as any).i === 'i');
+  if (!element) throw new Error('RemNote did not store the image');
+  const caption = options.caption === false ? '' : figureCaption(figure, image);
+  const text = (caption ? [element, ` ${caption}`] : [element]) as RichTextInterface;
+  const rem = await plugin.rem.createRem();
+  if (!rem) throw new Error('RemNote did not create the Rem');
+  await rem.setText(text);
+  await rem.setParent(parent);
+  // Telling the provider is a courtesy: the image is in RemNote either way.
+  await corpusRequest(plugin, 'figure-inserted', { imageId: image.id, remId: rem._id }, { timeoutMs: 15_000, capability: FIND_FIGURES }).catch(
+    (e) => console.warn('[Corpus] figure-inserted failed', e)
+  );
+  return rem._id;
+}
+
+// --- add-figure ---------------------------------------------------------------
+
+export interface AddFigureRole {
+  id: string;
+  label: string;
+  help?: string;
+  /** The role is a copy of a figure of a book: one must be chosen. */
+  needsFigure?: boolean;
+}
+
+export interface AddFigureProposal {
+  ok?: boolean;
+  reason?: string;
+  roles?: AddFigureRole[];
+  book?: CorpusFigureBook | null;
+  /** The passage the Rem belongs to, when the provider found one. */
+  place?: { book: string; chunk: string; how?: string; url?: string } | null;
+  candidates?: CorpusFigure[];
+  suggested?: { figureId?: string | null; role?: string };
+  /** The same file is already in the index. */
+  known?: { imageId: string; role: string; figure: CorpusFigure } | null;
+  preview?: string | null;
+  size?: { width: number; height: number } | null;
+}
+
+export interface AddFigureResult {
+  ok?: boolean;
+  reason?: string;
+  summary?: string;
+  note?: string;
+}
+
+const addPayload = (context: SendImageContext, url: string) => ({
+  ...context.request,
+  image: { url },
+  knowledgeBaseId: context.knowledgeBaseId,
+});
+
+export function proposeFigurePlace(plugin: RNPlugin, context: SendImageContext, url: string) {
+  return corpusRequest<AddFigureProposal>(plugin, ADD_FIGURE, { ...addPayload(context, url), dryRun: true }, { timeoutMs: ADD_TIMEOUT_MS });
+}
+
+export function addFigureToCorpus(
+  plugin: RNPlugin,
+  context: SendImageContext,
+  url: string,
+  choice: { role: string; figureId?: string | null; caption?: string }
+) {
+  return corpusRequest<AddFigureResult>(
+    plugin,
+    ADD_FIGURE,
+    { ...addPayload(context, url), role: choice.role, figureId: choice.figureId ?? null, caption: choice.caption ?? '' },
+    { timeoutMs: ADD_TIMEOUT_MS }
+  );
+}
+
+// --- opening things from the popup -------------------------------------------
+
+/** An http(s) address, opened in the browser. */
+export function openInBrowser(url: string) {
+  if (!/^https?:\/\//i.test(url)) return;
+  const opened = window.open(url, '_blank');
+  if (opened && !opened.closed) return;
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  setTimeout(() => document.body.removeChild(link), 100);
+}
+
+/**
+ * The popup asks the index widget to open a PDF at a page: opening and scrolling outlive
+ * the popup, which is torn down as soon as it closes.
+ */
+export async function requestOpenPdfAtPage(plugin: RNPlugin, pdfRemId: string, page: number, quote?: string) {
+  await plugin.storage.setSession(corpusOpenPdfRequestKey, { pdfRemId, page, quote, at: Date.now() });
+}
+
+/** Index widget: serve the popup's open-PDF requests (the Media Bridge's open-pdf, run here). */
+export function registerCorpusOpenPdf(plugin: ReactRNPlugin) {
+  plugin.event.addListener(AppEvents.StorageSessionChange, corpusOpenPdfRequestKey, async (raw: any) => {
+    const req = raw?.pdfRemId ? raw : await plugin.storage.getSession<any>(corpusOpenPdfRequestKey);
+    if (!req?.pdfRemId || !req.at || Date.now() - req.at > 10_000) return;
+    await plugin.storage.setSession(corpusOpenPdfRequestKey, undefined);
+    try {
+      const result = await runOpenPdf(plugin, {
+        id: `corpus-figure-${req.at}`,
+        op: 'open-pdf',
+        remIds: [req.pdfRemId],
+        page: req.page,
+        y: null,
+        quote: req.quote,
+        pane: 'new',
+      });
+      if (!result.ok || result.reached === false) await plugin.app.toast(`Open PDF: ${result.summary}`);
+    } catch (e) {
+      await plugin.app.toast(`Open PDF: ${corpusWhy(e)}`);
+    }
+  });
+}

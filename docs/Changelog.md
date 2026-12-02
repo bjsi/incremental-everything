@@ -2,6 +2,19 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.275 - December 2nd, 2026
+
+### ✨ New
+
+**Corpus Provider**: Added **Find Figure in Corpus** (`quick: ffc`) and **Send Image to Corpus** (`quick: sic`), for a provider that keeps the figures and tables of your books.
+
+- **Find Figure in Corpus** shows the figures the focused Rem names ("Fig. 2.1") or speaks of, each with all its images (the book's own, an upscale, a redraw, an explanatory or mnemonic image). **Insert** stores the chosen image in RemNote as the Rem's last child, with its caption and book; you can also open the figure's passage in the provider's reader or the book's PDF at the page. The search box looks again by a number or by meaning.
+- **Send Image to Corpus** adds an image of the focused Rem to the provider's index. The provider proposes the figure it belongs to (the one the Rem names, those on the highlight's page, the ones it looks like); you choose what the image is and send it.
+
+The commands appear only when the provider offers `find-figures` and `add-figure`.
+
+📖 [Corpus Provider → `find-figures`](Corpus-Provider.md#op-find-figures) · [`add-figure`](Corpus-Provider.md#op-add-figure)
+
 ## v1.0.274 - December 2nd, 2026
 
 ### ✨ New

@@ -18,6 +18,8 @@ Each feature checks for its own **capability**. A provider offers only the capab
 | `semantic-search` | [Find Sources](Source-Pins.md#find-sources) | Finds the passages that say what a Rem says, by meaning: operation `find-passages` |
 | `open-in-reader` | [Open in Corpus Reader](#op-open-in-reader) | Gives the address of the passage a Rem comes from, in the provider's own reader |
 | `follow-queue` | [Follow the Queue in the Corpus Reader](#op-follow-queue) | Is told each flashcard the queue shows, so the provider's reader can open its passage |
+| `find-figures` | [Find Figure in Corpus](#op-find-figures) | Answers the figures and tables of the library a Rem names or speaks of, with their images |
+| `add-figure` | [Send Image to Corpus](#op-add-figure) | Takes an image of a Rem into its own image index, with a role and the figure it belongs to |
 
 ## Setting one up { #setup }
 
@@ -156,6 +158,86 @@ and `{ "op": "follow-queue", "stop": true }` when the queue is left or the switc
 
 While the switch is on, the command **Play the Passage in the Corpus Reader** (`quick: ppr`) sends `{ "op": "follow-queue", "play": true }`: the reader plays, or stops, the audio of the passage it found for the card. The answer may carry `found: false` (no passage) or `audio: false` (no audio), which the plugin says in a toast. Give the command a keyboard shortcut in RemNote's settings to use it without leaving the card.
 
+### `find-figures` { #op-find-figures }
+
+For a provider that keeps the figures and tables of the books, each with one or more images: the book's own, and whatever was made from or about it (an upscale, a redraw, an explanatory drawing, a mnemonic). The command **Find Figure in Corpus** (`quick: ffc`) opens a popup that asks for the figures the focused Rem speaks of:
+
+```json
+{ "op": "find-figures", "remId": "FocusedRem", "ancestors": ["parent id", "grandparent id"],
+  "text": "The Rem's text (front and back), up to 1200 characters",
+  "parentText": "The parent's text", "selection": "the selected text, if any",
+  "sourceRemId": "PdfRem", "page": 51, "openSourceRemId": "PdfRem",
+  "query": "what the user typed in the popup's box, if anything" }
+```
+
+- `sourceRemId` and `page`: sent when the Rem is a PDF highlight. `openSourceRemId`: the PDF or article open in a pane. With `ancestors`, they name the book to look in first.
+- Without `query`, read the figures the text names ("Fig. 2.1", "Tabela 3") and answer those; when it names none, search by meaning. With `query`, answer for the query alone (a number or a description), keeping the Rem only to name the book.
+
+```json
+{ "how": "by the number", "book": { "id": "pianc-121", "cite": "PIANC 121" }, "note": "",
+  "figures": [ {
+    "id": "731", "label": "Figure 2.1", "caption": "Overall design process", "description": "A flow chart…",
+    "kind": "figure", "page": 37, "made": false, "how": "named here", "syllabus": "in",
+    "book": { "id": "pianc-121", "title": "…", "cite": "PIANC 121", "pdfRemIds": ["PdfRem"] },
+    "readerUrl": "http://127.0.0.1:3470/#/b/pianc-121/c/…",
+    "images": [ { "id": "6712", "role": "upscaled", "roleLabel": "Upscaled", "group": "source",
+                  "preferred": true, "width": 2400, "height": 1700, "thumb": "data:image/jpeg;base64,…" } ] } ] }
+```
+
+- `figures`: best first. `id` and each image's `id` are the provider's own, sent back as they are.
+- `images`: the one to show first comes first. `group` drives the popup's three filters and the badge colour: `source` (the book's figure and sharper copies of it), `derived` (redraws and variants), `made` (not from the book). `roleLabel` is shown on the badge.
+- `thumb`: a small picture as a `data:` URL (a few tens of kilobytes). The plugin shows nothing else: it never fetches a file from the provider.
+- `readerUrl` (optional): an `http(s)` address of the figure in the provider's reader, for **Open in reader**. `book.pdfRemIds` with `page` give **Open PDF at the page**, which opens the first PDF in a new pane.
+- `how` (of the answer and of each figure) and `note` are shown as they are. `made: true` marks an image that is not a figure of the book; `syllabus` is read as in [`find-passages`](#op-find-passages).
+
+**Insert** asks for the image itself:
+
+```json
+{ "op": "figure-image", "imageId": "6712" }
+```
+
+```json
+{ "ok": true, "mime": "image/png", "name": "pianc-121-Figure-2.1.png", "data": "<base64>" }
+```
+
+Send pixels (JPEG or PNG; render an SVG) and keep the file under about 15 MB, since it crosses RemNote's plugin sandbox as text. The plugin stores it in RemNote and creates a Rem as the last child of the focused one: the image, then "Figure 2.1 — caption (PIANC 121, p. 37)" unless the popup's *with its caption* box is off. It then tells the provider where the image went, which a provider may ignore:
+
+```json
+{ "op": "figure-inserted", "imageId": "6712", "remId": "NewRem" }
+```
+
+`figure-image` and `figure-inserted` belong to the capability `find-figures`. A failure answers `{ "ok": false, "reason": "…" }`.
+
+### `add-figure` { #op-add-figure }
+
+The command **Send Image to Corpus** (`quick: sic`), run on a Rem that holds an image, adds that image to the provider's index. It runs in two steps. First a dry run, to learn where the image would go:
+
+```json
+{ "op": "add-figure", "dryRun": true, "remId": "FocusedRem", "ancestors": ["parent id", "…"],
+  "text": "the Rem's text", "parentText": "the parent's text", "sourceRemId": "PdfRem", "page": 51,
+  "image": { "url": "%LOCAL_FILE%abc123.png" }, "knowledgeBaseId": "5fac…" }
+```
+
+- `image.url`: the image as RemNote addresses it. The plugin cannot read the file, so the provider does: `%LOCAL_FILE%<name>` is `<name>` in the `files` folder of that knowledge base on this computer (`~/remnote/remnote-<knowledgeBaseId>/files/`), also served at `https://remnote-user-data.s3.amazonaws.com/<name>`; any other value is an ordinary web address.
+
+```json
+{ "ok": true, "preview": "data:image/jpeg;base64,…", "size": { "width": 1458, "height": 825 },
+  "roles": [ { "id": "upscaled", "label": "Upscaled", "help": "the same figure, sharper", "needsFigure": true },
+             { "id": "explanatory", "label": "Explanatory", "help": "a drawing that explains the passage", "needsFigure": false } ],
+  "book": { "id": "pianc-121", "cite": "PIANC 121" },
+  "place": { "book": "pianc-121", "chunk": "…", "how": "by the notes" },
+  "candidates": [ { "id": "735", "label": "Figure 2.4", "why": "named in the Rem", "images": [ … ] } ],
+  "suggested": { "figureId": "735", "role": "explanatory" },
+  "known": null }
+```
+
+- `roles`: what the image can be, in the provider's own words. A role with `needsFigure` is a copy of a figure of a book, and cannot be sent without one.
+- `candidates`: figures as in `find-figures`, each with `why` it is proposed (named in the Rem, on the highlight's page, looks like the image). `suggested` is preselected.
+- `place`: the passage the Rem belongs to, where an image with no figure is kept; `book` alone when there is no passage.
+- `known`: `{ imageId, role, figure }` when the very same file is already in the index.
+
+Then the same request without `dryRun`, with the user's choice: `"role": "variant"`, `"figureId": "735"` (or `null`) and `"caption": "…"` (asked only for a role without `needsFigure`). The answer is `{ "ok": true, "summary": "kept as variant: PIANC 121, Figure 2.4" }`, shown in a toast, or `{ "ok": false, "reason": "…" }`. A Rem with several images is asked about one image at a time.
+
 ### Unknown operations { #unknown-op }
 
 A provider that gets an `op` it does not implement should answer `{"error": "unsupported op"}` (exit 0) or exit with an error. The plugin only sends the operations listed under `capabilities`, so this happens only with a mismatch.
@@ -172,6 +254,7 @@ A provider that gets an `op` it does not implement should answer `{"error": "uns
 - **Find Sources:** runs only when the provider lists `semantic-search`; its operation is `find-passages`.
 - **Follow the Queue in the Corpus Reader:** registered only when the provider lists `follow-queue`.
 - **Open in Corpus Reader:** registered only when the provider lists `open-in-reader`, whether or not it searches by meaning.
+- **Find Figure in Corpus** and **Send Image to Corpus:** each registered only when the provider lists its capability (`find-figures`, `add-figure`). The client is `src/lib/corpus/figures.ts`; the popups are `find_figure_popup` and `send_image_popup`.
 
 ## For developers { #developers }
 

@@ -8,10 +8,13 @@ import {
   findSourcesInTreeCommandId,
   followQueueInCorpusReaderCommandId,
   playPassageInCorpusReaderCommandId,
+  findFigureInCorpusCommandId,
+  sendImageToCorpusCommandId,
   openInCorpusReaderCommandId,
 } from '../lib/consts';
 import { getCorpusStatus } from '../lib/corpus';
 import { OPEN_IN_READER, openInCorpusReader } from '../lib/corpus/open_in_reader';
+import { ADD_FIGURE, FIND_FIGURES, findFigureInCorpus, registerCorpusOpenPdf, sendImageToCorpus } from '../lib/corpus/figures';
 import { FOLLOW_QUEUE, playPassageInReader, registerFollowQueueInReader, toggleFollowQueueInReader } from '../lib/corpus/follow_queue_reader';
 import {
   askYourSourcesCommand,
@@ -30,6 +33,8 @@ const RECHECK_MS = 5 * 60_000;
 let registered = false;
 let readerRegistered = false;
 let followRegistered = false;
+let figuresRegistered = false;
+let sendImageRegistered = false;
 
 /**
  * The commands that need a corpus provider able to search by meaning (`semantic-search`,
@@ -49,7 +54,7 @@ let followRegistered = false;
 export function registerCorpusCommands(plugin: ReactRNPlugin) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const check = async () => {
-    if (registered && readerRegistered) return;
+    if (registered && readerRegistered && figuresRegistered && sendImageRegistered) return;
     const status = await getCorpusStatus(plugin, { force: true });
     const offers = (capability: string) => status.available && status.capabilities.includes(capability);
     if (!readerRegistered && offers(OPEN_IN_READER)) {
@@ -85,9 +90,34 @@ export function registerCorpusCommands(plugin: ReactRNPlugin) {
         action: async () => playPassageInReader(plugin),
       });
     }
+    if (!figuresRegistered && offers(FIND_FIGURES)) {
+      figuresRegistered = true;
+      // The provider keeps the figures of the library's books: the ones the focused Rem
+      // names ("Fig. 2.1") or speaks of, in a popup; one is inserted under the Rem.
+      registerCorpusOpenPdf(plugin);
+      await plugin.app.registerCommand({
+        id: findFigureInCorpusCommandId,
+        name: 'Find Figure in Corpus',
+        description: "Show the figures of your library this Rem names or speaks of, and insert one under it.",
+        quickCode: 'ffc',
+        action: async () => findFigureInCorpus(plugin),
+      });
+    }
+    if (!sendImageRegistered && offers(ADD_FIGURE)) {
+      sendImageRegistered = true;
+      // An image of the focused Rem into the provider's index, with its role (an upscale, a
+      // redraw, an explanatory or mnemonic image) and the figure or passage it belongs to.
+      await plugin.app.registerCommand({
+        id: sendImageToCorpusCommandId,
+        name: 'Send Image to Corpus',
+        description: "Add this Rem's image to your corpus provider's image index, with its role and the figure it belongs to.",
+        quickCode: 'sic',
+        action: async () => sendImageToCorpus(plugin),
+      });
+    }
     // Whatever is still missing is looked for again later (the helper may start after RemNote).
     if (timer) clearTimeout(timer);
-    if (!offers(SEMANTIC_SEARCH) || !readerRegistered) timer = setTimeout(() => void check(), RECHECK_MS);
+    if (!offers(SEMANTIC_SEARCH) || !readerRegistered || !figuresRegistered || !sendImageRegistered) timer = setTimeout(() => void check(), RECHECK_MS);
     if (registered || !offers(SEMANTIC_SEARCH)) return;
     registered = true;
     console.log(`[Corpus] ${status.name ?? 'provider'} searches by meaning: Find Sources commands registered`);
