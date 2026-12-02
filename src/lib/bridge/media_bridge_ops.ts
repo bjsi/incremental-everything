@@ -33,6 +33,7 @@ import { applyHeadingLevel, clearHeading, getHeadingLevel, HeadingLevel } from '
 import { removeCardPriorityFromRems } from '../card_priority/remove_scoped';
 import { runOpenPdf, runOpenRem } from './media_bridge_open_ops';
 import { runPriorityGet, runPrioritySet } from './media_bridge_priority_ops';
+import { runCardRate } from './media_bridge_card_ops';
 
 export interface BridgeOpJob {
   id: string;
@@ -1314,6 +1315,7 @@ const OPS: Record<string, (plugin: ReactRNPlugin, job: BridgeOpJob) => Promise<B
   'open-pdf': runOpenPdf,
   'priority-get': runPriorityGet,
   'priority-set': runPrioritySet,
+  'card-rate': runCardRate,
 };
 
 /** Runs a non-localize job. Errors come back as `{ok: false, message}`, never thrown. */
