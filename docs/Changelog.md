@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.269 - December 2nd, 2026
+
+### ✨ Improved
+
+**Flashcard Repetition History, Card Info Bar**: reviews delivered from the Corpus Reader now show the time you really took there, as the Study Dashboard does since v1.0.268. The Repetition History asks the desktop helper when it opens; the Card Info Bar and the current card's total time in the queue session never wait for it, and use the helper's last answer (asked in the background, at most every five minutes).
+
+📖 [Study Dashboard → Cards rated outside RemNote](Study-Dashboard.md#rated-outside)
+
 ## v1.0.268 - December 2nd, 2026
 
 ### ✨ Improved

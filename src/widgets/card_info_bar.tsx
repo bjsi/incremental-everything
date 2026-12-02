@@ -1,3 +1,5 @@
+import { refreshReaderReviewsInBackground, withReaderTimes } from '../lib/reader_reviews';
+import { helperHeaders } from '../lib/helper_client';
 import { CoolingCache, shieldExclusionIds } from '../lib/priority_review_document/cooling_store';
 import {
   renderWidget,
@@ -332,13 +334,15 @@ export function CardInfoBar() {
       if (remObj) cards = await remObj.getCards();
     }
 
+    refreshReaderReviewsInBackground(() => helperHeaders(plugin));
     // Use the first card (forward card) as the primary
     const card = cards[0];
     if (!card) return null;
 
     return {
       cardId: card._id as string,
-      history: card.repetitionHistory || [],
+      // the Corpus Reader's answer times, from the last answer the helper gave: never waited for here
+      history: withReaderTimes(card._id as string, card.repetitionHistory || []),
       nextRepetitionTime: card.nextRepetitionTime,
     };
   }, [currentIds.cardId, currentIds.remId]);

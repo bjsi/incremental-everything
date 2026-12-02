@@ -18,6 +18,8 @@
  * a single-card Rem opens straight into its table, since there is nothing to
  * choose between.
  */
+import { helperHeaders } from '../lib/helper_client';
+import { loadReaderReviews, withReaderTimes } from '../lib/reader_reviews';
 import {
     renderWidget,
     usePlugin,
@@ -901,6 +903,10 @@ function FlashcardRepetitionHistory() {
             if (card) cards = [card];
         }
 
+        // Reviews the Corpus Reader delivered are 0 s in RemNote: its own log has their true time.
+        // Quick when the helper is off (the connection is refused at once).
+        if (cards.length > 0) await loadReaderReviews(await helperHeaders(plugin), 1500);
+
         // Multi-line cards only: their items' names, and whether the plugin's FSRS
         // settings describe them. Ordinary cards pay for nothing here.
         const multiLineCards = cards.filter((c: any) =>
@@ -944,7 +950,7 @@ function FlashcardRepetitionHistory() {
                 createdAt: c.createdAt,
                 nextRepetitionTime: c.nextRepetitionTime,
                 timesWrongInRow: c.timesWrongInRow,
-                history: c.repetitionHistory || [],
+                history: withReaderTimes(c._id, c.repetitionHistory || []),
             })),
         };
     }, [refreshKey]);

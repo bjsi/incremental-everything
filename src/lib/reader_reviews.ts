@@ -19,6 +19,8 @@ interface ReaderReview {
 
 /** card id → (review date in RemNote, ms → answer time, ms). */
 let times = new Map<string, Map<number, number>>();
+/** When the helper was last asked, in this realm (each widget has its own). */
+let lastAsked = 0;
 /** A review RemNote dated within this of the reader's record is the same one. */
 const NEAR_MS = 5000;
 
@@ -35,16 +37,18 @@ export function setReaderReviews(reviews: ReaderReview[]) {
 }
 
 /** The card's history with the reader's answer times on the reviews it delivered. */
-export function withReaderTimes<T extends { date?: number; responseTime?: number }>(cardId: string, history: T[]): T[] {
+export function withReaderTimes<T = any>(cardId: string, history: T[]): T[] {
   const byDate = times.get(cardId);
   if (!byDate || !history?.length) return history;
-  return history.map((rep) => {
-    if (typeof rep?.date !== 'number' || (rep.responseTime ?? 0) > 0) return rep;
-    let ms = byDate.get(rep.date);
+  return history.map((item) => {
+    const rep = item as { date?: number; responseTime?: number } | null;
+    if (typeof rep?.date !== 'number' || (rep.responseTime ?? 0) > 0) return item;
+    const at = rep.date;
+    let ms = byDate.get(at);
     if (ms === undefined) {
-      for (const [date, t] of byDate) if (Math.abs(date - rep.date!) <= NEAR_MS) { ms = t; break; }
+      for (const [date, t] of byDate) if (Math.abs(date - at) <= NEAR_MS) { ms = t; break; }
     }
-    return ms === undefined ? rep : { ...rep, responseTime: ms };
+    return ms === undefined ? item : ({ ...rep, responseTime: ms } as T);
   });
 }
 
@@ -53,6 +57,7 @@ export function withReaderTimes<T extends { date?: number; responseTime?: number
  * helper or the reader is not running: the reviews then keep their 0 s.
  */
 export async function loadReaderReviews(headers: Record<string, string>, timeoutMs = 2500): Promise<number> {
+  lastAsked = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -66,4 +71,16 @@ export async function loadReaderReviews(headers: Record<string, string>, timeout
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * For widgets that must not wait (the card info bar, the queue session): asks the helper
+ * in the background, at most once per `maxAgeMs`, and returns at once. withReaderTimes
+ * then uses whatever the last answer was, so the first card after a start shows RemNote's
+ * 0 s and the following ones the reader's times.
+ */
+export function refreshReaderReviewsInBackground(getHeaders: () => Promise<Record<string, string>>, maxAgeMs = 5 * 60_000): void {
+  if (Date.now() - lastAsked < maxAgeMs) return;
+  lastAsked = Date.now();
+  void getHeaders().then((headers) => loadReaderReviews(headers, 4000)).catch(() => 0);
 }
