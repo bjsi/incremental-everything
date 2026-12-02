@@ -2,6 +2,18 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.267 - December 2nd, 2026
+
+### ✨ New
+
+**Local Media Bridge**: a program that practises your flashcards outside RemNote can now record a rating on a card (`card-rate`: Again, Hard, Good or Easy on one card of a Rem). RemNote schedules the card with its own scheduler, the plugin's card data follows as after a rating in the queue, and a rating sent twice is written once. New Rems made through the bridge (`create`) can also be born with powerups, such as RemNote's Text to Speech or Hide Parent.
+
+📖 [Local Media Bridge → Operations](Local-Media-Bridge.md)
+
+### ✨ Improved
+
+**Performance**: a run of background card-priority updates (a batch tool, a cascade, Rems changed one after another) no longer rewrites the whole card cache once per Rem. Updates that arrive while the cache is being written are gathered and written together, which on a large knowledge base turns a minute of one-Rem writes into a few. The console's `[Cache] flush` line now names what queued the updates.
+
 ## v1.0.264 - November 30th, 2026
 
 ### ✨ New
