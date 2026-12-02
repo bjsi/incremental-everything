@@ -84,3 +84,34 @@ export function refreshReaderReviewsInBackground(getHeaders: () => Promise<Recor
   lastAsked = Date.now();
   void getHeaders().then((headers) => loadReaderReviews(headers, 4000)).catch(() => 0);
 }
+
+// ---------------------------------------------------------------------------
+// Time spent in the Corpus Reader itself: reading its chunks and listening to their audio.
+
+/** One notes Rem, one kind, one hour: the reader's /api/study/time. */
+export interface CorpusTimeRow {
+  rem: string;
+  kind: 'read' | 'listen';
+  /** ms: the first moment of that hour's reading or listening. */
+  at: number;
+  seconds: number;
+  book?: string;
+}
+
+/** The reader's reading and listening time, or null when the helper or the reader is not running. */
+export async function fetchCorpusTime(headers: Record<string, string>, timeoutMs = 6000): Promise<CorpusTimeRow[] | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${HISTORY_HELPER_URL}/reader/time`, { method: 'POST', headers, body: '{}', signal: controller.signal });
+    const body = await res.json();
+    if (!body?.ok || !Array.isArray(body.rows) || body.reader) return null;
+    return (body.rows as CorpusTimeRow[]).filter(
+      (r) => r && typeof r.rem === 'string' && (r.kind === 'read' || r.kind === 'listen') && typeof r.at === 'number' && r.seconds > 0
+    );
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

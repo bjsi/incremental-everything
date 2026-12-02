@@ -1513,6 +1513,20 @@ def handle_reader_reviews(req, entry):
         return {'reviews': [], 'reader': f'out of reach: {err}'}
 
 
+def handle_reader_time(req, entry):
+    """The Corpus Reader's reading and listening time per notes Rem and hour (its
+    /api/study/time), for the Study Dashboard."""
+    import urllib.parse
+    import urllib.request
+    since = str(req.get('since') or '')
+    try:
+        with urllib.request.urlopen(f"{READER_URL}/api/study/time?since={urllib.parse.quote(since)}", timeout=10) as res:
+            data = json.loads(res.read())
+            return {'rows': data.get('rows') or [], 'unplaced': data.get('unplaced') or 0}
+    except Exception as err:  # noqa: BLE001 - the reader is not running
+        return {'rows': [], 'reader': f'out of reach: {err}'}
+
+
 def pairing_token():
     """The secret the plugin must send on every POST route; created once, mode 600."""
     try:
@@ -1640,7 +1654,7 @@ ROUTES = {'/ocr': handle_ocr, '/locate': handle_locate, '/find-source': handle_f
           '/history/status': handle_history_status, '/search': handle_search,
           '/search/source': handle_search_source, '/search/suppression': handle_search_suppression,
           '/search/browse': handle_search_browse, '/search/pick': handle_search_pick,
-          '/search/ai': handle_search_ai, '/reader/reviews': handle_reader_reviews}
+          '/search/ai': handle_search_ai, '/reader/reviews': handle_reader_reviews, '/reader/time': handle_reader_time}
 
 
 class Handler(BaseHTTPRequestHandler):

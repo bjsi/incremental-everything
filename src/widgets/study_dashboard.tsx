@@ -1,4 +1,4 @@
-import { loadReaderReviews, withReaderTimes } from '../lib/reader_reviews';
+import { CorpusTimeRow, fetchCorpusTime, loadReaderReviews, withReaderTimes } from '../lib/reader_reviews';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
     BuiltInPowerupCodes,
@@ -103,6 +103,8 @@ interface RemData {
     /** A deleted Rem, rebuilt from the helper's history archive (lib/history_archive.ts). */
     deleted?: boolean;
     deletedAt?: number | null;
+    /** Time spent in the Corpus Reader on this Rem's passages (lib/reader_reviews.ts): a row of its own under the Rem. */
+    corpus?: 'read' | 'listen';
 }
 
 interface PeriodStats {
@@ -732,9 +734,13 @@ function ghostRemDataList(payload: GhostPayload, live: Set<number>): RemData[] {
 async function withGhostsGlobal(
     plugin: ReturnType<typeof usePlugin>,
     data: LoadedGlobalData,
-    payload: GhostPayload
+    payload: GhostPayload | null,
+    corpus: RemData[] = []
 ): Promise<LoadedGlobalData> {
-    const ghosts = ghostRemDataList(payload, liveRepDates(data.remDataById.values()));
+    const ghosts = [
+        ...(payload ? ghostRemDataList(payload, liveRepDates(data.remDataById.values())) : []),
+        ...corpus,
+    ];
     if (ghosts.length === 0) return data;
     const remDataById = new Map(data.remDataById);
     const parentChainCache = new Map(data.parentChainCache);
@@ -787,8 +793,12 @@ async function withGhostsGlobal(
 }
 
 /** Document data plus the deleted Rems whose nearest live ancestor is in the document. */
-function withGhostsDocument(data: LoadedDocumentData, payload: GhostPayload): LoadedDocumentData {
-    const ghosts = ghostRemDataList(payload, liveRepDates(data.remDataList));
+function withGhostsDocument(
+    data: LoadedDocumentData,
+    payload: GhostPayload | null,
+    corpus: RemData[] = []
+): LoadedDocumentData {
+    const ghosts = [...(payload ? ghostRemDataList(payload, liveRepDates(data.remDataList)) : []), ...corpus];
     if (ghosts.length === 0) return data;
     const ghostById = new Map(ghosts.map((g) => [g.id, g] as const));
     const parentOf = (id: string) =>
@@ -826,6 +836,88 @@ function withGhostsDocument(data: LoadedDocumentData, payload: GhostPayload): Lo
         childMap,
         rawRootIds,
     };
+}
+
+// ---------------------------------------------------------------------------
+// Corpus Reader time (reading its chunks, listening to their audio)
+//
+// The reader logs both per chunk; a chunk belongs to a notes Rem (a heading or a
+// section). Each Rem with such time gets up to two rows of its own under it,
+// flagged `corpus`, whose "reviews" are the hours it was read or listened to, so
+// the Summary, the Graphs and the tree count the time as they count an
+// Incremental Rem's.
+// ---------------------------------------------------------------------------
+
+const CORPUS_LABEL = { read: 'Corpus reading', listen: 'Corpus listening' } as const;
+const CORPUS_MARK = { read: '📖', listen: '🎧' } as const;
+
+function corpusRemDataList(rows: CorpusTimeRow[], read: boolean, listen: boolean): RemData[] {
+    const byNode = new Map<string, RemData>();
+    for (const r of rows) {
+        if (r.kind === 'read' ? !read : !listen) continue;
+        const id = `corpus-${r.kind}:${r.rem}`;
+        let node = byNode.get(id);
+        if (!node) {
+            node = {
+                id,
+                parentId: r.rem,
+                remText: [CORPUS_LABEL[r.kind]],
+                isInc: true,
+                isDism: false,
+                incHistory: [],
+                dismHistory: [],
+                cards: [],
+                corpus: r.kind,
+            };
+            byNode.set(id, node);
+        }
+        node.incHistory.push({ date: r.at, reviewTimeSeconds: r.seconds } as IncrementalRep);
+    }
+    return [...byNode.values()];
+}
+
+/**
+ * Document mode loads only the Rems with activity and their ancestors, and a notes
+ * heading may be neither. The headings between a corpus row and the loaded tree are
+ * looked up and added as stubs; a row whose heading is outside the document is left
+ * for withGhostsDocument to drop.
+ */
+async function withCorpusAnchors(
+    plugin: ReturnType<typeof usePlugin>,
+    data: LoadedDocumentData,
+    corpus: RemData[]
+): Promise<LoadedDocumentData> {
+    const stubData = { ...data.stubData };
+    const known = (id: string) => id === data.rootRemId || !!data.remDataById[id] || !!stubData[id];
+    const outside = new Set<string>();
+    for (const node of corpus) {
+        const path: { id: string; parentId: string | null; remText: any }[] = [];
+        let cur: string | null = node.parentId;
+        let reached = false;
+        for (let depth = 0; cur && depth < 40; depth++) {
+            if (known(cur)) { reached = true; break; }
+            if (outside.has(cur)) break;
+            const found: PluginRem | undefined = await plugin.rem.findOne(cur);
+            if (!found) break;
+            path.push({ id: cur, parentId: found.parent || null, remText: found.text });
+            cur = found.parent || null;
+        }
+        if (reached) for (const p of path) stubData[p.id] = { parentId: p.parentId, remText: p.remText };
+        else for (const p of path) outside.add(p.id);
+    }
+    return { ...data, stubData };
+}
+
+/** Corpus Reader time in a period, by kind, for the Summary note. */
+function corpusTimeInPeriod(rems: Iterable<RemData>, startMs: number, endMs: number): { read: number; listen: number } {
+    const out = { read: 0, listen: 0 };
+    for (const rd of rems) {
+        if (!rd.corpus) continue;
+        for (const rep of rd.incHistory) {
+            if (rep.date >= startMs && rep.date < endMs) out[rd.corpus] += rep.reviewTimeSeconds || 0;
+        }
+    }
+    return out;
 }
 
 /** Reviews and time of the deleted Rems in a period, for the Summary note. */
@@ -1947,7 +2039,20 @@ function HierarchyRow({
                         🗑
                     </span>
                 )}
-                {node.selfData?.isInc && (
+                {node.selfData?.corpus && (
+                    <span
+                        style={{ marginRight: 4, cursor: 'help', flexShrink: 0 }}
+                        title={
+                            node.selfData.corpus === 'read'
+                                ? "Time spent reading this Rem's passages in the Corpus Reader. Each review is an hour in which you read there."
+                                : "Time spent listening to this Rem's passages in the Corpus Reader. Each review is an hour in which you listened there."
+                        }
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {CORPUS_MARK[node.selfData.corpus]}
+                    </span>
+                )}
+                {node.selfData?.isInc && !node.selfData?.corpus && (
                     <span style={{ color: '#22c55e', marginRight: 4 }}>●</span>
                 )}
                 {node.selfData?.isDism && (
@@ -2216,6 +2321,11 @@ function StudyDashboardPopup() {
     const [ignorePreReset, setIgnorePreReset] = useState<boolean>(false);
     // Deleted Rems from the desktop helper's history archive. On by default.
     const [includeDeleted, setIncludeDeleted] = useState<boolean>(true);
+    const [corpusReading, setCorpusReading] = useState<boolean>(true);
+    const [corpusListening, setCorpusListening] = useState<boolean>(true);
+    const [corpusStatus, setCorpusStatus] = useState<'loading' | 'off' | 'on'>('loading');
+    const [corpusInPeriod, setCorpusInPeriod] = useState<{ read: number; listen: number } | null>(null);
+    const corpusRowsRef = useRef<Promise<CorpusTimeRow[] | null> | null>(null);
     const [contextMode, setContextMode] = useState<ContextMode>('global');
     // The Menu Hub opens the dashboard on a document or queue scope and asks for
     // Document mode up front (`startInDocument`); the command keeps Global. The
@@ -2299,6 +2409,8 @@ function StudyDashboardPopup() {
                 customEnd?: string;
                 ignorePreReset?: boolean;
                 includeDeleted?: boolean;
+                corpusReading?: boolean;
+                corpusListening?: boolean;
                 tab?: DashboardTab;
                 granularity?: TimelineGranularity;
                 stackedTime?: boolean;
@@ -2315,6 +2427,8 @@ function StudyDashboardPopup() {
                 if (typeof saved?.includeDeleted === 'boolean') {
                     setIncludeDeleted(saved.includeDeleted);
                 }
+                if (typeof saved?.corpusReading === 'boolean') setCorpusReading(saved.corpusReading);
+                if (typeof saved?.corpusListening === 'boolean') setCorpusListening(saved.corpusListening);
                 if (saved?.tab === 'overview' || saved?.tab === 'graphs') setTab(saved.tab);
                 if (
                     saved?.granularity &&
@@ -2343,6 +2457,8 @@ function StudyDashboardPopup() {
                 customEnd,
                 ignorePreReset,
                 includeDeleted,
+                corpusReading,
+                corpusListening,
                 tab,
                 granularity,
                 stackedTime,
@@ -2356,6 +2472,8 @@ function StudyDashboardPopup() {
         customEnd,
         ignorePreReset,
         includeDeleted,
+        corpusReading,
+        corpusListening,
         tab,
         granularity,
         stackedTime,
@@ -2384,8 +2502,8 @@ function StudyDashboardPopup() {
     const [ghostStatus, setGhostStatus] = useState<'loading' | 'off' | 'on'>('loading');
     const [deletedInPeriod, setDeletedInPeriod] = useState<{ reps: number; timeMs: number } | null>(null);
     // Live data with the deleted Rems added, per loaded data object.
-    const ghostGlobalRef = useRef<{ base: LoadedGlobalData; data: LoadedGlobalData } | null>(null);
-    const ghostDocRef = useRef<{ base: LoadedDocumentData; data: LoadedDocumentData } | null>(null);
+    const ghostGlobalRef = useRef<{ base: LoadedGlobalData; flags: string; data: LoadedGlobalData } | null>(null);
+    const ghostDocRef = useRef<{ base: LoadedDocumentData; flags: string; data: LoadedDocumentData } | null>(null);
     const runIdRef = useRef(0);
     // Cached global-mode raw data — survives across period changes.
     // Invalidated only when the context switches into Global from scratch (per session).
@@ -2418,6 +2536,19 @@ function StudyDashboardPopup() {
         setSummary(null);
         setTimelineDays(null);
         setDeletedInPeriod(null);
+        setCorpusInPeriod(null);
+        // The Corpus Reader's reading and listening time, once per opening of the dashboard.
+        if (!corpusRowsRef.current) {
+            corpusRowsRef.current = helperHeaders(plugin)
+                .then((headers) => fetchCorpusTime(headers))
+                .catch(() => null)
+                .then((rows) => {
+                    setCorpusStatus(rows ? 'on' : 'off');
+                    return rows;
+                });
+        }
+        const wantCorpus = corpusReading || corpusListening;
+        const flags = `${includeDeleted}|${corpusReading}|${corpusListening}`;
 
         // The Corpus Reader's answer times, for the reviews it delivered (0 s in RemNote).
         await loadReaderReviews(await helperHeaders(plugin));
@@ -2462,12 +2593,16 @@ function StudyDashboardPopup() {
                 }
                 if (runId !== runIdRef.current) return;
                 let docData = docDataRef.current!;
-                if (includeDeleted) {
-                    const payload = await ghostPayloadRef.current;
+                if (includeDeleted || wantCorpus) {
+                    const payload = includeDeleted ? await ghostPayloadRef.current : null;
+                    const rows = wantCorpus ? await corpusRowsRef.current : null;
                     if (runId !== runIdRef.current) return;
-                    if (payload) {
-                        if (ghostDocRef.current?.base !== docData) {
-                            ghostDocRef.current = { base: docData, data: withGhostsDocument(docData, payload) };
+                    if (payload || rows?.length) {
+                        if (ghostDocRef.current?.base !== docData || ghostDocRef.current.flags !== flags) {
+                            const corpus = rows ? corpusRemDataList(rows, corpusReading, corpusListening) : [];
+                            const anchored = corpus.length ? await withCorpusAnchors(plugin, docData, corpus) : docData;
+                            if (runId !== runIdRef.current) return;
+                            ghostDocRef.current = { base: docData, flags, data: withGhostsDocument(anchored, payload, corpus) };
                         }
                         docData = ghostDocRef.current.data;
                     }
@@ -2489,6 +2624,7 @@ function StudyDashboardPopup() {
                 setDeletedInPeriod(
                     deletedRemsInPeriod(docData.remDataList, startMs, endMs, cardCapMs, ignorePreReset)
                 );
+                setCorpusInPeriod(corpusTimeInPeriod(docData.remDataList, startMs, endMs));
                 setTimelineDays(
                     buildTimelineDays(
                         docData.remDataList,
@@ -2511,15 +2647,22 @@ function StudyDashboardPopup() {
                 }
                 if (runId !== runIdRef.current) return;
                 let globalData = globalDataRef.current;
-                if (includeDeleted) {
-                    const payload = await ghostPayloadRef.current;
+                if (includeDeleted || wantCorpus) {
+                    const payload = includeDeleted ? await ghostPayloadRef.current : null;
+                    const rows = wantCorpus ? await corpusRowsRef.current : null;
                     if (runId !== runIdRef.current) return;
-                    if (payload) {
-                        if (ghostGlobalRef.current?.base !== globalData) {
-                            reportLoad(0.99, 'Placing deleted Rems…');
+                    if (payload || rows?.length) {
+                        if (ghostGlobalRef.current?.base !== globalData || ghostGlobalRef.current.flags !== flags) {
+                            reportLoad(0.99, 'Placing deleted Rems and Corpus Reader time…');
                             ghostGlobalRef.current = {
                                 base: globalData,
-                                data: await withGhostsGlobal(plugin, globalData, payload),
+                                flags,
+                                data: await withGhostsGlobal(
+                                    plugin,
+                                    globalData,
+                                    payload,
+                                    rows ? corpusRemDataList(rows, corpusReading, corpusListening) : []
+                                ),
                             };
                             if (runId !== runIdRef.current) return;
                         }
@@ -2544,6 +2687,7 @@ function StudyDashboardPopup() {
                 setDeletedInPeriod(
                     deletedRemsInPeriod(globalData.remDataById.values(), startMs, endMs, cardCapMs, ignorePreReset)
                 );
+                setCorpusInPeriod(corpusTimeInPeriod(globalData.remDataById.values(), startMs, endMs));
                 setTimelineDays(
                     buildTimelineDays(
                         globalData.remDataById.values(),
@@ -2561,7 +2705,7 @@ function StudyDashboardPopup() {
                 setProgress({ running: false, percent: 1, label: '' });
             }
         }
-    }, [plugin, contextMode, ctxRemId, scope, startMs, endMs, cardCapMs, ignorePreReset, includeDeleted]);
+    }, [plugin, contextMode, ctxRemId, scope, startMs, endMs, cardCapMs, ignorePreReset, includeDeleted, corpusReading, corpusListening]);
 
     useEffect(() => {
         if (cardCapMs == null || !modeInitialized) return;
@@ -2831,6 +2975,35 @@ function StudyDashboardPopup() {
                                 Include deleted Rems{ghostStatus === 'off' ? ' (helper not running)' : ''}
                             </span>
                         </label>
+                        {(
+                            [
+                                ['read', 'Corpus reading', corpusReading, setCorpusReading],
+                                ['listen', 'Corpus listening', corpusListening, setCorpusListening],
+                            ] as const
+                        ).map(([kind, label, on, set]) => (
+                            <label
+                                key={kind}
+                                className="flex items-center gap-2 cursor-pointer"
+                                style={{ opacity: corpusStatus === 'off' ? 0.5 : 1 }}
+                                title={
+                                    corpusStatus === 'off'
+                                        ? 'The desktop helper or the Corpus Reader is not running, so its time cannot be shown.'
+                                        : kind === 'read'
+                                          ? "Count the time spent reading passages in the Corpus Reader, under each passage's notes Rem. It shows in the tree with 📖 and counts as Incremental Rem time."
+                                          : "Count the time spent listening to passages in the Corpus Reader, under each passage's notes Rem. It shows in the tree with 🎧 and counts as Incremental Rem time."
+                                }
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={on}
+                                    disabled={corpusStatus === 'off'}
+                                    onChange={(e) => set(e.target.checked)}
+                                    className="form-checkbox h-3.5 w-3.5"
+                                    style={{ accentColor: ACCENT_COLOR }}
+                                />
+                                <span className="opacity-80">{label}</span>
+                            </label>
+                        ))}
                     </div>
                 </div>
 
@@ -2912,6 +3085,17 @@ function StudyDashboardPopup() {
                             >
                                 🗑 Includes {deletedInPeriod.reps.toLocaleString()} reps (
                                 {formatMs(deletedInPeriod.timeMs)}) from deleted Rems.
+                            </div>
+                        )}
+                        {corpusInPeriod && corpusInPeriod.read + corpusInPeriod.listen > 0 && (
+                            <div
+                                style={{ fontSize: 11, color: 'var(--rn-clr-content-tertiary)', marginTop: 6 }}
+                                title="Time spent in the Corpus Reader, counted with the Incremental Rems. Its rows are marked 📖 (reading) and 🎧 (listening) in the hierarchy; a review there is an hour in which a Rem's passages were read or heard."
+                            >
+                                Includes from the Corpus Reader:
+                                {corpusInPeriod.read > 0 ? ` 📖 ${formatMs(corpusInPeriod.read * 1000)} reading` : ''}
+                                {corpusInPeriod.read > 0 && corpusInPeriod.listen > 0 ? ' ·' : ''}
+                                {corpusInPeriod.listen > 0 ? ` 🎧 ${formatMs(corpusInPeriod.listen * 1000)} listening` : ''}.
                             </div>
                         )}
                     </div>

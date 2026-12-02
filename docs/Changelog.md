@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.270 - December 2nd, 2026
+
+### ✨ New
+
+**Study Dashboard**: the time you spend in the Corpus Reader now counts. Two new checkboxes, **Corpus reading** and **Corpus listening**, add the time spent reading passages there and listening to their audio. Each is a row of its own under the passage's notes Rem (its heading or section), marked 📖 or 🎧, and counted with the Incremental Rems in the Summary, the hierarchy and the Graphs. Needs the desktop helper and the reader running.
+
+📖 [Study Dashboard → Corpus Reader time](Study-Dashboard.md#corpus-time)
+
 ## v1.0.269 - December 2nd, 2026
 
 ### ✨ Improved
