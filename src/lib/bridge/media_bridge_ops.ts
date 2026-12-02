@@ -1012,7 +1012,9 @@ export async function runOutline(plugin: ReactRNPlugin, job: BridgeOpJob): Promi
  * parent's children. The MCP's append_doc writes one rem per call, only at the top
  * or bottom, and turns consecutive `> ` lines into one rem.
  *
- * `items`: [{key, parent, text, backText?, quote?, ecd?, tags?, position?, after?, before?}]
+ * `items`: [{key, parent, text, backText?, quote?, ecd?, tags?, powerups?, position?, after?, before?}]
+ *   - `powerups`: powerup codes added with `addPowerup` (`tts`, `hideParent`…). A powerup's
+ *     rem given as a tag shows as a tag but is not in the Rem's applied powerups.
  *   - `parent`, `after`, `before`: rem ids, or keys of items made earlier (in this job or
  *     an earlier one, via `keys`), so a quote and the explanation after it go in together.
  *   - `position`: 'last' (default), 'first' or a 0-based index among all children.
@@ -1029,6 +1031,7 @@ export async function runCreate(plugin: ReactRNPlugin, job: BridgeOpJob): Promis
     quote?: boolean;
     ecd?: boolean;
     tags?: string[];
+    powerups?: string[];
     position?: 'first' | 'last' | number;
     after?: string;
     before?: string;
@@ -1069,6 +1072,7 @@ export async function runCreate(plugin: ReactRNPlugin, job: BridgeOpJob): Promis
       if (it.quote) await rem.addPowerup(BuiltInPowerupCodes.Quote);
       if (it.ecd) await rem.addPowerup(BuiltInPowerupCodes.ExtraCardDetail);
       for (const tag of it.tags ?? []) await rem.addTag(tag);
+      for (const code of it.powerups ?? []) await rem.addPowerup(code);
       const level = Number(it.heading ?? 0);
       if (level >= 1 && level <= 6) await applyHeadingLevel(rem, level as HeadingLevel);
       created++;

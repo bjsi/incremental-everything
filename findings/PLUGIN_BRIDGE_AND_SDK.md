@@ -55,6 +55,8 @@ Read in the bundle, 1.30.5-beta, December 2, 2026. Not run.
 
 **The bridge is a closed list of 259 named handlers** (`{name: "…", permissionLevel: …}` registrations in `app.asar`). For reviews it has two: `card.updateCardRepetitionStatus({id, score})` and `queue.rateCurrentCard({score})`, which rates the card on screen only. Nothing removes or edits a history entry, sets a review's date, or reads `nextTime`.
 
+**A `Card` from `rem.getCards()` cannot write a review** (run December 2, 2026, SDK 0.0.46). `Rem.getCards` builds its cards with the rem namespace's caller, so `card.updateCardRepetitionStatus(score)` asks the host for `rem.updateCardRepetitionStatus` and fails with *Invalid endpoint*. Get the card again with `plugin.card.findOne(card._id)` and call it on that one. Tagging a Rem with a powerup's own rem (Text to Speech `tts`, the plugin's Hide Parent) puts it in `tp` but not in `apu`: add powerups with `addPowerup(code)`.
+
 **A review written by a plugin is dated now and has no answer time.** The handler calls
 
 ```js

@@ -56,10 +56,14 @@ export async function runCardRate(plugin: ReactRNPlugin, job: BridgeOpJob): Prom
   const rem = await plugin.rem.findOne(remId);
   if (!rem) return fail('rem not found');
 
+  // The card is looked up again through plugin.card: a Card from rem.getCards() carries the
+  // rem namespace's caller, and its updateCardRepetitionStatus asks the host for
+  // "rem.updateCardRepetitionStatus", which does not exist (SDK 0.0.46, seen 2026-12-02).
   let card: Card | undefined;
   const deadline = Date.now() + CARD_WAIT_MS;
   for (;;) {
-    card = ((await rem.getCards()) ?? []).find((c) => cardTypeKey(c) === want);
+    const found = ((await rem.getCards()) ?? []).find((c) => cardTypeKey(c) === want);
+    card = found ? await plugin.card.findOne(found._id) : undefined;
     if (card || Date.now() > deadline) break;
     await new Promise((resolve) => setTimeout(resolve, 600));
   }

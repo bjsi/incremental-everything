@@ -191,6 +191,8 @@ An `outline` plan:
  "document": ["XyZ789"]}
 ```
 
+A `create` item may also carry `powerups`: powerup codes added to the new rem (`["tts"]` for RemNote's Text to Speech, `["hideParent"]`), which needs plugin bridge protocol 17. A powerup's own rem given in `tags` shows as a tag but does not count as the powerup.
+
 A `create` plan (a quote with Extra Card Detail right after an alternative, then a plain note under it):
 
 ```json
@@ -219,7 +221,7 @@ curl -s http://127.0.0.1:3460/jobs/<jobId>                                  # â†
 | `open-pdf` | `remIds: [pdf rem]`, `page` (from 1), `y` (0 to 1 down the page, or `null`), `quote` (optional), `pane` (optional) | Opens the PDF at that page. With `y`, a blue line marks the spot for a few seconds. The answer has `reached: false` when the PDF has no highlights yet: it then opens where you last read it. |
 | `priority-get` | `remIds: [remsâ€¦]` (hundreds are fine) | Answers `priorities`: per Rem, `priority`, `source` (`own`, `inherited` or `default`), `from` (the ancestor it is inherited from), `kind` (`IncRem` or `Card`) and `percentile`: the priority's place among all your Incremental Rems and cards, the number the plugin's own [priority colours](Colour-Coding-Reference.md#the-priority-ramp) come from, so a program can colour its badges the same way. `percentile` is missing until the plugin has ranked your priorities once after startup. |
 | `priority-set` | `remIds: [rem]`, `priority` (0 to 100), `dryRun` (optional) | Sets the Rem's own priority: its Incremental priority, else a manual [card priority](Prioritization-&-Sorting.md), which the Rems below it then inherit. With `"dryRun": true` nothing changes, and `summary` says in one sentence what would: how many cards in how many Rems would inherit the new value. |
-| `card-rate` | `remIds: [rem]`, `cardType` (`f`, `b` or a cloze id), `score` (`0` Again, `0.5` Hard, `1` Good, `1.5` Easy), `since` (optional, ms) | Records a rating on one flashcard of the Rem, for a program that practises your cards outside RemNote. RemNote dates the rating now, with no answer time (a plugin cannot pass either), and schedules the card with its own scheduler. Answers `cardId`, `date` (the date RemNote stored), `next` (the card's next time) and `reps`. With `since`, a rating of the same score already stored at or after that time is not written twice (`already: true`), which makes a resend safe. Needs plugin bridge protocol 16. |
+| `card-rate` | `remIds: [rem]`, `cardType` (`f`, `b` or a cloze id), `score` (`0` Again, `0.5` Hard, `1` Good, `1.5` Easy), `since` (optional, ms) | Records a rating on one flashcard of the Rem, for a program that practises your cards outside RemNote. RemNote dates the rating now, with no answer time (a plugin cannot pass either), and schedules the card with its own scheduler. Answers `cardId`, `date` (the date RemNote stored), `next` (the card's next time) and `reps`. With `since`, a rating of the same score already stored at or after that time is not written twice (`already: true`), which makes a resend safe. Needs plugin bridge protocol 17 (in 16 the call failed). |
 
 RemNote shows no toast for these unless one fails. `GET /health` answers `pluginVersion`: the jobs need 15 or more.
 
