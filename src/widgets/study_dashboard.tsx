@@ -843,9 +843,9 @@ function withGhostsDocument(
 //
 // The reader logs both per chunk; a chunk belongs to a notes Rem (a heading or a
 // section). Each Rem with such time gets up to two rows of its own under it,
-// flagged `corpus`, whose "reviews" are the hours it was read or listened to, so
-// the Summary, the Graphs and the tree count the time as they count an
-// Incremental Rem's.
+// flagged `corpus`, whose "reviews" are the hours it was read or listened to. The
+// tree and the Graphs count the time as they count an Incremental Rem's; the
+// Summary gives each kind a row of its own (the rows are not `isInc`).
 // ---------------------------------------------------------------------------
 
 const CORPUS_LABEL = { read: 'Corpus reading', listen: 'Corpus listening' } as const;
@@ -862,7 +862,8 @@ function corpusRemDataList(rows: CorpusTimeRow[], read: boolean, listen: boolean
                 id,
                 parentId: r.rem,
                 remText: [CORPUS_LABEL[r.kind]],
-                isInc: true,
+                // not an Incremental Rem: the Summary gives this time rows of its own
+                isInc: false,
                 isDism: false,
                 incHistory: [],
                 dismHistory: [],
@@ -908,14 +909,31 @@ async function withCorpusAnchors(
     return { ...data, stubData };
 }
 
-/** Corpus Reader time in a period, by kind, for the Summary note. */
-function corpusTimeInPeriod(rems: Iterable<RemData>, startMs: number, endMs: number): { read: number; listen: number } {
-    const out = { read: 0, listen: 0 };
+/** One Summary row of Corpus Reader time: Rems with such time, those with some in the period, its hours and seconds. */
+interface CorpusKindStats {
+    items: number;
+    withReps: number;
+    reps: number;
+    sec: number;
+}
+type CorpusStats = { read: CorpusKindStats; listen: CorpusKindStats };
+
+/** Corpus Reader time in a period, by kind, for the Summary's own rows. */
+function corpusTimeInPeriod(rems: Iterable<RemData>, startMs: number, endMs: number): CorpusStats {
+    const empty = (): CorpusKindStats => ({ items: 0, withReps: 0, reps: 0, sec: 0 });
+    const out: CorpusStats = { read: empty(), listen: empty() };
     for (const rd of rems) {
         if (!rd.corpus) continue;
+        const s = out[rd.corpus];
+        s.items += 1;
+        let had = false;
         for (const rep of rd.incHistory) {
-            if (rep.date >= startMs && rep.date < endMs) out[rd.corpus] += rep.reviewTimeSeconds || 0;
+            if (rep.date < startMs || rep.date >= endMs) continue;
+            s.reps += 1;
+            s.sec += rep.reviewTimeSeconds || 0;
+            had = true;
         }
+        if (had) s.withReps += 1;
     }
     return out;
 }
@@ -1802,7 +1820,7 @@ function speedColor(cpm: number): string {
     return `hsl(${hue}, 90%, 35%)`;
 }
 
-function SummaryCard({ summary }: { summary: SummaryStats }) {
+function SummaryCard({ summary, corpus }: { summary: SummaryStats; corpus?: CorpusStats | null }) {
     const totalIncDism = summary.incTaggedCount + summary.dismTaggedCount;
     const incPct = totalIncDism > 0 ? Math.round((summary.incTaggedCount / totalIncDism) * 100) : 0;
     const dismPct =
@@ -1812,6 +1830,11 @@ function SummaryCard({ summary }: { summary: SummaryStats }) {
     // 0 when nothing was answered; the cell is guarded on cardReps > 0 and shows
     // '-' in that case, so the fallback is never rendered.
     const retention = retentionPercent(remembered, summary.cardReps) ?? 0;
+
+    // Corpus Reader time has rows of its own, shown for the kinds that are ticked and have any.
+    const corpusRows: ['read' | 'listen', string, string, CorpusKindStats][] = [];
+    if (corpus && corpus.read.items > 0) corpusRows.push(['read', 'Corpus reading', CORPUS_MARK.read, corpus.read]);
+    if (corpus && corpus.listen.items > 0) corpusRows.push(['listen', 'Corpus listening', CORPUS_MARK.listen, corpus.listen]);
 
     const headerStyle: React.CSSProperties = {
         display: 'grid',
@@ -1896,17 +1919,36 @@ function SummaryCard({ summary }: { summary: SummaryStats }) {
                     <SpeedCell cardReps={summary.cardReps} cardTimeMs={summary.cardTimeMs} />
                 </div>
             </div>
+            {corpusRows.map(([kind, label, mark, s]) => (
+                <div
+                    key={kind}
+                    style={rowStyle}
+                    title={`Time spent ${kind === 'read' ? 'reading passages' : 'listening to passages'} in the Corpus Reader. Items: the notes Rems with such time; Reps: the hours in which one of them was ${kind === 'read' ? 'read' : 'heard'}.`}
+                >
+                    <div style={{ color: '#a855f7', fontWeight: 500 }}>
+                        {mark} {label}
+                    </div>
+                    <div style={{ textAlign: 'right' }}>{s.items}</div>
+                    <div style={{ textAlign: 'right' }}>{s.withReps}</div>
+                    <div style={{ textAlign: 'right' }}>{s.reps || '-'}</div>
+                    <div style={{ textAlign: 'right' }}>{s.sec ? formatDuration(s.sec) : '-'}</div>
+                    <div style={{ textAlign: 'right', color: 'var(--rn-clr-content-tertiary)' }}>-</div>
+                    <div style={{ textAlign: 'right', color: 'var(--rn-clr-content-tertiary)' }}>-</div>
+                </div>
+            ))}
             {(() => {
+                const sumCorpus = (f: (s: CorpusKindStats) => number) => corpusRows.reduce((n, row) => n + f(row[3]), 0);
                 const totalItems =
-                    summary.incTaggedCount + summary.dismTaggedCount + summary.cardsCount;
+                    summary.incTaggedCount + summary.dismTaggedCount + summary.cardsCount + sumCorpus((s) => s.items);
                 const totalWithReps =
                     summary.incTaggedWithRepsCount +
                     summary.dismTaggedWithRepsCount +
-                    summary.cardsWithRepsCount;
-                const totalReps = summary.incReps + summary.dismReps + summary.cardReps;
+                    summary.cardsWithRepsCount +
+                    sumCorpus((s) => s.withReps);
+                const totalReps = summary.incReps + summary.dismReps + summary.cardReps + sumCorpus((s) => s.reps);
                 // Sum on a common scale (seconds): inc/dism are seconds, cards are ms.
                 const totalTimeSec =
-                    summary.incTimeSec + summary.dismTimeSec + Math.round(summary.cardTimeMs / 1000);
+                    summary.incTimeSec + summary.dismTimeSec + Math.round(summary.cardTimeMs / 1000) + sumCorpus((s) => s.sec);
                 return (
                     <div
                         style={{
@@ -2324,7 +2366,7 @@ function StudyDashboardPopup() {
     const [corpusReading, setCorpusReading] = useState<boolean>(true);
     const [corpusListening, setCorpusListening] = useState<boolean>(true);
     const [corpusStatus, setCorpusStatus] = useState<'loading' | 'off' | 'on'>('loading');
-    const [corpusInPeriod, setCorpusInPeriod] = useState<{ read: number; listen: number } | null>(null);
+    const [corpusInPeriod, setCorpusInPeriod] = useState<CorpusStats | null>(null);
     const corpusRowsRef = useRef<Promise<CorpusTimeRow[] | null> | null>(null);
     const [contextMode, setContextMode] = useState<ContextMode>('global');
     // The Menu Hub opens the dashboard on a document or queue scope and asks for
@@ -2989,8 +3031,8 @@ function StudyDashboardPopup() {
                                     corpusStatus === 'off'
                                         ? 'The desktop helper or the Corpus Reader is not running, so its time cannot be shown.'
                                         : kind === 'read'
-                                          ? "Count the time spent reading passages in the Corpus Reader, under each passage's notes Rem. It shows in the tree with 📖 and counts as Incremental Rem time."
-                                          : "Count the time spent listening to passages in the Corpus Reader, under each passage's notes Rem. It shows in the tree with 🎧 and counts as Incremental Rem time."
+                                          ? "Count the time spent reading passages in the Corpus Reader, under each passage's notes Rem. It shows in the tree with 📖 and has its own row in the Summary."
+                                          : "Count the time spent listening to passages in the Corpus Reader, under each passage's notes Rem. It shows in the tree with 🎧 and has its own row in the Summary."
                                 }
                             >
                                 <input
@@ -3077,7 +3119,7 @@ function StudyDashboardPopup() {
                         >
                             Summary
                         </div>
-                        <SummaryCard summary={summary} />
+                        <SummaryCard summary={summary} corpus={corpusInPeriod} />
                         {includeDeleted && deletedInPeriod && deletedInPeriod.reps > 0 && (
                             <div
                                 style={{ fontSize: 11, color: 'var(--rn-clr-content-tertiary)', marginTop: 6 }}
@@ -3085,17 +3127,6 @@ function StudyDashboardPopup() {
                             >
                                 🗑 Includes {deletedInPeriod.reps.toLocaleString()} reps (
                                 {formatMs(deletedInPeriod.timeMs)}) from deleted Rems.
-                            </div>
-                        )}
-                        {corpusInPeriod && corpusInPeriod.read + corpusInPeriod.listen > 0 && (
-                            <div
-                                style={{ fontSize: 11, color: 'var(--rn-clr-content-tertiary)', marginTop: 6 }}
-                                title="Time spent in the Corpus Reader, counted with the Incremental Rems. Its rows are marked 📖 (reading) and 🎧 (listening) in the hierarchy; a review there is an hour in which a Rem's passages were read or heard."
-                            >
-                                Includes from the Corpus Reader:
-                                {corpusInPeriod.read > 0 ? ` 📖 ${formatMs(corpusInPeriod.read * 1000)} reading` : ''}
-                                {corpusInPeriod.read > 0 && corpusInPeriod.listen > 0 ? ' ·' : ''}
-                                {corpusInPeriod.listen > 0 ? ` 🎧 ${formatMs(corpusInPeriod.listen * 1000)} listening` : ''}.
                             </div>
                         )}
                     </div>

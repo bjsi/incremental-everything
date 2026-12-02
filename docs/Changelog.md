@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.271 - December 2nd, 2026
+
+### ✨ Improved
+
+**Study Dashboard**: Corpus Reader time now has two rows of its own in the Summary, **📖 Corpus reading** and **🎧 Corpus listening**, and is no longer counted in the Incremental row, so you can see at a glance where the study time went. The Total adds them.
+
+📖 [Study Dashboard → Corpus Reader time](Study-Dashboard.md#corpus-time)
+
 ## v1.0.270 - December 2nd, 2026
 
 ### ✨ New

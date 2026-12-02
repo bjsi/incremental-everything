@@ -303,7 +303,9 @@ If you read your books in a Corpus Reader (see [Corpus Provider](Corpus-Provider
 - **Corpus reading** 📖: time with a passage open and you active.
 - **Corpus listening** 🎧: time its audio played.
 
-Each passage belongs to a notes Rem in RemNote (a heading or a section; the book's root Rem when the passage has none). A Rem with such time gets a row under it in the hierarchy, **Corpus reading** or **Corpus listening**, marked 📖 or 🎧. The time is counted as Incremental Rem time everywhere: the Summary (a line under it says how much of the period came from the reader, by kind), the hierarchy and the Graphs. A "review" of such a row is an hour in which that Rem's passages were read or heard, so the rep counts say little; the time is what matters.
+Each passage belongs to a notes Rem in RemNote (a heading or a section; the book's root Rem when the passage has none). A Rem with such time gets a row under it in the hierarchy, **Corpus reading** or **Corpus listening**, marked 📖 or 🎧.
+
+In the **Summary** each kind has a row of its own, apart from the Incremental and Flashcards rows, and the Total adds them: *Items* are the notes Rems with such time, *w/ Reps* those with some in the period, *Reps* the hours in which one of them was read or heard, and *Time* the time itself. In the hierarchy and the Graphs the time is counted with the Incremental Rem time.
 
 Nothing is written to RemNote. The dashboard asks the [desktop helper](Desktop-Helpers.md) for the reader's log each time it opens; with the helper or the reader not running, the checkboxes are greyed out.
 
