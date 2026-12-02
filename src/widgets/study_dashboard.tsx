@@ -1,3 +1,4 @@
+import { loadReaderReviews, withReaderTimes } from '../lib/reader_reviews';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
     BuiltInPowerupCodes,
@@ -442,7 +443,7 @@ async function loadRemData(
         cards: (cards || []).map((c) => ({
             id: c._id,
             remId: c.remId,
-            history: (c as any).repetitionHistory || [],
+            history: withReaderTimes(c._id, (c as any).repetitionHistory || []),
         })),
     };
 }
@@ -494,7 +495,7 @@ async function loadDocumentData(
         const cd: CardData = {
             id: c._id,
             remId: c.remId,
-            history: (c as any).repetitionHistory || [],
+            history: withReaderTimes(c._id, (c as any).repetitionHistory || []),
         };
         let arr = cardsByRem.get(c.remId);
         if (!arr) {
@@ -1083,7 +1084,7 @@ async function loadGlobalData(
         const cd: CardData = {
             id: c._id,
             remId: c.remId,
-            history: (c as any).repetitionHistory || [],
+            history: withReaderTimes(c._id, (c as any).repetitionHistory || []),
         };
         let arr = cardsByRem.get(c.remId);
         if (!arr) {
@@ -2417,6 +2418,9 @@ function StudyDashboardPopup() {
         setSummary(null);
         setTimelineDays(null);
         setDeletedInPeriod(null);
+
+        // The Corpus Reader's answer times, for the reviews it delivered (0 s in RemNote).
+        await loadReaderReviews(await helperHeaders(plugin));
 
         // Ask the helper alongside the live load. It scans remnote.db first (~4 s),
         // so a Rem deleted since its last background scan is included.

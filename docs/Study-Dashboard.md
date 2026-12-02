@@ -287,3 +287,9 @@ When you change the *context* (Global ↔ Document) or *scope* (Descendants ↔ 
 | **Open Study Dashboard** | `sdb` | Opens the dashboard popup. Auto-detects the focused rem in the editor or the current card in the queue and uses it as the Document-mode root. If no rem context is available it opens in Global mode. |
 
 📖 See [Plugin Commands Reference](Plugin-Commands-Reference.md) for the full command list.
+
+## Cards rated outside RemNote {#rated-outside}
+
+A program can rate a flashcard through the [Local Media Bridge](Local-Media-Bridge.md) (`card-rate`). RemNote lets a plugin record such a review only as answered now, in 0 seconds, so its time would be missing from **card time** and would inflate **speed**.
+
+For ratings made in the Corpus Reader, the dashboard asks the [desktop helper](Desktop-Helpers.md) for the reader's log each time it loads and puts the true answer time on those reviews. The review's date stays the one RemNote recorded (the moment the rating was delivered, about two minutes after you answered). Nothing is written to RemNote: the review keeps its 0 seconds there, and with the helper or the reader not running the dashboard shows it that way.

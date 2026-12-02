@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.268 - December 2nd, 2026
+
+### ✨ Improved
+
+**Study Dashboard**: a flashcard rated outside RemNote through the Local Media Bridge (`card-rate`) is written by RemNote with an answer time of 0 seconds. When the rating came from the Corpus Reader, the dashboard now reads the reader's own log through the desktop helper and counts the time you really took, so card time and speed stay true. Needs the updated `ai_ocr_helper.py`.
+
+📖 [Study Dashboard → Cards rated outside RemNote](Study-Dashboard.md#rated-outside)
+
 ## v1.0.267 - December 2nd, 2026
 
 ### ✨ New
