@@ -187,7 +187,7 @@ export async function restoreRemovedCardPriorities(
         } catch (e) {
           console.warn('[CardPriority] band sync after restore failed for', row.remId, e);
         }
-        await updateCardPriorityCache(plugin, row.remId);
+        await updateCardPriorityCache(plugin, row.remId, false, undefined, { reason: 'restore-scoped' });
         restored++;
       } catch (e) {
         console.error('[CardPriority] restore failed for', row.remId, e);

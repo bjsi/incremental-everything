@@ -401,7 +401,7 @@ function BatchCardPriority() {
             // an ISO string, which getCardPriority's `parseInt(lastUpdated) || now`
             // silently read back as the year (2026 ms after 1970).
             await setCardPriority(plugin, remData.rem, priority, 'manual', false, { event: 'batch' });
-            await updateCardPriorityCache(plugin, remData.remId);
+            await updateCardPriorityCache(plugin, remData.remId, false, undefined, { reason: 'batch-card-priority' });
 
             // Show progress
             appliedCount++;

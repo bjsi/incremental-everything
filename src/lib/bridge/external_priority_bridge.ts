@@ -129,7 +129,7 @@ export function registerExternalPriorityBridge(plugin: RNPlugin) {
         const rem = typeof item?.remId === 'string' ? await plugin.rem.findOne(item.remId) : undefined;
         if (!rem || !Number.isFinite(priority) || priority < 0 || priority > 100) throw new Error('invalid item');
         await setCardPriority(plugin, rem, priority, 'manual', false, { event: 'import' });
-        await updateCardPriorityCache(plugin, rem._id);
+        await updateCardPriorityCache(plugin, rem._id, false, undefined, { reason: 'priority-bridge' });
         done.push(rem._id);
       } catch (e) {
         console.error('[PriorityBridge] set-priority failed for', item, e);

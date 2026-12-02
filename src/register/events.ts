@@ -1387,7 +1387,7 @@ export function registerGlobalRemChangedListener(plugin: ReactRNPlugin) {
           cachedEntry.source !== targetSource
         ) {
           console.log(`[GlobalRemChanged] Detected true property drift for ${data.remId}. Triggering update.`);
-          await updateCardPriorityCache(plugin, data.remId);
+          await updateCardPriorityCache(plugin, data.remId, false, undefined, { reason: 'rem-changed' });
         }
 
       }, REM_CHANGE_DEBOUNCE_MS);

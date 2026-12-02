@@ -880,7 +880,7 @@ export function registerIncrementalRemTracker(plugin: ReactRNPlugin) {
       await rem.removePowerup('cardPriority');
       // Patch the card-priority cache to evict the removed entry.
       const { updateCardPriorityCache } = await import('../lib/card_priority/cache');
-      await updateCardPriorityCache(plugin as any, remId);
+      await updateCardPriorityCache(plugin as any, remId, false, undefined, { reason: 'priority-removal' });
       // Signal card-priority display widgets to refresh.
       const { cardPriorityCacheRefreshKey } = await import('../lib/consts');
       await plugin.storage.setSession(cardPriorityCacheRefreshKey, Date.now());

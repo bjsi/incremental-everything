@@ -297,7 +297,7 @@ export async function runPrioritySet(plugin: ReactRNPlugin, job: BridgeOpJob): P
       if (updated) await updateIncrementalRemCache(plugin, updated);
     } else {
       await setCardPriority(plugin, rem, priority, 'manual', false, { event: 'bridge' });
-      await updateCardPriorityCache(plugin, rem._id);
+      await updateCardPriorityCache(plugin, rem._id, false, undefined, { reason: 'bridge priority-set' });
     }
     // The cascade watcher raises the flag again itself, so set it before clearing ours.
     await plugin.storage.setSession('pendingInheritanceCascade', [rem._id]);

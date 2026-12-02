@@ -14,11 +14,16 @@
  * has the same score, the rating is taken as already recorded (the caller passes the
  * time of its first attempt) and nothing is written.
  *
+ * After the rating the plugin's card priority cache is told, as after a rating in the queue
+ * (batched: updateCardPriorityCacheAfterRating), so its due data follows.
+ *
  * A Rem created a moment ago may not have its cards yet: the op waits a few seconds
  * for the card of that type to appear.
  */
 import { Card, QueueInteractionScore, ReactRNPlugin } from '@remnote/plugin-sdk';
 import type { BridgeOpJob, BridgeOpResult } from './media_bridge_ops';
+import { updateCardPriorityCacheAfterRating } from '../card_priority/cache';
+import { shouldUseLightMode } from '../mobileUtils';
 
 const fail = (summary: string): BridgeOpResult => ({ ok: false, summary, message: summary });
 
@@ -100,6 +105,9 @@ export async function runCardRate(plugin: ReactRNPlugin, job: BridgeOpJob): Prom
   if (!after || (after.repetitionHistory ?? []).length <= count || !stored) {
     return { ...fail('RemNote took the rating but the card does not show it yet'), cardId: card._id, unconfirmed: true };
   }
+  // As a rating in the queue: the card cache's due data for this Rem, batched with the others.
+  // Light Mode keeps no card cache.
+  if (!(await shouldUseLightMode(plugin))) updateCardPriorityCacheAfterRating(plugin, rem._id);
   return {
     ok: true,
     summary: `rated ${SCORE_NAMES[scoreKey]}`,
