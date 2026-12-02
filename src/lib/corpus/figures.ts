@@ -174,24 +174,30 @@ export function findFigures(plugin: RNPlugin, request: FigureRequest, query = ''
   );
 }
 
-/** "Figure 2.1 — Channel and fairway definition (PIANC 121, p. 37)". */
-export function figureCaption(figure: CorpusFigure, image?: CorpusFigureImage): string {
+/** "Figure 2.1 — Channel and fairway definition": the label, then the caption unless it already opens with it. */
+export function figureTitle(figure: CorpusFigure): string {
   const label = (figure.label ?? '').trim();
   const caption = (figure.caption ?? '').trim();
-  const head =
-    label && caption && !caption.toLowerCase().startsWith(label.toLowerCase())
-      ? `${label} — ${caption}`
-      : caption || label;
+  return label && caption && !caption.toLowerCase().startsWith(label.toLowerCase()) ? `${label} — ${caption}` : caption || label;
+}
+
+/** "(PIANC 121, p. 37; upscaled)": the book and page, and the image's role when it is not the book's own. */
+export function figureSource(figure: CorpusFigure, image?: CorpusFigureImage): string {
   const where = [figure.book?.cite || figure.book?.title, figure.page ? `p. ${figure.page}` : ''].filter(Boolean).join(', ');
   const role = image && image.group && image.group !== 'source' ? (image.roleLabel ?? image.role).toLowerCase() : '';
   const tail = [where, role].filter(Boolean).join('; ');
-  return [head, tail ? `(${tail})` : ''].filter(Boolean).join(' ');
+  return tail ? `(${tail})` : '';
+}
+
+/** "Figure 2.1 — Channel and fairway definition (PIANC 121, p. 37)". */
+export function figureCaption(figure: CorpusFigure, image?: CorpusFigureImage): string {
+  return [figureTitle(figure), figureSource(figure, image)].filter(Boolean).join(' ');
 }
 
 /**
  * Insert one image of a figure as the last child of `remId`: the provider hands over the
  * picture (`figure-image`), RemNote stores it (the data-URI door of lib/localize_media),
- * and the new Rem's text is the image followed by its caption. The provider is then told
+ * and the new Rem's text is the caption in bold, a line break, and the image. The provider is then told
  * the Rem the image lives in (`figure-inserted`). Returns the new Rem's id.
  */
 export async function insertFigureImage(
@@ -199,7 +205,7 @@ export async function insertFigureImage(
   remId: string,
   figure: CorpusFigure,
   image: CorpusFigureImage,
-  options: { caption?: boolean } = {}
+  options: { caption?: boolean; source?: boolean } = {}
 ): Promise<string> {
   const parent = await plugin.rem.findOne(remId);
   if (!parent) throw new Error('the Rem is gone');
@@ -213,8 +219,14 @@ export async function insertFigureImage(
   const parsed = await plugin.richText.parseFromMarkdown(`![](data:${got.mime};base64,${got.data})`);
   const element = (parsed ?? []).find((el) => typeof el !== 'string' && (el as any).i === 'i');
   if (!element) throw new Error('RemNote did not store the image');
-  const caption = options.caption === false ? '' : figureCaption(figure, image);
-  const text = (caption ? [element, ` ${caption}`] : [element]) as RichTextInterface;
+  // The caption in bold, a line break, then the image. The book and page follow the caption,
+  // not bold, unless the Rem sits in that book's own notes (`source: false`).
+  const title = options.caption === false ? '' : figureTitle(figure);
+  const source = options.caption === false || options.source === false ? '' : figureSource(figure, image);
+  const lead: unknown[] = [];
+  if (title) lead.push({ i: 'm', b: true, text: source ? title : `${title}\n` });
+  if (source) lead.push(`${title ? ' ' : ''}${source}\n`);
+  const text = [...lead, element] as RichTextInterface;
   const rem = await plugin.rem.createRem();
   if (!rem) throw new Error('RemNote did not create the Rem');
   await rem.setText(text);

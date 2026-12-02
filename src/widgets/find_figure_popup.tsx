@@ -267,7 +267,9 @@ export function FindFigurePopup() {
     if (!context || busy) return;
     setBusy(image.id);
     try {
-      await insertFigureImage(plugin, context.request.remId, figure, image, { caption: withCaption });
+      // In the notes of the figure's own book the caption stands alone; elsewhere the book and page follow it.
+      const ownBook = !!figure.book?.id && figure.book.id === answer?.book?.id && (!image.group || image.group === 'source');
+      await insertFigureImage(plugin, context.request.remId, figure, image, { caption: withCaption, source: !ownBook });
       setInserted((s) => new Set(s).add(image.id));
       await plugin.app.toast(`🖼 ${figure.label || 'Image'} inserted under the Rem.`);
     } catch (e) {
@@ -351,7 +353,7 @@ export function FindFigurePopup() {
             <span style={{ borderBottom: `2px solid ${badgeColor(g.id)}` }}>{g.label}</span>
           </label>
         ))}
-        <label className="flex items-center gap-1" style={{ cursor: 'pointer', marginLeft: 8 }} title="Write the figure's caption and book after the image">
+        <label className="flex items-center gap-1" style={{ cursor: 'pointer', marginLeft: 8 }} title="Write the figure's caption in bold above the image (with the book and page when the Rem is not in that book's notes)">
           <input
             type="checkbox"
             checked={withCaption}

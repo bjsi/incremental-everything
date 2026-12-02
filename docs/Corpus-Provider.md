@@ -200,7 +200,7 @@ For a provider that keeps the figures and tables of the books, each with one or 
 { "ok": true, "mime": "image/png", "name": "pianc-121-Figure-2.1.png", "data": "<base64>" }
 ```
 
-Send pixels (JPEG or PNG; render an SVG) and keep the file under about 15 MB, since it crosses RemNote's plugin sandbox as text. The plugin stores it in RemNote and creates a Rem as the last child of the focused one: the image, then "Figure 2.1 — caption (PIANC 121, p. 37)" unless the popup's *with its caption* box is off. It then tells the provider where the image went, which a provider may ignore:
+Send pixels (JPEG or PNG; render an SVG) and keep the file under about 15 MB, since it crosses RemNote's plugin sandbox as text. The plugin stores it in RemNote and creates a Rem as the last child of the focused one: the caption in bold ("Figure 2.1 — caption"), a line break, then the image. The book and page ("(PIANC 121, p. 37)") follow the caption when the figure's `book.id` is not the answer's `book.id`, that is, when the Rem is not in that book's notes. The popup's *with its caption* box leaves the image alone. It then tells the provider where the image went, which a provider may ignore:
 
 ```json
 { "op": "figure-inserted", "imageId": "6712", "remId": "NewRem" }

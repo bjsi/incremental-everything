@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.276 - December 2nd, 2026
+
+### 🔧 Changed
+
+**Corpus Provider / Find Figure in Corpus**: **Insert** now writes the figure's caption first, in bold, then a line break, then the image, the way a figure is usually noted in RemNote. The book and page follow the caption only when the Rem is not in that book's own notes.
+
+📖 [Corpus Provider → `find-figures`](Corpus-Provider.md#op-find-figures)
+
 ## v1.0.275 - December 2nd, 2026
 
 ### ✨ New
