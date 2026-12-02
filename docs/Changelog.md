@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.273 - December 2nd, 2026
+
+### 🐛 Fixed
+
+**Performance / Priority Bridge**: fixed a minute of one-Rem card cache writes at startup when another plugin sent its pending card priorities through the Priority Bridge. A priority that is already set is now acknowledged without being written again, the cache is written once for the whole run of requests, and the batching of background cache updates added in v1.0.267 now also holds when each update arrives just after the previous write ended, which is what had kept it from working.
+
+📖 [Priority Bridge for Other Plugins](Priority-Bridge-for-Other-Plugins.md)
+
 ## v1.0.272 - December 2nd, 2026
 
 ### ✨ New

@@ -60,7 +60,7 @@ Incremental RemNote also writes **`ie-bridge.v1.ready`** (`{ requestId, version 
     - `source: 'default'`: nothing to inherit, so the **Default Card Priority** setting applies.
 - `enabled` is the state of **Flashcard Prioritisation**.
 
-**`set-priority`**: each item becomes a manual card priority.
+**`set-priority`**: each item becomes a manual card priority. An item whose Rem already has that manual priority is acknowledged in `done` without being written again, so resending is cheap. Prefer one request with all your items over one request per item.
 
 - `priority` must be a whole number from 0 to 100.
 - Rems that do not exist, or have invalid values, are listed in `failed`.
