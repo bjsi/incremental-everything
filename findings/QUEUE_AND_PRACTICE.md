@@ -264,3 +264,13 @@ So it reads **exactly one ordinary ancestor**: the parent, or, when the parent i
 **Nothing in the walk looks at hiding.** Hide in Queue, Remove from Queue, Remove Parent and the rest are CSS on the rendered queue; the reader works from the Rem data, so a hidden parent is read anyway. A plugin cannot change the text: there is no SDK hook, the on-device voice is the host's `speechSynthesis`, and the natural voice is synthesised on RemNote's server.
 
 What the text filter does drop, from the parent as from the card: URLs, the card delimiter, **pinned** Rem references (`i: 'q'` with `pin`), images, audio, and anything formatted as a card or cloze hint (the hint is read separately, after "Hint:", only for the card's own side). The read-aloud gate (`859326`) only ever enables text-to-speech per Rem (the text-to-speech powerup on the Rem, its document, or a column); there is no per-Rem "don't read".
+
+## How RemNote itself hides an ancestor that gives the answer away
+
+Read in the bundle, 1.30.5-beta, December 2, 2026. Not run. Three things, all in the queue's hierarchy rendering:
+
+- **Hide Queue Ancestors** (built-in powerup `ha`, no slots, tag hidden by default). On a Rem of the card's ancestor chain, everything above it is cut from the queue and a "..." takes its place; clicking the "..." **removes the powerup**. The hover icon "Hide Ancestors in Queue" on an ancestor adds it. `partitionQueueHierarchyTreeStack` takes the last ancestor that has it (never the card's own Rem).
+- **"This bullet matches the answer."** A parent whose text equals the answer is drawn as "..." until clicked. Both are compared lowercased, punctuation as spaces, and each word without one ending of `s, ing, y, ed, er, ly, ies, es`. No AI.
+- **"This parent gives away the answer."** For the other parents an AI call (`checkAndStoreParentConcept__MAKES_AI_CALL__`, the *Queue formatting* AI feature) answers two scores; the parent is hidden when `givesAwayAnswer >= 0.75` and `neededForQuestion <= 0.2`. The verdict is stored on the card's Rem (`SHOULD_HIDE_PARENT_CONCEPT_ON_FLASHCARD`), keyed by a hash of `[1, parentConcept, question, answer]`, so it is asked once per text. It is skipped when the question, the answer or an ancestor holds a Rem reference, under a private powerup, with AI features off, in previews, and once the answer is shown.
+
+None of it reaches Read aloud, which works from the Rem data (section above). The Corpus Reader's own test (`reader/cards.py`, `gives_away`) is the second one made a little wider, and it adds the plugin's Hide Parent / Hide Grandparent when it sends a card.
