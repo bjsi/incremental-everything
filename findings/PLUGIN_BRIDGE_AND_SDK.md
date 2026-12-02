@@ -49,6 +49,40 @@ Plugin storage has **no deletion API**. Writing `null` does not free a key.
 
 **Tag instances list regardless of parent.** A tag Rem lists its tagged Rems in *All Tagged Bullets* whether or not they are its children, and a document queue already gathers a Rem's instances with all their descendants. Reparenting under a tag is a filing choice, never a discoverability or queue-scope one.
 
+## Writing reviews: what the bridge passes, and what the host could take
+
+Read in the bundle, 1.30.5-beta, December 2, 2026. Not run.
+
+**The bridge is a closed list of 259 named handlers** (`{name: "…", permissionLevel: …}` registrations in `app.asar`). For reviews it has two: `card.updateCardRepetitionStatus({id, score})` and `queue.rateCurrentCard({score})`, which rates the card on screen only. Nothing removes or edits a history entry, sets a review's date, or reads `nextTime`.
+
+**A review written by a plugin is dated now and has no answer time.** The handler calls
+
+```js
+card.updateCardRepetitionStatus({q: rem}, score, 0, 0, false, undefined, {}, false)
+```
+
+so `responseTime` and `revealTime` are 0 and `date` is the moment of the call. A tool that records a review made earlier (offline, on another device) can only deliver it late, and RemNote schedules from the delivery time.
+
+**The host method takes more than the bridge passes.** Its signature is `updateCardRepetitionStatus(ctx, score, responseTime = 0, revealTime = 0, isCram, subQueueId, metadata = {}, s = true, addedExternally = false, forceNextRevealDate, forceEase, …, opts)`, and the entry it pushes is `{date: opts?.answerTime ?? now(), score, responseTime, revealTime, scheduled, isCram, subQueueId, metadata, addedExternally, forceNextRevealDate, forceEase, …}`. So the host can:
+
+| Capability | How |
+|---|---|
+| store the answer and reveal times | 3rd and 4th arguments |
+| date a review in the past | `opts.answerTime` (the queue passes its own `answerTime` here) |
+| mark it "Added Externally" (the history popup shows an amber label) | 9th argument |
+| set the next date or the ease by hand | `forceNextRevealDate` with score 4 (MANUAL_DATE), `forceEase` with score 5 (MANUAL_EASE), as the Edit SRS dialog does |
+| replace the whole history and recompute the schedule | `card.overrideSetRepetitionHistory(history)`; used by the Edit SRS dialog's save and by `window.fixActiveNextTimeOnAllDecks` |
+| recompute one card, or all | `card.recomputeCardStatus()`, `window.recomputeScheduleForAllCards` |
+
+**None of it is reachable from the plugin's frame.** The frame has an opaque origin, and the marketplace rejects `requestNative`. Two carriers reach the host's realm, where `rspackChunk_remnote_client` gives the modules (as the plugin-event probe of November 24 did, see QUEUE_AND_PRACTICE.md):
+
+- CDP, with the desktop app started with `--remote-debugging-port`. Desktop only, and while the port is open any local process can drive RemNote.
+- A main-world content script of the Companion extension, when RemNote runs in Chrome (see the last section).
+
+Module ids and minified names change with each release, so every call would have to be found by its signature and checked before a write. What it would allow: delivering a review with its true date and answer time, deleting or correcting one review, undoing a misrated card, moving a history to the new card after a re-cloze, merging histories. Not built; the Corpus Reader's flashcard practice (PSCPP-Semantic-Search `plans/reader-flashcards.md`) was designed to work without it.
+
+Writing `remnote.db` from outside is not a route: the app holds the records in memory and syncs from its own log.
+
 ## Commands and UI
 
 **Shortcut modifiers.** A plugin command's `keyboardShortcut` goes through the same `is-hotkey` parser as RemNote's own:
