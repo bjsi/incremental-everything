@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.274 - December 2nd, 2026
+
+### ✨ New
+
+**Corpus Provider**: Added **Play the Passage in the Corpus Reader** (`quick: ppr`). While you follow the queue in your provider's reader, it plays the audio of the passage found for the card on screen; running it again stops it. Give it a keyboard shortcut to listen without leaving the card.
+
+📖 [Corpus Provider → `follow-queue`](Corpus-Provider.md#op-follow-queue)
+
 ## v1.0.273 - December 2nd, 2026
 
 ### 🐛 Fixed

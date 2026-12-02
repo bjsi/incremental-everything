@@ -7,11 +7,12 @@ import {
   findSourcesCommandId,
   findSourcesInTreeCommandId,
   followQueueInCorpusReaderCommandId,
+  playPassageInCorpusReaderCommandId,
   openInCorpusReaderCommandId,
 } from '../lib/consts';
 import { getCorpusStatus } from '../lib/corpus';
 import { OPEN_IN_READER, openInCorpusReader } from '../lib/corpus/open_in_reader';
-import { FOLLOW_QUEUE, registerFollowQueueInReader, toggleFollowQueueInReader } from '../lib/corpus/follow_queue_reader';
+import { FOLLOW_QUEUE, playPassageInReader, registerFollowQueueInReader, toggleFollowQueueInReader } from '../lib/corpus/follow_queue_reader';
 import {
   askYourSourcesCommand,
   checkStatementCommand,
@@ -75,6 +76,13 @@ export function registerCorpusCommands(plugin: ReactRNPlugin) {
         description: "Turn on or off: your corpus provider's reader opens the passage of each flashcard the queue shows.",
         quickCode: 'fqr',
         action: async () => toggleFollowQueueInReader(plugin),
+      });
+      await plugin.app.registerCommand({
+        id: playPassageInCorpusReaderCommandId,
+        name: 'Play the Passage in the Corpus Reader',
+        description: 'While following the queue: the reader plays the audio of the passage it found for this card (again: stops it). Give it a keyboard shortcut to use it without leaving the card.',
+        quickCode: 'ppr',
+        action: async () => playPassageInReader(plugin),
       });
     }
     // Whatever is still missing is looked for again later (the helper may start after RemNote).

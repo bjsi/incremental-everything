@@ -57,6 +57,21 @@ export function registerFollowQueueInReader(plugin: ReactRNPlugin) {
   });
 }
 
+/** The reader plays the audio of the passage it found for the card on screen (or stops it). */
+export async function playPassageInReader(plugin: ReactRNPlugin) {
+  if (!on) {
+    await plugin.app.toast('Turn on "Follow the Queue in the Corpus Reader" first.');
+    return;
+  }
+  try {
+    const answer = await corpusRequest<{ found?: boolean; audio?: boolean }>(plugin, FOLLOW_QUEUE, { play: true }, { timeoutMs: TIMEOUT_MS });
+    if (answer && answer.found === false) await plugin.app.toast('The reader found no passage for this card.');
+    else if (answer && answer.audio === false) await plugin.app.toast('The passage has no audio in the reader yet.');
+  } catch (e) {
+    await plugin.app.toast(`The Corpus Reader did not answer: ${(e as Error).message}`);
+  }
+}
+
 export async function toggleFollowQueueInReader(plugin: ReactRNPlugin) {
   on = !on;
   if (!on) {

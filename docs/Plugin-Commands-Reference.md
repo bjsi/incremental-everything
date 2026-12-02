@@ -236,6 +236,7 @@ In the [Menu Hub](Plugin-Widgets-Reference.md#menu-hub) opened from the queue's 
 
 - **[Open in Corpus Reader](Corpus-Provider.md#op-open-in-reader)** — `quick: oir`
 - **[Follow the Queue in the Corpus Reader](Corpus-Provider.md#op-follow-queue)** — `quick: fqr`
+- **[Play the Passage in the Corpus Reader](Corpus-Provider.md#op-follow-queue)** — `quick: ppr`
   Opens your corpus provider's reader, in the browser, on the passage the focused Rem comes from: a PDF highlight, a note under a book's notes, an extract the reader made. Appears only when the provider has a reader.
 
 - **[Find Sources (by meaning) in descendants](Source-Pins.md#find-sources-in-descendants)** — `quick: fsqd`
