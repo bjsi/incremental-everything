@@ -2,6 +2,12 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.289 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins in the queue**: a click on a figure pin of a flashcard now opens the figure in the floating viewer too. In the queue RemNote keeps the click on a reference to itself, so the plugin puts a small spot (a faint ring) over the pin when the mouse comes onto it, and the spot takes the click. It goes when the mouse leaves.
+
 ## v1.0.288 - December 3rd, 2026
 
 ### ✨ Improved

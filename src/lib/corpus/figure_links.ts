@@ -8,6 +8,8 @@ import {
   corpusFiguresListPowerupCode,
   corpusFiguresListPowerupSlug,
   corpusFigureTypedKey,
+  corpusFigureHotspotKey,
+  FIGURE_PIN_HOTSPOT,
   FIGURE_SUGGEST_FLOAT,
   corpusFigurePowerupSlug,
   corpusFigureRefSlotCode,
@@ -676,35 +678,87 @@ export function registerFigureTypingSuggestions(plugin: ReactRNPlugin) {
 export function registerFigurePinClick(plugin: ReactRNPlugin) {
   let busy = false;
   plugin.event.addListener(AppEvents.ClickRemReference, corpusFigurePowerupCode, async (message: any) => {
-    if (busy) return;
+    if (busy || !message?.remId) return;
     busy = true;
     try {
-      const rem = message?.remId ? await plugin.rem.findOne(message.remId) : undefined;
-      const ref = rem ? await figureRefOfRem(rem) : undefined;
-      if (!ref) return;
-      const res = await corpusRequest<{ figures?: CorpusFigure[] }>(plugin, FIND_FIGURES, { figureRefs: [ref] }, { timeoutMs: 20_000 });
-      const figure = res.figures?.[0];
-      const image = figure?.images?.[0];
-      if (!figure || !image) {
-        await plugin.app.toast('The corpus has no image of this figure.');
-        return;
-      }
-      const where = [figure.book?.cite || figure.book?.title, figure.page ? `p. ${figure.page}` : ''].filter(Boolean).join(', ');
-      await openFigureView(plugin, {
-        imageId: image.id,
-        thumb: image.thumb ?? undefined,
-        title: [figureTitle(figure), where].filter(Boolean).join(' · '),
-        readerUrl: figure.readerUrl ?? null,
-      });
-    } catch (e) {
-      // No provider here (the helper down, the web app, a phone): the Rem itself has the images.
-      console.warn('[Corpus] figure not opened', e);
-      const rem = message?.remId ? await plugin.rem.findOne(message.remId) : undefined;
-      if (rem) await plugin.window.openRem(rem);
+      await openFigureOfRem(plugin, message.remId);
     } finally {
       busy = false;
     }
   });
+
+  // In the flashcard queue RemNote keeps the click on a reference to itself (it opens the
+  // reference popup) and tells no plugin. It does tell of the mouse coming over a reference,
+  // with where: a small unseen floating spot is put there, over the pin, and takes the click.
+  let spotId: string | undefined;
+  let known: Set<string> | undefined;
+  const asked = new Set<string>();
+  let opening = false;
+  plugin.event.addListener(AppEvents.MouseOverLink, undefined, async (message: any) => {
+    try {
+      const remId = message?.remId as string | undefined;
+      if (!remId || typeof message.clientX !== 'number' || opening) return;
+      // Quick: the spot must be there before the click. The figure Rems are known from the
+      // plugin's own list, read once; a Rem not in it is asked about only the first time.
+      if (!known) known = new Set(Object.values(await figureRemMap(plugin)));
+      if (!known.has(remId)) {
+        if (asked.has(remId)) return;
+        asked.add(remId);
+        const rem = await plugin.rem.findOne(remId);
+        if (!rem || !(await figureRefOfRem(rem))) return;
+        known.add(remId);
+      }
+      opening = true;
+      if (!(await inQueueNow(plugin))) return;
+      if (spotId && (await plugin.window.isFloatingWidgetOpen(spotId))) return;
+      await plugin.storage.setSession(corpusFigureHotspotKey, { remId, at: Date.now() });
+      const half = FIGURE_HOTSPOT_PX / 2;
+      spotId = await plugin.window.openFloatingWidget(
+        FIGURE_PIN_HOTSPOT,
+        { top: Math.max(0, message.clientY - half), left: Math.max(0, message.clientX - half) },
+        undefined,
+        false
+      );
+    } catch (e) {
+      console.warn('[Corpus] figure pin spot failed', e);
+    } finally {
+      opening = false;
+    }
+  });
+}
+
+/** The flashcard queue is showing. TEST_SPOT_EVERYWHERE is for trying the spot in the editor. */
+const TEST_SPOT_EVERYWHERE = false;
+const inQueueNow = async (plugin: RNPlugin) => TEST_SPOT_EVERYWHERE || (await plugin.queue.getCurrentQueueScreenType()) !== undefined;
+
+/** The side of the spot put over a figure pin in the queue. */
+export const FIGURE_HOTSPOT_PX = 30;
+
+/** Opens the figure a figure Rem stands for in the floating viewer; the Rem itself when the provider is away. */
+export async function openFigureOfRem(plugin: RNPlugin, remId: string): Promise<void> {
+  const rem = await plugin.rem.findOne(remId);
+  try {
+    const ref = rem ? await figureRefOfRem(rem) : undefined;
+    if (!ref) return;
+    const res = await corpusRequest<{ figures?: CorpusFigure[] }>(plugin, FIND_FIGURES, { figureRefs: [ref] }, { timeoutMs: 20_000 });
+    const figure = res.figures?.[0];
+    const image = figure?.images?.[0];
+    if (!figure || !image) {
+      await plugin.app.toast('The corpus has no image of this figure.');
+      return;
+    }
+    const where = [figure.book?.cite || figure.book?.title, figure.page ? `p. ${figure.page}` : ''].filter(Boolean).join(', ');
+    await openFigureView(plugin, {
+      imageId: image.id,
+      thumb: image.thumb ?? undefined,
+      title: [figureTitle(figure), where].filter(Boolean).join(' · '),
+      readerUrl: figure.readerUrl ?? null,
+    });
+  } catch (e) {
+    // No provider here (the helper down, the web app, a phone): the Rem itself has the images.
+    console.warn('[Corpus] figure not opened', e);
+    if (rem) await plugin.window.openRem(rem);
+  }
 }
 
 // --- the look of a figure pin --------------------------------------------------

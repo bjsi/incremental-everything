@@ -855,6 +855,11 @@ export const FIGURE_REFERENCE_POPUP = 'figure_reference_popup';
 export const FIGURE_VIEW_POPUP = 'figure_view_popup';
 // Session storage: the image the figure viewer shows (a floating widget gets no context of its own).
 export const corpusFigureViewKey = 'corpusFigureView';
+// Over a figure pin in the flashcard queue, where RemNote keeps the click on a reference to
+// itself: an unseen spot that takes the click and opens the figure viewer.
+export const FIGURE_PIN_HOTSPOT = 'figure_pin_hotspot';
+// Session storage: the figure Rem that spot stands over.
+export const corpusFigureHotspotKey = 'corpusFigureHotspot';
 // The figure a mention being typed names, offered at the caret (Tab pins it).
 export const FIGURE_SUGGEST_FLOAT = 'figure_suggest_float';
 // Session storage: that offer (a floating widget gets no context of its own).
