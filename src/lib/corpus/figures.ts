@@ -1,5 +1,5 @@
 import { AppEvents, BuiltInPowerupCodes, PluginRem, ReactRNPlugin, RichTextInterface, RNPlugin } from '@remnote/plugin-sdk';
-import { FIND_FIGURE_POPUP, SEND_IMAGE_POPUP, corpusOpenPdfRequestKey } from '../consts';
+import { FIND_FIGURE_POPUP, SEND_IMAGE_POPUP, FIGURE_VIEW_POPUP, corpusFigureViewKey, corpusOpenPdfRequestKey } from '../consts';
 import { imageUrlsOf } from '../localize_media';
 import { ancestorIds, openSourceRemId, selectedOrFocusedRems } from '../pdf_source_pins';
 import { getPdfInfoFromHighlight, safeRemTextToString } from '../pdfUtils';
@@ -343,4 +343,31 @@ export function registerCorpusOpenPdf(plugin: ReactRNPlugin) {
       await plugin.app.toast(`Open PDF: ${corpusWhy(e)}`);
     }
   });
+}
+
+// --- the figure viewer --------------------------------------------------------
+
+export type FigureView = {
+  imageId: string;
+  thumb?: string;
+  title?: string;
+  readerUrl?: string | null;
+  /** Set by openFigureView: when it was asked, where the panel was put, and the panel's id. */
+  at?: number;
+  position?: { top: number; left: number };
+  floatId?: string;
+};
+
+/**
+ * Shows an image of a figure enlarged, in the floating viewer (widget figure_view_popup).
+ * One viewer at a time: an open one is closed first.
+ */
+export async function openFigureView(plugin: RNPlugin, view: FigureView): Promise<void> {
+  const before = (await plugin.storage.getSession<FigureView>(corpusFigureViewKey)) as FigureView | undefined;
+  if (before?.floatId) await plugin.window.closeFloatingWidget(before.floatId).catch(() => {});
+  const screenWidth = typeof window !== 'undefined' ? window.screen?.availWidth ?? 1400 : 1400;
+  const position = { top: 70, left: Math.max(20, Math.round(screenWidth * 0.12)) };
+  await plugin.storage.setSession(corpusFigureViewKey, { ...view, at: Date.now(), position });
+  const floatId = await plugin.window.openFloatingWidget(FIGURE_VIEW_POPUP, position, undefined, false);
+  await plugin.storage.setSession(corpusFigureViewKey, { ...view, at: Date.now(), position, floatId });
 }

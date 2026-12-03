@@ -2,6 +2,12 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.280 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins**: in the reference popup of a figure pin, a click on the image now enlarges it (a floating panel sized to the image, dragged by its bar and resized by its bottom-right corner; zoom with the buttons, `+`/`-`, Ctrl/Cmd + wheel or a click; Esc closes), and the corpus reader is opened by an **Open in corpus** button instead. The "Images" line and its tag are hidden, so only the figure shows under a figure Rem.
+
 ## v1.0.279 - December 2nd, 2026
 
 ### 🐛 Fixed

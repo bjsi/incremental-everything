@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import '../style.css';
 import '../App.css';
 import '../rn_theme_vars.css';
-import { CorpusFigure, corpusWhy, FIND_FIGURES, openInBrowser } from '../lib/corpus/figures';
+import { CorpusFigure, corpusWhy, figureTitle, FIND_FIGURES, openFigureView, openInBrowser } from '../lib/corpus/figures';
 import { figureRefShownAt } from '../lib/corpus/figure_links';
 import { corpusRequest } from '../lib/corpus';
 
@@ -67,9 +67,16 @@ export function FigureReferencePopup() {
         {image.thumb ? (
           <img
             src={image.thumb}
-            style={{ maxWidth: '100%', maxHeight: 340, objectFit: 'contain', cursor: figure.readerUrl ? 'pointer' : 'default' }}
-            title={figure.readerUrl ? 'Open in the corpus reader' : undefined}
-            onClick={() => figure.readerUrl && openInBrowser(figure.readerUrl)}
+            style={{ maxWidth: '100%', maxHeight: 340, objectFit: 'contain', cursor: 'zoom-in' }}
+            title="Enlarge"
+            onClick={() =>
+              void openFigureView(plugin, {
+                imageId: image.id,
+                thumb: image.thumb ?? undefined,
+                title: [figureTitle(figure), where].filter(Boolean).join(' · '),
+                readerUrl: figure.readerUrl ?? null,
+              })
+            }
           />
         ) : (
           <span className="text-xs" style={{ color: '#666' }}>no preview</span>
@@ -96,6 +103,17 @@ export function FigureReferencePopup() {
         <span className="text-xs" style={{ ...muted, marginLeft: 'auto' }}>
           {where}
         </span>
+        {figure.readerUrl && (
+          <button
+            onClick={() => openInBrowser(figure.readerUrl!)}
+            onMouseDown={(e) => e.preventDefault()}
+            className="text-xs rounded px-1.5"
+            style={{ lineHeight: '18px', cursor: 'pointer', border: '1px solid var(--rn-clr-border-primary, rgba(128,128,128,0.4))', background: 'transparent', color: 'var(--rn-clr-content-primary)' }}
+            title="Open this figure in the corpus reader"
+          >
+            Open in corpus ↗
+          </button>
+        )}
       </div>
       {figure.description && (
         <div className="text-xs" style={{ ...muted, fontStyle: 'italic' }}>

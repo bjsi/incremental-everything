@@ -842,6 +842,11 @@ export const linkFigureMentionsInTreeCommandId = 'link-figure-mentions-in-tree';
 export const toggleFigureSuggestionsCommandId = 'toggle-figure-link-suggestions';
 export const LINK_FIGURES_POPUP = 'link_figures_popup';
 export const FIGURE_REFERENCE_POPUP = 'figure_reference_popup';
+// A figure's image enlarged, in a floating panel that is dragged and resized (opened by a click
+// on the image under a figure Rem).
+export const FIGURE_VIEW_POPUP = 'figure_view_popup';
+// Session storage: the image the figure viewer shows (a floating widget gets no context of its own).
+export const corpusFigureViewKey = 'corpusFigureView';
 /** Session key: a popup asks the index widget to open a PDF at a page (registerCorpusOpenPdf). */
 export const corpusOpenPdfRequestKey = 'corpusOpenPdfRequest';
 export const findSourcesInTreeCommandId = 'find-sources-in-tree';

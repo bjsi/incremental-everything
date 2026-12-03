@@ -95,6 +95,8 @@ function locate(parts: Part[], match: string, nth: number): { part: Part; end: n
 
 const isPinTo = (el: any, remIds: Set<string>) => !!el && typeof el === 'object' && el.i === 'q' && el.pin && remIds.has(el._id);
 
+const corpusFigureImagesSlug = corpusFigureImagesPowerupCode.toLowerCase();
+
 // --- the figure Rems ----------------------------------------------------------
 
 /** figure ref ("book|key") → the Rem that stands for it, remembered across sessions. */
@@ -489,6 +491,15 @@ export async function registerCorpusFigurePinCSS(plugin: ReactRNPlugin) {
     ${pin}:hover .rem-reference__pin {
       opacity: 1;
       transform: scale(1.12);
+    }
+    /* The "Images" child of a figure Rem: its own line (bullet, text, tag) takes no room, so
+       only the figure drawn under it shows. Collapsed, not display:none, so RemNote's editor
+       still measures the Rem. */
+    [data-rem-container-tags~="${corpusFigureImagesSlug}" i] > [data-node-id] {
+      height: 0 !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+      visibility: hidden !important;
     }
     /* The figure Rems themselves: the powerup's tag is noise in the Figures list. */
     [data-rem-tags~="${corpusFigurePowerupSlug}" i] [data-test="Tag Bar"] .hierarchy-editor__tag-bar__tag:has(.rem-powerup-icon) {
