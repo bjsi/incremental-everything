@@ -328,13 +328,23 @@ async function figureRem(
 
 /**
  * The figures the provider knows among what these Rems name, mentions already pinned left
- * out. Rems whose text names nothing figure-like are never sent.
+ * out, and the figure Rems themselves too. Rems whose text names nothing figure-like are never sent.
  */
 export async function findFigureMentions(plugin: RNPlugin, rems: PluginRem[]): Promise<RemFigureMentions[]> {
   const figureRemIds = new Set(Object.values(await figureRemMap(plugin)));
-  const wanted = rems
+  const hinted = rems
     .map((rem) => ({ rem, parts: partsOf(rem) }))
     .filter(({ parts }) => parts.some((p) => MENTION_HINT.test(p.text)));
+  // The figure Rems themselves are left out: their text is the figure's own label and caption
+  // ("Fig. 5 …"), not a mention of it. So are their Images Rems and the Figures list.
+  const wanted = [];
+  for (const one of hinted) {
+    const own =
+      (await one.rem.hasPowerup(corpusFigurePowerupCode)) ||
+      (await one.rem.hasPowerup(corpusFigureImagesPowerupCode)) ||
+      (await one.rem.hasPowerup(corpusFiguresListPowerupCode));
+    if (!own) wanted.push(one);
+  }
   const out: RemFigureMentions[] = [];
   for (let start = 0; start < wanted.length; start += BATCH) {
     const batch = wanted.slice(start, start + BATCH);

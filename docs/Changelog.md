@@ -2,6 +2,12 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.285 - December 3rd, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: the figure Rems themselves (tagged `CorpusFigure`) were taken for mentions, since their text is the figure's own label ("Fig. 5 …"), so opening the Figures Rem brought a notice. Figure Rems, their Images Rems and the Figures Rem are now left out of every search for mentions: the notice, the panel while typing, and the two commands.
+
 ## v1.0.284 - December 3rd, 2026
 
 ### ✨ Improved
