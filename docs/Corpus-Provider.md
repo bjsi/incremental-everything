@@ -241,7 +241,7 @@ What the plugin writes:
 
 - **The figure Rem**: "**Fig. 7** Kelvin wave pattern", tagged with the **CorpusFigure** powerup, whose hidden slot holds `ref`. One per figure, made the first time a mention of it is linked and found again afterwards by its `ref`. It holds no image.
 - **The pin**: a pinned Rem Reference to the figure Rem, right after the mention. A mention already followed by such a pin is not offered again.
-- **How a pin looks**: a 🖼 in place of the pushpin (CSS keyed on the powerup's slug in the reference's `data-rem-tags`).
+- **How a pin looks**: a small picture icon, in the theme's accent colour, in place of the pushpin (CSS keyed on the powerup's slug in the reference's `data-rem-tags`).
 - **Hovering a pin**: RemNote's reference popup opens, and a widget in it (`figure_reference_popup`, location `RemReferencePopupStart`) asks `find-figures` for the Rem's `ref` and shows the images, one tab per image, with the description. It draws nothing for any other Rem.
 
 **The suggestion.** When a Rem is opened as a document (a PDF too: its highlights are its descendants), the plugin looks through it once per session, up to 4,000 Rems, and, if the provider answers any mention, posts a notice. **Review** opens the list of mentions, each beside its figure; only the ticked ones are linked. Nothing is written before that. **Suggest Figure Links when a document opens: on / off** (`quick: sfl`) turns the notice off; the commands link at once, since running one is the acceptance.

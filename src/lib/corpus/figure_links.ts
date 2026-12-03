@@ -21,7 +21,7 @@ import { corpusRequest, hasCorpusCapability } from './index';
  * Rem Reference right after those words, leading to a small **figure Rem** ("Fig. 7 Kelvin
  * wave pattern") kept under a "Figures" Rem of the book's notes. The note's own words are
  * not touched. The figure Rem carries the Corpus Figure powerup, which does two things:
- * its pins are drawn as a picture instead of a pushpin (registerCorpusFigurePinCSS), and
+ * its pins are drawn as a small picture icon instead of a pushpin (registerCorpusFigurePinCSS), and
  * RemNote's hover popup over a pin shows the figure's images, fetched from the provider
  * (widgets/figure_reference_popup). No image is stored in RemNote for this.
  *
@@ -409,6 +409,17 @@ export function registerFigureLinkSuggestions(plugin: ReactRNPlugin) {
 
 // --- the look of a figure pin --------------------------------------------------
 
+/** A framed picture (a sun over two hills), drawn in lines: the figure pin's icon, as a CSS mask. */
+const FIGURE_ICON =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+      '<rect x="3" y="4" width="18" height="16" rx="2.5"/>' +
+      '<circle cx="8.5" cy="9" r="1.5"/>' +
+      '<path d="M3.5 18l5-4 3 2.5 3.5-3.5 5.5 5"/>' +
+      '</svg>'
+  );
+
 /**
  * A pin to a figure Rem is drawn as a picture, not a pushpin. A reference container
  * carries the referenced Rem's tags in `data-rem-tags` (see registerPinReferenceCSS), so
@@ -431,17 +442,22 @@ export async function registerCorpusFigurePinCSS(plugin: ReactRNPlugin) {
     ${pin} > * {
       display: none !important;
     }
+    /* The icon is a mask, so it takes its colour from the theme's accent (light and dark alike). */
     ${pin}::after {
-      content: '🖼';
-      font-size: 0.85em;
-      line-height: 1;
-      padding: 0 2px;
-      border-radius: 4px;
-      background: color-mix(in srgb, var(--rn-clr-border-accent, #3B82F6) 16%, transparent);
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rn-clr-border-accent, #3B82F6) 55%, transparent);
+      content: '';
+      display: inline-block;
+      width: 1.05em;
+      height: 1.05em;
+      vertical-align: -0.18em;
+      background-color: var(--rn-clr-border-accent, #3B82F6);
+      -webkit-mask: url("${FIGURE_ICON}") center / contain no-repeat;
+      mask: url("${FIGURE_ICON}") center / contain no-repeat;
+      opacity: 0.85;
+      transition: opacity 0.12s, transform 0.12s;
     }
     ${pin}:hover::after {
-      background: color-mix(in srgb, var(--rn-clr-border-accent, #3B82F6) 32%, transparent);
+      opacity: 1;
+      transform: scale(1.12);
     }
     /* The figure Rems themselves: the powerup's tag is noise in the Figures list. */
     [data-rem-tags~="${corpusFigurePowerupSlug}" i] [data-test="Tag Bar"] .hierarchy-editor__tag-bar__tag:has(.rem-powerup-icon) {

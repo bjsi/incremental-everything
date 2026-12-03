@@ -124,7 +124,7 @@ export function LinkFiguresPopup() {
         </span>
       </div>
       <div className="text-xs" style={{ ...muted, flexShrink: 0 }}>
-        A 🖼 pin to the figure is put right after each ticked mention; your words are not changed. Hover a pin to see the figure.
+        A picture pin to the figure is put right after each ticked mention; your words are not changed. Hover a pin to see the figure.
       </div>
       <div className="flex flex-col gap-1" style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
         {rows.map(({ key, item, m }) => (
