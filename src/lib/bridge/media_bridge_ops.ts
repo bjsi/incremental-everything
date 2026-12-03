@@ -34,6 +34,7 @@ import { removeCardPriorityFromRems } from '../card_priority/remove_scoped';
 import { runOpenPdf, runOpenRem } from './media_bridge_open_ops';
 import { runPriorityGet, runPrioritySet } from './media_bridge_priority_ops';
 import { runCardRate } from './media_bridge_card_ops';
+import { runFigureRem } from './media_bridge_figure_ops';
 
 export interface BridgeOpJob {
   id: string;
@@ -1320,6 +1321,7 @@ const OPS: Record<string, (plugin: ReactRNPlugin, job: BridgeOpJob) => Promise<B
   'priority-get': runPriorityGet,
   'priority-set': runPrioritySet,
   'card-rate': runCardRate,
+  'figure-rem': runFigureRem,
 };
 
 /** Runs a non-localize job. Errors come back as `{ok: false, message}`, never thrown. */

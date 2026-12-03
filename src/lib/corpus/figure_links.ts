@@ -324,7 +324,7 @@ async function figuresParent(plugin: RNPlugin, figure: CorpusFigure, cache: Map<
 async function figureRem(
   plugin: RNPlugin,
   figure: CorpusFigure & { ref: string },
-  state: { map: Record<string, string>; indexed: boolean; parents: Map<string, PluginRem> }
+  state: { map: Record<string, string>; indexed: boolean; parents: Map<string, PluginRem>; made?: number }
 ): Promise<PluginRem> {
   const check = async (id?: string) => {
     const rem = id ? await plugin.rem.findOne(id) : undefined;
@@ -356,8 +356,29 @@ async function figureRem(
   await ensureImagesRem(plugin, rem);
   await sortFiguresList(plugin, parent);
   state.map[figure.ref] = rem._id;
+  state.made = (state.made ?? 0) + 1;
   await plugin.storage.setSynced(corpusFigureRemsKey, state.map);
   return rem;
+}
+
+/**
+ * The figure Rems of these figures, each found, or made as a linked mention makes it (under
+ * "Figures" in the notes of its book). For whoever wants to refer to a figure without a
+ * mention to pin it after: the bridge's `figure-rem` (lib/bridge/media_bridge_figure_ops.ts).
+ * `ref` names the figure; `label`, `caption` and `book` are what a new Rem is made from.
+ */
+export async function ensureFigureRems(plugin: RNPlugin, figures: (CorpusFigure & { ref: string })[]) {
+  const state = { map: await figureRemMap(plugin), indexed: false, parents: new Map<string, PluginRem>(), made: 0 };
+  const rems: Record<string, string> = {};
+  const failures: { ref: string; error: string }[] = [];
+  for (const figure of figures) {
+    try {
+      rems[figure.ref] = (await figureRem(plugin, figure, state))._id;
+    } catch (e) {
+      failures.push({ ref: figure.ref, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { rems, made: state.made, failures };
 }
 
 // --- finding the mentions -----------------------------------------------------

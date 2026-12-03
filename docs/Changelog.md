@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.292 - December 3rd, 2026
+
+### 🚀 New
+
+**Local Media Bridge / `figure-rem`**: a new job for other programs. It answers the figure Rems of figures of your corpus (the small Rems under "Figures" in a book's notes that show the figure on hover and on a click), making the ones that do not exist yet, the way *Link Figure Mentions* makes them. A program that wants to refer to a figure with no mention in the text to pin (the Corpus Reader: a flashcard whose answer shows a figure gets an Extra Card Detail child with a reference to the figure's Rem) asks for the Rem here and writes the reference with `create`. Bridge protocol 18; the helper is version 26 (restart it).
+
+📖 [Local Media Bridge → Jobs for other programs](Local-Media-Bridge.md#jobs)
+
 ## v1.0.291 - December 3rd, 2026
 
 ### ✨ Improved

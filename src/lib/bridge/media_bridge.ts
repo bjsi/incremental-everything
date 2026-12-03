@@ -35,7 +35,7 @@ import { MEDIA_BRIDGE_URL } from './media_bridge_url';
 export { MEDIA_BRIDGE_URL };
 const POLL_WAIT_S = 25;
 /** The bridge protocol this build speaks; see OPS_BY_PLUGIN_VERSION in media_bridge.py. */
-const PROTOCOL_VERSION = 17;
+const PROTOCOL_VERSION = 18;
 const RETRY_MS = 30_000;
 /**
  * A rem written through the MCP reaches this client by sync, a moment after the
@@ -192,7 +192,7 @@ async function handleNoticeJob(plugin: ReactRNPlugin, job: MediaJob) {
 }
 
 /** Ops whose result is only read back: no toast for them. */
-const QUIET_OPS = new Set(['get-image', 'open-rem', 'open-pdf', 'priority-get', 'priority-set']);
+const QUIET_OPS = new Set(['get-image', 'open-rem', 'open-pdf', 'priority-get', 'priority-set', 'figure-rem']);
 /**
  * Ops about Rems the user is looking at in another tool: a Rem that is not here is
  * reported as missing at once, not waited for as one still arriving by sync.
