@@ -2,6 +2,12 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.286 - December 3rd, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: a figure Rem is searched for mentions again, but never for its own figure: its label ("Fig. 60 …") is not offered, while another figure named in its caption ("… based on data in Table 9") is.
+
 ## v1.0.285 - December 3rd, 2026
 
 ### 🐛 Fixed
