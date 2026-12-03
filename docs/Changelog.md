@@ -2,6 +2,12 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.282 - December 3rd, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: in the review popup, a long Rem whose figure mention came late in its text showed only its beginning, without the mention. The text is now cut around the mention itself (in bold), wherever it is in the Rem.
+
 ## v1.0.281 - December 3rd, 2026
 
 ### ✨ Improved

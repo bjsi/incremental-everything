@@ -345,8 +345,9 @@ export async function findFigureMentions(plugin: RNPlugin, rems: PluginRem[]): P
         return !(at.end === at.part.text.length && isPinTo(next, figureRemIds));
       });
       if (open.length) {
+        // The whole text: the review popup cuts it around each mention, wherever that is.
         const text = parts.map((p) => p.text).join(' ').replace(/\s+/g, ' ').trim();
-        out.push({ remId: rem._id, snippet: text.length > 220 ? `${text.slice(0, 220)}…` : text, mentions: open });
+        out.push({ remId: rem._id, snippet: text.slice(0, 8000), mentions: open });
       }
     }
   }

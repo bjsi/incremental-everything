@@ -31,11 +31,20 @@ function Button({ label, onClick, primary, disabled }: { label: string; onClick:
   );
 }
 
-/** The Rem's words with the mention in bold. */
-function Snippet({ text, match }: { text: string; match: string }) {
-  const at = text.indexOf(match);
-  if (at < 0) return <span>{text}</span>;
-  const from = Math.max(0, at - 90);
+/**
+ * The Rem's words around the mention, the mention in bold: the text is cut on both sides of
+ * the mention, so it shows wherever it is in a long Rem. `nth` tells the mention among the
+ * same words repeated in the Rem.
+ */
+function Snippet({ text, match, nth = 0 }: { text: string; match: string; nth?: number }) {
+  // Spaces are matched loosely: the snippet's were collapsed, the mention's are the Rem's own.
+  const pattern = match.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*');
+  const hits = pattern ? [...text.matchAll(new RegExp(pattern, 'g'))] : [];
+  const hit = hits[Math.min(nth, hits.length - 1)];
+  if (!hit) return <span>{text.length > 220 ? `${text.slice(0, 220)}…` : text}</span>;
+  const at = hit.index ?? 0;
+  match = hit[0];
+  const from = Math.max(0, at - 130);
   return (
     <span>
       {from > 0 ? '…' : ''}
@@ -143,7 +152,7 @@ export function LinkFiguresPopup() {
                 {m.figure.book?.cite ? <span style={muted}> · {m.figure.book.cite}</span> : null}
               </span>
               <span className="text-xs block" style={muted}>
-                <Snippet text={item.snippet} match={m.match} />
+                <Snippet text={item.snippet} match={m.match} nth={m.nth} />
               </span>
             </span>
           </label>
