@@ -1,0 +1,108 @@
+import { renderWidget, usePlugin, WidgetLocation } from '@remnote/plugin-sdk';
+import React, { useEffect, useState } from 'react';
+import '../style.css';
+import '../App.css';
+import '../rn_theme_vars.css';
+import { CorpusFigure, corpusWhy, FIND_FIGURES, openInBrowser } from '../lib/corpus/figures';
+import { figureRefOfRem } from '../lib/corpus/figure_links';
+import { corpusRequest } from '../lib/corpus';
+
+const muted = { color: 'var(--rn-clr-content-secondary)' };
+const colorOf = (group?: string) => (group === 'made' ? '#8B5CF6' : group === 'derived' ? '#F59E0B' : '#3B82F6');
+
+/**
+ * Inside RemNote's hover popup over a reference: when the referenced Rem is a figure Rem
+ * (the Corpus Figure powerup, lib/corpus/figure_links.ts), the figure's images as the
+ * corpus provider has them now (the original, an upscale, redraws, explanatory images),
+ * one tab each, with the description. For any other Rem it draws nothing.
+ */
+export function FigureReferencePopup() {
+  const plugin = usePlugin();
+  const [figure, setFigure] = useState<CorpusFigure | null>(null);
+  const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [why, setWhy] = useState('');
+  const [chosen, setChosen] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const ctx = await plugin.widget.getWidgetContext<WidgetLocation.RemReferencePopupStart>();
+      const rem = ctx?.remId ? await plugin.rem.findOne(ctx.remId) : undefined;
+      const ref = rem ? await figureRefOfRem(rem) : undefined;
+      if (!ref || !alive) return;
+      setState('loading');
+      try {
+        const res = await corpusRequest<{ figures?: CorpusFigure[]; note?: string }>(
+          plugin,
+          FIND_FIGURES,
+          { figureRefs: [ref] },
+          { timeoutMs: 20_000 }
+        );
+        if (!alive) return;
+        const found = res.figures?.[0];
+        if (!found?.images?.length) throw new Error(res.note || 'the corpus has no image of this figure');
+        setFigure(found);
+        setState('idle');
+      } catch (e) {
+        if (!alive) return;
+        setWhy(corpusWhy(e));
+        setState('error');
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (state === 'loading') return <div className="text-xs p-2" style={muted}>🖼 Loading the figure…</div>;
+  if (state === 'error') return <div className="text-xs p-2" style={muted}>🖼 {why}</div>;
+  if (!figure) return null;
+
+  const image = figure.images[Math.min(chosen, figure.images.length - 1)];
+  const where = [figure.book?.cite || figure.book?.title, figure.page ? `p. ${figure.page}` : ''].filter(Boolean).join(', ');
+  return (
+    <div className="flex flex-col gap-1 p-2" style={{ color: 'var(--rn-clr-content-primary)' }}>
+      <div className="rounded flex items-center justify-center" style={{ background: 'white', padding: 4 }}>
+        {image.thumb ? (
+          <img
+            src={image.thumb}
+            style={{ maxWidth: '100%', maxHeight: 340, objectFit: 'contain', cursor: figure.readerUrl ? 'pointer' : 'default' }}
+            title={figure.readerUrl ? 'Open in the corpus reader' : undefined}
+            onClick={() => figure.readerUrl && openInBrowser(figure.readerUrl)}
+          />
+        ) : (
+          <span className="text-xs" style={{ color: '#666' }}>no preview</span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-1">
+        {figure.images.map((im, i) => (
+          <button
+            key={im.id}
+            onClick={() => setChosen(i)}
+            onMouseDown={(e) => e.preventDefault()}
+            className="text-xs rounded px-1.5"
+            style={{
+              lineHeight: '18px',
+              cursor: 'pointer',
+              border: `1px solid ${colorOf(im.group)}`,
+              background: i === chosen ? colorOf(im.group) : 'transparent',
+              color: i === chosen ? 'white' : 'var(--rn-clr-content-primary)',
+            }}
+          >
+            {(im.roleLabel ?? im.role) + (im.part ? ` · ${im.part}` : '')}
+          </button>
+        ))}
+        <span className="text-xs" style={{ ...muted, marginLeft: 'auto' }}>
+          {where}
+        </span>
+      </div>
+      {figure.description && (
+        <div className="text-xs" style={{ ...muted, fontStyle: 'italic' }}>
+          {figure.description}
+        </div>
+      )}
+    </div>
+  );
+}
+
+renderWidget(FigureReferencePopup);

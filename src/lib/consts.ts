@@ -822,6 +822,22 @@ export const sendImageToCorpusCommandId = 'send-image-to-corpus';
 /** Find Figure in Corpus / Send Image to Corpus: the popups (lib/corpus/figures.ts). */
 export const FIND_FIGURE_POPUP = 'find_figure_popup';
 export const SEND_IMAGE_POPUP = 'send_image_popup';
+// Corpus Figure powerup: marks a "figure Rem", the Rem a figure of the corpus provider is
+// pinned to from the notes that name it (lib/corpus/figure_links.ts). Its hidden slot holds
+// the provider's lasting name for the figure. One word, so the data-rem-tags slug is certain.
+export const corpusFigurePowerupCode = 'corpusFigure';
+export const corpusFigurePowerupName = 'CorpusFigure';
+export const corpusFigurePowerupSlug = 'corpusfigure';
+export const corpusFigureRefSlotCode = 'figureRef';
+/** Synced: figure ref → its figure Rem's id (a shortcut; the powerup is the truth). */
+export const corpusFigureRemsKey = 'corpusFigureRems';
+/** Synced: false when the suggestion of figure links on opening a document is off. */
+export const corpusFigureSuggestKey = 'corpusFigureSuggest';
+export const linkFigureMentionsCommandId = 'link-figure-mentions';
+export const linkFigureMentionsInTreeCommandId = 'link-figure-mentions-in-tree';
+export const toggleFigureSuggestionsCommandId = 'toggle-figure-link-suggestions';
+export const LINK_FIGURES_POPUP = 'link_figures_popup';
+export const FIGURE_REFERENCE_POPUP = 'figure_reference_popup';
 /** Session key: a popup asks the index widget to open a PDF at a page (registerCorpusOpenPdf). */
 export const corpusOpenPdfRequestKey = 'corpusOpenPdfRequest';
 export const findSourcesInTreeCommandId = 'find-sources-in-tree';

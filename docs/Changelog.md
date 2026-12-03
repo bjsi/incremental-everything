@@ -2,6 +2,18 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.277 - December 2nd, 2026
+
+### ✨ New
+
+**Corpus Provider**: Added **Link Figure Mentions** (`quick: lfm`, and `lfmd` for a Rem's descendants), for a provider that offers `figure-mentions`. Where a note or a PDF highlight says "Fig. 7" or "Table 3" and the provider has that figure of the same book, a pinned reference is put right after the mention. Your words are not changed.
+
+- **The pin** is drawn as a small 🖼 instead of a pushpin. Hovering it opens RemNote's reference popup, where the plugin shows the figure as the provider has it now: one tab per image (the original, an upscale, redraws, explanatory images) and its description. Clicking the picture opens it in the provider's reader.
+- **Figure Rems.** Each pin leads to a small Rem, "Fig. 7 Kelvin wave pattern", kept under a **Figures** Rem at the root of the book's notes and tagged with the new **CorpusFigure** powerup. It is created the first time one of the figure's mentions is linked. No image is stored in RemNote for it.
+- **Suggested, never automatic.** When you open a document (or a PDF, for its highlights) that names figures of your corpus, a notice offers them. Its **Review** lists each mention beside its figure, and only the ones left ticked are linked. **Suggest Figure Links when a document opens: on / off** (`quick: sfl`) turns the notice off.
+
+📖 [Corpus Provider → `figure-mentions`](Corpus-Provider.md#op-figure-mentions)
+
 ## v1.0.276 - December 2nd, 2026
 
 ### 🔧 Changed

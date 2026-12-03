@@ -34,6 +34,7 @@ import {
   pdfAreaHighlightPowerupName,
 } from '../lib/consts';
 import { initIncrementalRem } from '../lib/incremental_rem';
+import { corpusFigurePowerupCode, corpusFigurePowerupName, corpusFigureRefSlotCode } from '../lib/consts';
 import { PRONUNCIATION_POWERUP_CODE, PRONUNCIATION_POWERUP_NAME } from '../lib/pronunciation_css';
 import { BAND_COUNT, bandPowerupCode, bandPowerupName } from '../lib/priority_bands';
 // Registration must use the same constants every READER uses. Hardcoding the code
@@ -446,6 +447,27 @@ export async function registerPluginPowerups(
     description:
       'Marks a Rem that contains an image. Applied and removed by the "Tag Rems With Images" command; filter a document by this tag to see only its images.',
     options: { slots: [] },
+  });
+
+  // CorpusFigure Powerup - a "figure Rem": the Rem a figure of the corpus provider is pinned
+  // to from the notes that name it (lib/corpus/figure_links.ts). The hidden slot holds the
+  // provider's lasting name for the figure; the slug is the CSS hook of its pins.
+  await plugin.app.registerPowerup({
+    name: corpusFigurePowerupName,
+    code: corpusFigurePowerupCode,
+    description:
+      'Marks a Rem that stands for a figure of your corpus provider. Created by "Link Figure Mentions"; its pins show the figure on hover.',
+    options: {
+      slots: [
+        {
+          code: corpusFigureRefSlotCode,
+          name: 'Figure',
+          propertyType: PropertyType.TEXT,
+          hidden: true,
+          onlyProgrammaticModifying: true,
+        },
+      ],
+    },
   });
 
   // PdfAreaHighlight Powerup - marks an image-only PDF/HTML highlight, i.e. a

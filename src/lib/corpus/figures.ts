@@ -43,6 +43,8 @@ export interface CorpusFigureImage {
 }
 
 export interface CorpusFigureBook {
+  /** The root Rem of the notes of this book, when the provider knows it. */
+  notesRemId?: string | null;
   id: string;
   title?: string;
   cite?: string;
@@ -50,6 +52,8 @@ export interface CorpusFigureBook {
 }
 
 export interface CorpusFigure {
+  /** A name of the figure that lasts ("book|key"); `id` may change when the index is rebuilt. */
+  ref?: string;
   id: string;
   label?: string;
   caption?: string;

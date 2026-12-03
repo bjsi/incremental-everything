@@ -10,10 +10,20 @@ import {
   playPassageInCorpusReaderCommandId,
   findFigureInCorpusCommandId,
   sendImageToCorpusCommandId,
+  linkFigureMentionsCommandId,
+  linkFigureMentionsInTreeCommandId,
+  toggleFigureSuggestionsCommandId,
   openInCorpusReaderCommandId,
 } from '../lib/consts';
 import { getCorpusStatus } from '../lib/corpus';
 import { OPEN_IN_READER, openInCorpusReader } from '../lib/corpus/open_in_reader';
+import {
+  FIGURE_MENTIONS,
+  linkFigureMentionsCommand,
+  linkFigureMentionsInTree,
+  registerFigureLinkSuggestions,
+  toggleFigureSuggestions,
+} from '../lib/corpus/figure_links';
 import { ADD_FIGURE, FIND_FIGURES, findFigureInCorpus, registerCorpusOpenPdf, sendImageToCorpus } from '../lib/corpus/figures';
 import { FOLLOW_QUEUE, playPassageInReader, registerFollowQueueInReader, toggleFollowQueueInReader } from '../lib/corpus/follow_queue_reader';
 import {
@@ -35,6 +45,7 @@ let readerRegistered = false;
 let followRegistered = false;
 let figuresRegistered = false;
 let sendImageRegistered = false;
+let figureLinksRegistered = false;
 
 /**
  * The commands that need a corpus provider able to search by meaning (`semantic-search`,
@@ -54,7 +65,7 @@ let sendImageRegistered = false;
 export function registerCorpusCommands(plugin: ReactRNPlugin) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const check = async () => {
-    if (registered && readerRegistered && figuresRegistered && sendImageRegistered) return;
+    if (registered && readerRegistered && figuresRegistered && sendImageRegistered && figureLinksRegistered) return;
     const status = await getCorpusStatus(plugin, { force: true });
     const offers = (capability: string) => status.available && status.capabilities.includes(capability);
     if (!readerRegistered && offers(OPEN_IN_READER)) {
@@ -115,9 +126,34 @@ export function registerCorpusCommands(plugin: ReactRNPlugin) {
         action: async () => sendImageToCorpus(plugin),
       });
     }
+    if (!figureLinksRegistered && offers(FIGURE_MENTIONS)) {
+      figureLinksRegistered = true;
+      // "Fig. 7" in a note gets a pinned reference to the figure's Rem right after it; the pin
+      // shows the figure on hover. Offered in a notice when a document is opened, too.
+      registerFigureLinkSuggestions(plugin);
+      await plugin.app.registerCommand({
+        id: linkFigureMentionsCommandId,
+        name: 'Link Figure Mentions',
+        description: 'Pin each figure of your corpus this Rem names ("Fig. 7") right after its mention; hover the pin to see the figure.',
+        quickCode: 'lfm',
+        action: async () => linkFigureMentionsCommand(plugin),
+      });
+      await plugin.app.registerCommand({
+        id: linkFigureMentionsInTreeCommandId,
+        name: 'Link Figure Mentions in descendants',
+        quickCode: 'lfmd',
+        action: async () => linkFigureMentionsInTree(plugin),
+      });
+      await plugin.app.registerCommand({
+        id: toggleFigureSuggestionsCommandId,
+        name: 'Suggest Figure Links when a document opens: on / off',
+        quickCode: 'sfl',
+        action: async () => toggleFigureSuggestions(plugin),
+      });
+    }
     // Whatever is still missing is looked for again later (the helper may start after RemNote).
     if (timer) clearTimeout(timer);
-    if (!offers(SEMANTIC_SEARCH) || !readerRegistered || !figuresRegistered || !sendImageRegistered) timer = setTimeout(() => void check(), RECHECK_MS);
+    if (!offers(SEMANTIC_SEARCH) || !readerRegistered || !figuresRegistered || !sendImageRegistered || !figureLinksRegistered) timer = setTimeout(() => void check(), RECHECK_MS);
     if (registered || !offers(SEMANTIC_SEARCH)) return;
     registered = true;
     console.log(`[Corpus] ${status.name ?? 'provider'} searches by meaning: Find Sources commands registered`);

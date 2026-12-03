@@ -1,0 +1,452 @@
+import { AppEvents, BuiltInPowerupCodes, PluginRem, ReactRNPlugin, RichTextInterface, RNPlugin } from '@remnote/plugin-sdk';
+import {
+  LINK_FIGURES_POPUP,
+  corpusFigurePowerupCode,
+  corpusFigurePowerupSlug,
+  corpusFigureRefSlotCode,
+  corpusFigureRemsKey,
+  corpusFigureSuggestKey,
+} from '../consts';
+import { showNotice } from '../notice';
+import { ancestorIds, selectedOrFocusedRems } from '../pdf_source_pins';
+import { getPdfInfoFromHighlight } from '../pdfUtils';
+import { sanitizeRichTextForSetText } from '../richTextSanitize';
+import { CorpusFigure, corpusWhy } from './figures';
+import { corpusRequest, hasCorpusCapability } from './index';
+
+/**
+ * Figure mentions as pinned references (docs/Corpus-Provider.md, `figure-mentions`).
+ *
+ * A note says "(see Fig. 7)". The corpus provider knows the figure; this puts a pinned
+ * Rem Reference right after those words, leading to a small **figure Rem** ("Fig. 7 Kelvin
+ * wave pattern") kept under a "Figures" Rem of the book's notes. The note's own words are
+ * not touched. The figure Rem carries the Corpus Figure powerup, which does two things:
+ * its pins are drawn as a picture instead of a pushpin (registerCorpusFigurePinCSS), and
+ * RemNote's hover popup over a pin shows the figure's images, fetched from the provider
+ * (widgets/figure_reference_popup). No image is stored in RemNote for this.
+ *
+ * Links are made by the command, or offered in a notice when a document is opened; the
+ * notice's review must be accepted before anything is written.
+ */
+export const FIGURE_MENTIONS = 'figure-mentions';
+
+/** A cheap look before asking the provider: a caption word followed by a number. */
+const MENTION_HINT =
+  /\b(fig(?:s|ure|ures|ura|uras)?|tab(?:le|les|ela|elas)?|quadros?|gr[áa]ficos?|plates?|pranchas?|fotos?)\s*\.?\s*(?:n[ºo°]\.?\s*)?[\dIVXA-Z]/i;
+/** Between the text parts sent to the provider: nothing a mention can run across. */
+const PART_BREAK = ' • ';
+const BATCH = 150;
+const TIMEOUT_MS = 90_000;
+/** A document larger than this is not looked through on opening. */
+const SUGGEST_MAX_REMS = 4000;
+const SUGGEST_DELAY_MS = 2500;
+
+export interface FigureMention {
+  /** The mention as written ("Fig. 7"). */
+  match: string;
+  /** Which occurrence of `match` in the Rem's text, from 0. */
+  nth: number;
+  figure: CorpusFigure & { ref: string };
+}
+
+export interface RemFigureMentions {
+  remId: string;
+  /** The Rem's text, cut short, for the review. */
+  snippet: string;
+  mentions: FigureMention[];
+}
+
+export interface LinkFiguresContext {
+  title: string;
+  items: RemFigureMentions[];
+  noticeId?: string;
+}
+
+type Part = { field: 'text' | 'backText'; index: number; text: string };
+
+const isTextEl = (el: any) => typeof el === 'string' || (el && el.i === 'm' && typeof el.text === 'string');
+const textOf = (el: any): string => (typeof el === 'string' ? el : el.text);
+
+/** The Rem's text elements, front then back, each where it sits. */
+function partsOf(rem: PluginRem): Part[] {
+  const out: Part[] = [];
+  (['text', 'backText'] as const).forEach((field) =>
+    ((rem[field] ?? []) as any[]).forEach((el, index) => {
+      if (isTextEl(el) && textOf(el)) out.push({ field, index, text: textOf(el) });
+    })
+  );
+  return out;
+}
+
+/** The part and offset where the nth occurrence of `match` ends. */
+function locate(parts: Part[], match: string, nth: number): { part: Part; end: number } | null {
+  let seen = 0;
+  for (const part of parts) {
+    let at = part.text.indexOf(match);
+    while (at >= 0) {
+      if (seen === nth) return { part, end: at + match.length };
+      seen++;
+      at = part.text.indexOf(match, at + match.length);
+    }
+  }
+  return null;
+}
+
+const isPinTo = (el: any, remIds: Set<string>) => !!el && typeof el === 'object' && el.i === 'q' && el.pin && remIds.has(el._id);
+
+// --- the figure Rems ----------------------------------------------------------
+
+/** figure ref ("book|key") → the Rem that stands for it, remembered across sessions. */
+async function figureRemMap(plugin: RNPlugin): Promise<Record<string, string>> {
+  return ((await plugin.storage.getSynced<Record<string, string>>(corpusFigureRemsKey)) as Record<string, string>) ?? {};
+}
+
+/** Every figure Rem of the knowledge base, by its ref (the powerup is the truth; the map is a shortcut). */
+async function indexFigureRems(plugin: RNPlugin): Promise<Record<string, string>> {
+  const powerup = await plugin.powerup.getPowerupByCode(corpusFigurePowerupCode);
+  const map: Record<string, string> = {};
+  for (const rem of (await powerup?.taggedRem()) ?? []) {
+    const ref = (await rem.getPowerupProperty(corpusFigurePowerupCode, corpusFigureRefSlotCode))?.trim();
+    if (ref) map[ref] = rem._id;
+  }
+  await plugin.storage.setSynced(corpusFigureRemsKey, map);
+  return map;
+}
+
+/** The ref of a figure Rem, or undefined when the Rem is not one. */
+export async function figureRefOfRem(rem: PluginRem): Promise<string | undefined> {
+  if (!(await rem.hasPowerup(corpusFigurePowerupCode))) return undefined;
+  return (await rem.getPowerupProperty(corpusFigurePowerupCode, corpusFigureRefSlotCode))?.trim() || undefined;
+}
+
+async function plainText(plugin: RNPlugin, rem: PluginRem) {
+  return (await plugin.richText.toString(rem.text ?? [])).replace(/\s+/g, ' ').trim();
+}
+
+/** The "Figures" Rem of a book: under the root of its notes, else under a "Corpus Figures" document. */
+async function figuresParent(plugin: RNPlugin, figure: CorpusFigure, cache: Map<string, PluginRem>): Promise<PluginRem> {
+  const key = figure.book?.id ?? '';
+  const known = cache.get(key);
+  if (known) return known;
+  const notesId = figure.book?.notesRemId ?? undefined;
+  let root = notesId ? await plugin.rem.findOne(notesId) : undefined;
+  let name = 'Figures';
+  if (!root) {
+    root = (await plugin.rem.findByName(['Corpus Figures'], null)) ?? undefined;
+    if (!root) {
+      root = await plugin.rem.createRem();
+      if (!root) throw new Error('RemNote did not create the Corpus Figures document');
+      await root.setText(['Corpus Figures']);
+      await root.setIsDocument(true);
+    }
+    name = figure.book?.cite || figure.book?.title || 'Other';
+  }
+  for (const child of await root.getChildrenRem()) {
+    if ((await plainText(plugin, child)) === name) {
+      cache.set(key, child);
+      return child;
+    }
+  }
+  const parent = await plugin.rem.createRem();
+  if (!parent) throw new Error('RemNote did not create the Figures Rem');
+  await parent.setText([name]);
+  await parent.setParent(root);
+  cache.set(key, parent);
+  return parent;
+}
+
+/** The Rem that stands for a figure, made the first time one of its mentions is linked. */
+async function figureRem(
+  plugin: RNPlugin,
+  figure: CorpusFigure & { ref: string },
+  state: { map: Record<string, string>; indexed: boolean; parents: Map<string, PluginRem> }
+): Promise<PluginRem> {
+  const check = async (id?: string) => {
+    const rem = id ? await plugin.rem.findOne(id) : undefined;
+    return rem && (await figureRefOfRem(rem)) === figure.ref ? rem : undefined;
+  };
+  let rem = await check(state.map[figure.ref]);
+  if (!rem && !state.indexed) {
+    state.map = await indexFigureRems(plugin);
+    state.indexed = true;
+    rem = await check(state.map[figure.ref]);
+  }
+  if (rem) return rem;
+  const parent = await figuresParent(plugin, figure, state.parents);
+  rem = await plugin.rem.createRem();
+  if (!rem) throw new Error('RemNote did not create the figure Rem');
+  const label = (figure.label ?? '').trim();
+  const caption = (figure.caption ?? '').trim();
+  const text: unknown[] = [];
+  if (label) text.push({ i: 'm', b: true, text: label });
+  if (caption && caption.toLowerCase() !== label.toLowerCase()) text.push(`${label ? ' ' : ''}${caption}`);
+  await rem.setText((text.length ? text : ['Figure']) as RichTextInterface);
+  await rem.addPowerup(corpusFigurePowerupCode);
+  await rem.setPowerupProperty(corpusFigurePowerupCode, corpusFigureRefSlotCode, [figure.ref]);
+  await rem.setParent(parent);
+  state.map[figure.ref] = rem._id;
+  await plugin.storage.setSynced(corpusFigureRemsKey, state.map);
+  return rem;
+}
+
+// --- finding the mentions -----------------------------------------------------
+
+/**
+ * The figures the provider knows among what these Rems name, mentions already pinned left
+ * out. Rems whose text names nothing figure-like are never sent.
+ */
+export async function findFigureMentions(plugin: RNPlugin, rems: PluginRem[]): Promise<RemFigureMentions[]> {
+  const figureRemIds = new Set(Object.values(await figureRemMap(plugin)));
+  const wanted = rems
+    .map((rem) => ({ rem, parts: partsOf(rem) }))
+    .filter(({ parts }) => parts.some((p) => MENTION_HINT.test(p.text)));
+  const out: RemFigureMentions[] = [];
+  for (let start = 0; start < wanted.length; start += BATCH) {
+    const batch = wanted.slice(start, start + BATCH);
+    const items = [];
+    for (const { rem, parts } of batch) {
+      const item: Record<string, unknown> = {
+        remId: rem._id,
+        ancestors: await ancestorIds(rem),
+        text: parts.map((p) => p.text).join(PART_BREAK),
+      };
+      if (await rem.hasPowerup(BuiltInPowerupCodes.PDFHighlight)) {
+        const { pdfRemId, pageIndex } = await getPdfInfoFromHighlight(plugin as ReactRNPlugin, rem);
+        if (pdfRemId) item.sourceRemId = pdfRemId;
+        if (pageIndex) item.page = pageIndex;
+      }
+      items.push(item);
+    }
+    const res = await corpusRequest<{ items?: { remId: string; mentions?: FigureMention[] }[] }>(
+      plugin,
+      FIGURE_MENTIONS,
+      { items },
+      { timeoutMs: TIMEOUT_MS }
+    );
+    for (const { rem, parts } of batch) {
+      const found = res.items?.find((it) => it.remId === rem._id)?.mentions ?? [];
+      const open = found.filter((m) => {
+        const at = m.figure?.ref ? locate(parts, m.match, m.nth) : null;
+        if (!at) return false;
+        // Already linked: the mention ends its text part and a figure pin follows.
+        const next = ((rem[at.part.field] ?? []) as any[])[at.part.index + 1];
+        return !(at.end === at.part.text.length && isPinTo(next, figureRemIds));
+      });
+      if (open.length) {
+        const text = parts.map((p) => p.text).join(' ').replace(/\s+/g, ' ').trim();
+        out.push({ remId: rem._id, snippet: text.length > 220 ? `${text.slice(0, 220)}…` : text, mentions: open });
+      }
+    }
+  }
+  return out;
+}
+
+// --- writing the pins ---------------------------------------------------------
+
+/**
+ * Put a pinned reference to the figure's Rem right after each mention. The words stay as
+ * they are: a text element is only split where the pin goes in. Returns how many pins
+ * were written and how many mentions were no longer where they had been found.
+ */
+export async function linkFigureMentions(plugin: RNPlugin, items: RemFigureMentions[]) {
+  const state = { map: await figureRemMap(plugin), indexed: false, parents: new Map<string, PluginRem>() };
+  let linked = 0;
+  let missed = 0;
+  for (const item of items) {
+    const rem = await plugin.rem.findOne(item.remId);
+    if (!rem) {
+      missed += item.mentions.length;
+      continue;
+    }
+    const fields: Record<'text' | 'backText', any[] | undefined> = {
+      text: rem.text ? [...(rem.text as any[])] : undefined,
+      backText: rem.backText ? [...(rem.backText as any[])] : undefined,
+    };
+    const touched = new Set<'text' | 'backText'>();
+    // Last mention first: a split moves only what comes after it.
+    const placed = item.mentions
+      .map((m) => ({ m, at: locate(partsOf(rem), m.match, m.nth) }))
+      .sort((a, b) =>
+        !a.at || !b.at
+          ? 0
+          : a.at.part.field !== b.at.part.field
+          ? a.at.part.field === 'backText'
+            ? -1
+            : 1
+          : b.at.part.index - a.at.part.index || b.at.end - a.at.end
+      );
+    for (const { m, at } of placed) {
+      const list = at ? fields[at.part.field] : undefined;
+      if (!at || !list) {
+        missed++;
+        continue;
+      }
+      const target = await figureRem(plugin, m.figure, state);
+      const el = list[at.part.index];
+      const whole = textOf(el);
+      const left = whole.slice(0, at.end);
+      const right = whole.slice(at.end);
+      const piece = (text: string) => (typeof el === 'string' ? text : { ...el, text });
+      const pin = { i: 'q', _id: target._id, pin: true };
+      list.splice(at.part.index, 1, ...(right ? [piece(left), pin, piece(right)] : [piece(left), pin]));
+      touched.add(at.part.field);
+      linked++;
+    }
+    if (touched.has('text')) await rem.setText(sanitizeRichTextForSetText(fields.text as RichTextInterface));
+    if (touched.has('backText')) await rem.setBackText(sanitizeRichTextForSetText(fields.backText as RichTextInterface));
+  }
+  return { linked, missed };
+}
+
+const count = (items: RemFigureMentions[]) => items.reduce((n, it) => n + it.mentions.length, 0);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+async function runLink(plugin: ReactRNPlugin, rems: PluginRem[], where: string) {
+  try {
+    const items = await findFigureMentions(plugin, rems);
+    if (!items.length) {
+      await plugin.app.toast(`Link Figure Mentions: no figure of your corpus is named ${where} (or all are linked already).`);
+      return;
+    }
+    const { linked, missed } = await linkFigureMentions(plugin, items);
+    await plugin.app.toast(`🖼 ${plural(linked, 'figure mention')} linked${missed ? `; ${missed} not found again` : ''}.`);
+  } catch (e) {
+    await plugin.app.toast(`Link Figure Mentions: ${corpusWhy(e)}`);
+  }
+}
+
+/** Command: Link Figure Mentions, on the focused or selected Rems. */
+export async function linkFigureMentionsCommand(plugin: ReactRNPlugin) {
+  const rems = await selectedOrFocusedRems(plugin);
+  if (!rems.length) {
+    await plugin.app.toast('Link Figure Mentions: put the cursor in a Rem first.');
+    return;
+  }
+  await runLink(plugin, rems, rems.length === 1 ? 'in this Rem' : 'in these Rems');
+}
+
+/** Command: the same over the focused Rem (or the selected ones) and everything under it. */
+export async function linkFigureMentionsInTree(plugin: ReactRNPlugin) {
+  const roots = await selectedOrFocusedRems(plugin);
+  if (!roots.length) {
+    await plugin.app.toast('Link Figure Mentions: put the cursor in the Rem whose descendants to look through.');
+    return;
+  }
+  const seen = new Set<string>();
+  const rems: PluginRem[] = [];
+  for (const root of roots) {
+    for (const rem of [root, ...(await root.getDescendants())]) {
+      if (!seen.has(rem._id)) {
+        seen.add(rem._id);
+        rems.push(rem);
+      }
+    }
+  }
+  await plugin.app.toast(`Link Figure Mentions: looking through ${plural(rems.length, 'Rem')}…`);
+  await runLink(plugin, rems, 'under this Rem');
+}
+
+// --- the suggestion ------------------------------------------------------------
+
+export async function figureSuggestionsOn(plugin: RNPlugin): Promise<boolean> {
+  return (await plugin.storage.getSynced<boolean>(corpusFigureSuggestKey)) !== false;
+}
+
+/** Command: turn the suggestion on document opening on or off. */
+export async function toggleFigureSuggestions(plugin: ReactRNPlugin) {
+  const on = !(await figureSuggestionsOn(plugin));
+  await plugin.storage.setSynced(corpusFigureSuggestKey, on);
+  await plugin.app.toast(
+    on
+      ? '🖼 Figure links will be suggested when a document that names figures of your corpus is opened.'
+      : 'Figure links are no longer suggested. Link Figure Mentions still works.'
+  );
+}
+
+/**
+ * Index widget: when a Rem is opened as a document (a PDF included: its highlights are its
+ * descendants), look through it once per session for figure mentions that can be linked,
+ * and offer them in a notice. Nothing is written until the notice's review is accepted.
+ */
+export function registerFigureLinkSuggestions(plugin: ReactRNPlugin) {
+  const looked = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  plugin.event.addListener(AppEvents.GlobalOpenRem, undefined, (message: any) => {
+    const remId = message?.remId as string | undefined;
+    if (!remId || looked.has(remId)) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try {
+        if (looked.has(remId) || !(await figureSuggestionsOn(plugin))) return;
+        if (!(await hasCorpusCapability(plugin, FIGURE_MENTIONS))) return;
+        const doc = await plugin.rem.findOne(remId);
+        if (!doc) return;
+        looked.add(remId);
+        const rems = [doc, ...(await doc.getDescendants())];
+        if (rems.length > SUGGEST_MAX_REMS) return;
+        const items = await findFigureMentions(plugin, rems);
+        if (!items.length) return;
+        const title = (await plainText(plugin, doc)).slice(0, 80) || 'this document';
+        const noticeId = `figure-links-${remId}`;
+        const figures = new Set(items.flatMap((it) => it.mentions.map((m) => m.figure.ref))).size;
+        const data: LinkFiguresContext = { title, items, noticeId };
+        await showNotice(plugin, {
+          id: noticeId,
+          title: 'Figure mentions',
+          message: `“${title}” names ${plural(figures, 'figure')} of your corpus in ${plural(items.length, 'Rem')} (${plural(
+            count(items),
+            'mention'
+          )}). Review them to pin each figure after its mention.`,
+          tone: 'info',
+          action: { label: 'Review', popup: LINK_FIGURES_POPUP, data },
+        });
+      } catch (e) {
+        console.warn('[Corpus] figure link suggestion failed', e);
+      }
+    }, SUGGEST_DELAY_MS);
+  });
+}
+
+// --- the look of a figure pin --------------------------------------------------
+
+/**
+ * A pin to a figure Rem is drawn as a picture, not a pushpin. A reference container
+ * carries the referenced Rem's tags in `data-rem-tags` (see registerPinReferenceCSS), so
+ * the powerup's slug singles these pins out. The pin's own content is hidden and a glyph
+ * drawn in its place; the container stays what is hovered and clicked.
+ */
+export async function registerCorpusFigurePinCSS(plugin: ReactRNPlugin) {
+  const pin = `[data-test="Rem Reference Container"][data-rem-reference-pin="true"][data-rem-reference-id][data-rem-tags~="${corpusFigurePowerupSlug}" i]`;
+  await plugin.app.registerCSS(
+    'corpus-figure-pin',
+    `
+    ${pin} {
+      border: none !important;
+      padding: 0 !important;
+      margin: 0 1px 0 2px;
+      vertical-align: baseline;
+      cursor: pointer;
+      text-decoration: none !important;
+    }
+    ${pin} > * {
+      display: none !important;
+    }
+    ${pin}::after {
+      content: '🖼';
+      font-size: 0.85em;
+      line-height: 1;
+      padding: 0 2px;
+      border-radius: 4px;
+      background: color-mix(in srgb, var(--rn-clr-border-accent, #3B82F6) 16%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rn-clr-border-accent, #3B82F6) 55%, transparent);
+    }
+    ${pin}:hover::after {
+      background: color-mix(in srgb, var(--rn-clr-border-accent, #3B82F6) 32%, transparent);
+    }
+    /* The figure Rems themselves: the powerup's tag is noise in the Figures list. */
+    [data-rem-tags~="${corpusFigurePowerupSlug}" i] [data-test="Tag Bar"] .hierarchy-editor__tag-bar__tag:has(.rem-powerup-icon) {
+      display: none;
+    }
+  `
+  );
+}

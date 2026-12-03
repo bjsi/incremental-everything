@@ -19,6 +19,7 @@ Each feature checks for its own **capability**. A provider offers only the capab
 | `open-in-reader` | [Open in Corpus Reader](#op-open-in-reader) | Gives the address of the passage a Rem comes from, in the provider's own reader |
 | `follow-queue` | [Follow the Queue in the Corpus Reader](#op-follow-queue) | Is told each flashcard the queue shows, so the provider's reader can open its passage |
 | `find-figures` | [Find Figure in Corpus](#op-find-figures) | Answers the figures and tables of the library a Rem names or speaks of, with their images |
+| `figure-mentions` | [Link Figure Mentions](#op-figure-mentions) | Says which figures the Rems of a document name ("Fig. 7"), so each can be pinned after its mention |
 | `add-figure` | [Send Image to Corpus](#op-add-figure) | Takes an image of a Rem into its own image index, with a role and the figure it belongs to |
 
 ## Setting one up { #setup }
@@ -208,6 +209,43 @@ Send pixels (JPEG or PNG; render an SVG) and keep the file under about 15 MB, si
 
 `figure-image` and `figure-inserted` belong to the capability `find-figures`. A failure answers `{ "ok": false, "reason": "…" }`.
 
+### `figure-mentions` { #op-figure-mentions }
+
+Notes and PDF highlights name figures in passing: "(see Fig. 7)". **Link Figure Mentions** (`quick: lfm`; `lfmd` for a Rem and everything under it) puts a pinned reference right after each such mention, leading to a **figure Rem**. The words of the note are not changed.
+
+The plugin first drops, by itself, every Rem whose text has no caption word followed by a number. The others are sent in batches of 150:
+
+```json
+{ "op": "figure-mentions",
+  "items": [ { "remId": "R1", "ancestors": ["parent id", "…"], "sourceRemId": "PdfRem", "page": 17,
+               "text": "the divergent waves become the more prominent (see Fig. 7)." } ] }
+```
+
+- `text`: the Rem's text elements, front then back, joined with " • ". Formulas, images and references are left out.
+- `sourceRemId` and `page`: for a PDF highlight. With `ancestors`, they name the Rem's book. Answer only figures of that book: a number alone names no book.
+
+```json
+{ "items": [ { "remId": "R1", "mentions": [
+    { "match": "Fig. 7", "nth": 0,
+      "figure": { "id": "812", "ref": "pna-resist|fig:7", "label": "Fig. 7", "caption": "Kelvin wave pattern",
+                  "book": { "id": "pna-resist", "cite": "PNA Resist", "notesRemId": "BookNotesRoot" },
+                  "images": [ { "id": "9001", "role": "original", "thumb": "data:image/jpeg;base64,…" } ] } } ] } ] }
+```
+
+- `match`: the mention exactly as it stands in `text`; `nth`: which of its occurrences in that text, from 0. The plugin finds the place again by these two and skips a mention it cannot find inside a single text element.
+- `figure`: as in [`find-figures`](#op-find-figures), plus:
+  - `ref`: a name for the figure that lasts (the figure Rem keeps it; an `id` may change when an index is rebuilt). `find-figures` must answer `{ "figureRefs": ["pna-resist|fig:7"] }` with those figures and nothing else: that is what the hover asks.
+  - `book.notesRemId` (optional): the root Rem of the user's notes on that book. The figure Rems go under a **Figures** Rem there; without it, under a top-level **Corpus Figures** document, one Rem per book.
+
+What the plugin writes:
+
+- **The figure Rem**: "**Fig. 7** Kelvin wave pattern", tagged with the **CorpusFigure** powerup, whose hidden slot holds `ref`. One per figure, made the first time a mention of it is linked and found again afterwards by its `ref`. It holds no image.
+- **The pin**: a pinned Rem Reference to the figure Rem, right after the mention. A mention already followed by such a pin is not offered again.
+- **How a pin looks**: a 🖼 in place of the pushpin (CSS keyed on the powerup's slug in the reference's `data-rem-tags`).
+- **Hovering a pin**: RemNote's reference popup opens, and a widget in it (`figure_reference_popup`, location `RemReferencePopupStart`) asks `find-figures` for the Rem's `ref` and shows the images, one tab per image, with the description. It draws nothing for any other Rem.
+
+**The suggestion.** When a Rem is opened as a document (a PDF too: its highlights are its descendants), the plugin looks through it once per session, up to 4,000 Rems, and, if the provider answers any mention, posts a notice. **Review** opens the list of mentions, each beside its figure; only the ticked ones are linked. Nothing is written before that. **Suggest Figure Links when a document opens: on / off** (`quick: sfl`) turns the notice off; the commands link at once, since running one is the acceptance.
+
 ### `add-figure` { #op-add-figure }
 
 The command **Send Image to Corpus** (`quick: sic`), run on a Rem that holds an image, adds that image to the provider's index. It runs in two steps. First a dry run, to learn where the image would go:
@@ -254,6 +292,7 @@ A provider that gets an `op` it does not implement should answer `{"error": "uns
 - **Find Sources:** runs only when the provider lists `semantic-search`; its operation is `find-passages`.
 - **Follow the Queue in the Corpus Reader:** registered only when the provider lists `follow-queue`.
 - **Open in Corpus Reader:** registered only when the provider lists `open-in-reader`, whether or not it searches by meaning.
+- **Link Figure Mentions:** registered only when the provider lists `figure-mentions`. The client is `src/lib/corpus/figure_links.ts`; the review is `link_figures_popup`, the hover is `figure_reference_popup`.
 - **Find Figure in Corpus** and **Send Image to Corpus:** each registered only when the provider lists its capability (`find-figures`, `add-figure`). The client is `src/lib/corpus/figures.ts`; the popups are `find_figure_popup` and `send_image_popup`.
 
 ## For developers { #developers }
