@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.290 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins**: the figure drawn under a figure Rem (and in a pin's popup) was the provider's small thumbnail, blurred when shown wide. The thumbnail still shows at once, and a preview sharp enough for the screen (up to 1,600 px on its longer side) replaces it. `figure-image` takes a new optional `maxSide` for that; a provider that does not know it sends the whole image.
+
+📖 [Corpus Provider → `find-figures`](Corpus-Provider.md#op-find-figures)
+
 ## v1.0.289 - December 3rd, 2026
 
 ### ✨ Improved

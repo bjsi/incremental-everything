@@ -347,12 +347,14 @@ export function registerCorpusOpenPdf(plugin: ReactRNPlugin) {
   });
 }
 
-/** One image of a figure, whole, from the provider (`figure-image`). */
-export async function fetchFigureImage(plugin: RNPlugin, imageId: string): Promise<{ mime: string; data: string }> {
+/** One image of a figure from the provider (`figure-image`): whole, or a preview no larger than `maxSide`. */
+export async function fetchFigureImage(plugin: RNPlugin, imageId: string, maxSide?: number): Promise<{ mime: string; data: string }> {
   const got = await corpusRequest<{ ok?: boolean; reason?: string; mime?: string; data?: string }>(
     plugin,
     'figure-image',
-    { imageId },
+    // maxSide: a preview for the screen, its longer side no larger than this (a provider that
+    // does not know it sends the whole image).
+    { imageId, ...(maxSide ? { maxSide } : {}) },
     { timeoutMs: IMAGE_TIMEOUT_MS, capability: FIND_FIGURES }
   );
   if (!got.ok || !got.data || !/^image\//.test(got.mime ?? '')) throw new Error(got.reason || 'the provider sent no image');

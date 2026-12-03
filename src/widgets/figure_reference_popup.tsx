@@ -3,11 +3,14 @@ import React, { useEffect, useState } from 'react';
 import '../style.css';
 import '../App.css';
 import '../rn_theme_vars.css';
-import { CorpusFigure, corpusWhy, figureTitle, FIND_FIGURES, openFigureView, openInBrowser } from '../lib/corpus/figures';
+import { CorpusFigure, corpusWhy, fetchFigureImage, figureTitle, FIND_FIGURES, openFigureView, openInBrowser } from '../lib/corpus/figures';
 import { figureRefShownAt, setFigureImagesLineHidden, storeFigureImages } from '../lib/corpus/figure_links';
 import { corpusFigureImagesPowerupCode } from '../lib/consts';
 import { corpusRequest } from '../lib/corpus';
 import { Tex } from '../lib/corpus/latex';
+
+/** The longer side of the preview drawn under a figure Rem: enough for a wide pane on a dense screen. */
+const PREVIEW_SIDE = 1600;
 
 const muted = { color: 'var(--rn-clr-content-secondary)' };
 const colorOf = (group?: string) => (group === 'made' ? '#8B5CF6' : group === 'derived' ? '#F59E0B' : '#3B82F6');
@@ -24,6 +27,7 @@ export function FigureReferencePopup() {
   const [figure, setFigure] = useState<CorpusFigure | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [chosen, setChosen] = useState(0);
+  const [sharp, setSharp] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let alive = true;
@@ -65,24 +69,39 @@ export function FigureReferencePopup() {
     };
   }, []);
 
+  // The thumbnail the figure comes with is small (480 px): it shows at once, and a preview
+  // sharp enough for the screen replaces it, asked once per image.
+  useEffect(() => {
+    const now = figure?.images[Math.min(chosen, (figure?.images.length ?? 1) - 1)];
+    if (!now || sharp[now.id] !== undefined) return;
+    let alive = true;
+    fetchFigureImage(plugin, now.id, PREVIEW_SIDE)
+      .then((got) => alive && setSharp((all) => ({ ...all, [now.id]: `data:${got.mime};base64,${got.data}` })))
+      .catch((e) => console.warn('[corpus figures] preview not loaded', e));
+    return () => {
+      alive = false;
+    };
+  }, [figure, chosen]);
+
   if (state === 'loading') return null;
   if (state === 'error') return null;
   if (!figure) return null;
 
   const image = figure.images[Math.min(chosen, figure.images.length - 1)];
+  const shown = sharp[image.id] ?? image.thumb;
   const where = [figure.book?.cite || figure.book?.title, figure.page ? `p. ${figure.page}` : ''].filter(Boolean).join(', ');
   return (
     <div className="flex flex-col gap-1 p-2" style={{ color: 'var(--rn-clr-content-primary)' }}>
       <div className="rounded flex items-center justify-center" style={{ background: 'white', padding: 4 }}>
-        {image.thumb ? (
+        {shown ? (
           <img
-            src={image.thumb}
+            src={shown}
             style={{ maxWidth: '100%', maxHeight: 340, objectFit: 'contain', cursor: 'zoom-in' }}
             title="Enlarge"
             onClick={() =>
               void openFigureView(plugin, {
                 imageId: image.id,
-                thumb: image.thumb ?? undefined,
+                thumb: shown ?? undefined,
                 title: [figureTitle(figure), where].filter(Boolean).join(' · '),
                 readerUrl: figure.readerUrl ?? null,
               })
