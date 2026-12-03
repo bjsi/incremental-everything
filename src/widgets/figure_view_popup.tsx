@@ -9,6 +9,8 @@ import { FloatingPosition, useFloatingWidgetDrag } from '../lib/floating_widget_
 import { plainLatex, Tex } from '../lib/corpus/latex';
 
 const BAR = 34;
+const TABS = 30;
+const colorOf = (group?: string) => (group === 'made' ? '#8B5CF6' : group === 'derived' ? '#F59E0B' : '#3B82F6');
 const MIN = { w: 360, h: 220 };
 const chip = {
   height: 24,
@@ -23,11 +25,11 @@ const chip = {
 } as const;
 
 /** The panel's first size: the image at its own size, at least doubled when small, within the screen. */
-function firstSize(w: number, h: number) {
+function firstSize(w: number, h: number, chrome: number) {
   const maxW = Math.round((window.screen?.availWidth ?? 1400) * 0.72);
-  const maxH = Math.round((window.screen?.availHeight ?? 900) * 0.68);
+  const maxH = Math.round((window.screen?.availHeight ?? 900) * 0.68) - (chrome - BAR);
   const scale = Math.min(maxW / w, maxH / h, Math.max(1, 900 / w));
-  return { w: Math.max(MIN.w, Math.round(w * scale)), h: Math.max(MIN.h, Math.round(h * scale)) + BAR };
+  return { w: Math.max(MIN.w, Math.round(w * scale)), h: Math.max(MIN.h, Math.round(h * scale)) + chrome };
 }
 
 /**
@@ -53,6 +55,13 @@ export function FigureViewPopup() {
   const positionRef = useRef<FloatingPosition | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const resizing = useRef<{ x: number; y: number; w: number; h: number; follow: boolean } | null>(null);
+  // The image shown: the one the viewer was opened at, or another of the figure chosen here.
+  const [pick, setPick] = useState<string | null>(null);
+  // The height of the description under the image, measured: with the bar and the row of
+  // images it is the panel's height that is not the image's.
+  const foot = useRef<HTMLDivElement>(null);
+  const [footH, setFootH] = useState(0);
+  const chromeBefore = useRef(0);
 
   useEffect(() => {
     plugin.widget
@@ -65,10 +74,33 @@ export function FigureViewPopup() {
   }, [view?.at]);
   const startDrag = useFloatingWidgetDrag(plugin, floatingWidgetId, positionRef);
 
+  useEffect(() => setPick(null), [view?.at]);
+  const images = view?.images ?? [];
+  const imageId = pick && images.some((im) => im.id === pick) ? pick : view?.imageId;
+  const current = images.find((im) => im.id === imageId);
+  const words = current?.description ?? view?.description ?? '';
+  const chrome = BAR + (images.length > 1 ? TABS : 0) + footH;
+
   useEffect(() => {
-    if (!view?.imageId) return;
+    const el = foot.current;
+    if (!el) return setFootH(0);
+    const measure = () => setFootH(Math.ceil(el.getBoundingClientRect().height));
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [words, !!view?.imageId]);
+  // The panel grows and shrinks by what the description takes, so the image keeps its size.
+  useEffect(() => {
+    const by = chrome - chromeBefore.current;
+    chromeBefore.current = chrome;
+    if (by) setSize((s) => (s ? { w: s.w, h: s.h + by } : s));
+  }, [chrome]);
+
+  useEffect(() => {
+    if (!imageId || !view) return;
     let alive = true;
-    setSrc(view.thumb ?? '');
+    setSrc((imageId === view.imageId ? view.thumb : undefined) ?? current?.thumb ?? '');
     setWhy('');
     setNatural(null);
     setShown(0);
@@ -76,7 +108,7 @@ export function FigureViewPopup() {
     root.current?.focus();
     (async () => {
       try {
-        const got = await fetchFigureImage(plugin, view.imageId);
+        const got = await fetchFigureImage(plugin, imageId);
         if (alive) setSrc(`data:${got.mime};base64,${got.data}`);
       } catch (e) {
         if (alive) setWhy(corpusWhy(e));
@@ -85,7 +117,7 @@ export function FigureViewPopup() {
     return () => {
       alive = false;
     };
-  }, [view?.imageId, view?.at]);
+  }, [imageId, view?.at]);
 
   if (!view?.imageId) return null;
 
@@ -93,24 +125,24 @@ export function FigureViewPopup() {
     const id = floatingWidgetId ?? view.floatId;
     if (id) void plugin.window.closeFloatingWidget(id);
   };
-  const box = size ?? { w: 520, h: 340 + BAR };
+  const box = size ?? { w: 520, h: 340 + chrome };
   const ratio = natural ? natural.h / natural.w : 0.6;
   // The most room the panel may take from where it sits, and the image width that fits a panel.
   const most = () => ({
     w: Math.max(MIN.w, (window.screen?.availWidth ?? 1400) - (positionRef.current?.left ?? 0) - 40),
-    h: Math.max(MIN.h, (window.screen?.availHeight ?? 900) - (positionRef.current?.top ?? 0) - 140),
+    h: Math.max(MIN.h, (window.screen?.availHeight ?? 900) - (positionRef.current?.top ?? 0) - 140 - (chrome - BAR)),
   });
-  const fitIn = (w: number, h: number) => Math.floor(Math.min(w, (h - BAR) / ratio));
+  const fitIn = (w: number, h: number) => Math.floor(Math.min(w, (h - chrome) / ratio));
   // "+" and "-": the image changes size and the panel is made to hold it, as far as the screen
   // allows; scrollbars come only past that.
   const zoomTo = (width: number) => {
     const w = Math.round(Math.min(Math.max(width, 160), (natural?.w ?? 2000) * 8));
     const room = most();
     setShown(w);
-    setSize({ w: Math.min(Math.max(w, MIN.w), room.w), h: Math.min(Math.max(Math.ceil(w * ratio), MIN.h), room.h) + BAR });
+    setSize({ w: Math.min(Math.max(w, MIN.w), room.w), h: Math.min(Math.max(Math.ceil(w * ratio), MIN.h), room.h) + chrome });
   };
   const step = (factor: number) => zoomTo((shown || fitIn(box.w, box.h)) * factor);
-  const overflowing = shown > box.w + 1 || Math.ceil(shown * ratio) > box.h - BAR + 1;
+  const overflowing = shown > box.w + 1 || Math.ceil(shown * ratio) > box.h - chrome + 1;
 
   return (
     <div
@@ -157,6 +189,27 @@ export function FigureViewPopup() {
         )}
         <button onClick={close} title="Close (Esc)" style={chip}>✕</button>
       </div>
+      {images.length > 1 && (
+        <div style={{ flex: 'none', height: TABS, display: 'flex', alignItems: 'center', gap: 6, padding: '0 12px', overflow: 'hidden' }}>
+          {images.map((im) => (
+            <button
+              key={im.id}
+              onClick={() => setPick(im.id)}
+              title={`Show the ${im.label.toLowerCase()} image`}
+              style={{
+                ...chip,
+                height: 22,
+                lineHeight: '20px',
+                whiteSpace: 'nowrap',
+                border: `1px solid ${colorOf(im.group)}`,
+                background: im.id === imageId ? colorOf(im.group) : 'transparent',
+              }}
+            >
+              {im.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', background: 'white' }}>
         {src ? (
           <img
@@ -168,9 +221,9 @@ export function FigureViewPopup() {
               // The full image replacing the preview keeps the size already on screen.
               setNatural({ w, h });
               if (!size) {
-                const first = firstSize(w, h);
+                const first = firstSize(w, h, chrome);
                 setSize(first);
-                setShown(Math.floor(Math.min(first.w, (first.h - BAR) / (h / w))));
+                setShown(Math.floor(Math.min(first.w, (first.h - chrome) / (h / w))));
               }
             }}
             onClick={() => step(1.25)}
@@ -180,6 +233,14 @@ export function FigureViewPopup() {
           <span style={{ color: '#666', fontSize: 13, margin: 'auto' }}>{why || 'Loading the image…'}</span>
         )}
       </div>
+      {words && (
+        <div
+          ref={foot}
+          style={{ flex: 'none', maxHeight: 104, overflowY: 'auto', boxSizing: 'border-box', padding: '6px 24px 8px 12px', color: 'rgba(255,255,255,0.88)', fontSize: 12, lineHeight: 1.45, fontStyle: 'italic' }}
+        >
+          <Tex text={words} />
+        </div>
+      )}
       <div
         title="Drag to resize"
         onPointerDown={(e) => {
@@ -210,7 +271,7 @@ export function FigureViewPopup() {
           height: 18,
           cursor: 'nwse-resize',
           touchAction: 'none',
-          background: 'linear-gradient(135deg, transparent 50%, rgba(69,71,89,0.9) 50%)',
+          background: `linear-gradient(135deg, transparent 50%, ${words ? 'rgba(255,255,255,0.45)' : 'rgba(69,71,89,0.9)'} 50%)`,
         }}
       />
     </div>

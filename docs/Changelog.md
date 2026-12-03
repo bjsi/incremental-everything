@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.291 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins**:
+- The images **added about a figure** (explanatory, mnemonic, external) now show with the figure's own images, each as a button (violet), under a figure Rem and in a pin's popup. Under such an image its own caption and description show, not the book figure's.
+- **The floating viewer** has a button for each image of the figure when there is more than one, to change between them without closing it, and shows the description under the image.
+
 ## v1.0.290 - December 3rd, 2026
 
 ### ✨ Improved

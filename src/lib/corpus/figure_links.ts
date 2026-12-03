@@ -20,7 +20,7 @@ import { showNotice } from '../notice';
 import { ancestorIds, selectedOrFocusedRems } from '../pdf_source_pins';
 import { getPdfInfoFromHighlight } from '../pdfUtils';
 import { sanitizeRichTextForSetText } from '../richTextSanitize';
-import { CorpusFigure, corpusWhy, fetchFigureImage, figureTitle, FIND_FIGURES, openFigureView } from './figures';
+import { CorpusFigure, corpusWhy, fetchFigureImage, figureTitle, figureViewOf, FIND_FIGURES, imageLabel, openFigureView } from './figures';
 import { hasLatex, toRemRichText } from './latex';
 import { corpusRequest, hasCorpusCapability } from './index';
 
@@ -181,7 +181,7 @@ export async function storeFigureImages(plugin: RNPlugin, imagesRem: PluginRem, 
       const element = (parsed ?? []).find((el) => typeof el !== 'string' && (el as any).i === 'i');
       if (!element) throw new Error('RemNote did not store the image');
       if (text.length) text.push('\n');
-      if (images.length > 1) text.push(`${image.roleLabel ?? image.role}${image.part ? ` · ${image.part}` : ''}\n`);
+      if (images.length > 1) text.push(`${imageLabel(image)}\n`);
       text.push(element);
     }
     await imagesRem.setText(text as RichTextInterface);
@@ -747,13 +747,7 @@ export async function openFigureOfRem(plugin: RNPlugin, remId: string): Promise<
       await plugin.app.toast('The corpus has no image of this figure.');
       return;
     }
-    const where = [figure.book?.cite || figure.book?.title, figure.page ? `p. ${figure.page}` : ''].filter(Boolean).join(', ');
-    await openFigureView(plugin, {
-      imageId: image.id,
-      thumb: image.thumb ?? undefined,
-      title: [figureTitle(figure), where].filter(Boolean).join(' · '),
-      readerUrl: figure.readerUrl ?? null,
-    });
+    await openFigureView(plugin, figureViewOf(figure, image));
   } catch (e) {
     // No provider here (the helper down, the web app, a phone): the Rem itself has the images.
     console.warn('[Corpus] figure not opened', e);

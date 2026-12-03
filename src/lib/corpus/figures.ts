@@ -41,6 +41,10 @@ export interface CorpusFigureImage {
   height?: number | null;
   /** A small picture, as a data: URL. */
   thumb?: string | null;
+  /** An image added about the figure (explanatory, mnemonic, external), with its own texts. */
+  about?: boolean;
+  caption?: string;
+  description?: string;
 }
 
 export interface CorpusFigureBook {
@@ -368,11 +372,41 @@ export type FigureView = {
   thumb?: string;
   title?: string;
   readerUrl?: string | null;
+  /** What the figure shows, in words, under the image. */
+  description?: string;
+  /** Every image of the figure, to change to (shown when more than one). */
+  images?: { id: string; label: string; group?: string; thumb?: string; description?: string }[];
   /** Set by openFigureView: when it was asked, where the panel was put, and the panel's id. */
   at?: number;
   position?: { top: number; left: number };
   floatId?: string;
 };
+
+/** The name of an image among a figure's images: its role, and its part when it has one. */
+export const imageLabel = (im: CorpusFigureImage) => (im.roleLabel ?? im.role) + (im.part ? ` · ${im.part}` : '');
+
+/** The words under an image: its own when it was added about the figure, else the figure's description. */
+export const imageWords = (figure: CorpusFigure, im: CorpusFigureImage) =>
+  im.about ? [im.caption, im.description].filter(Boolean).join(' — ') : figure.description ?? '';
+
+/** A figure as the floating viewer takes it, opened at one of its images. */
+export function figureViewOf(figure: CorpusFigure, image: CorpusFigureImage, thumb?: string | null): FigureView {
+  const where = [figure.book?.cite || figure.book?.title, figure.page ? `p. ${figure.page}` : ''].filter(Boolean).join(', ');
+  return {
+    imageId: image.id,
+    thumb: thumb ?? image.thumb ?? undefined,
+    title: [figureTitle(figure), where].filter(Boolean).join(' · '),
+    readerUrl: figure.readerUrl ?? null,
+    description: imageWords(figure, image),
+    images: figure.images.map((im) => ({
+      id: im.id,
+      label: imageLabel(im),
+      group: im.group,
+      thumb: im.thumb ?? undefined,
+      description: imageWords(figure, im),
+    })),
+  };
+}
 
 /**
  * Shows an image of a figure enlarged, in the floating viewer (widget figure_view_popup).

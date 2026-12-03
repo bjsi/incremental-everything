@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import '../style.css';
 import '../App.css';
 import '../rn_theme_vars.css';
-import { CorpusFigure, corpusWhy, fetchFigureImage, figureTitle, FIND_FIGURES, openFigureView, openInBrowser } from '../lib/corpus/figures';
+import { CorpusFigure, corpusWhy, fetchFigureImage, figureViewOf, FIND_FIGURES, imageLabel, imageWords, openFigureView, openInBrowser } from '../lib/corpus/figures';
 import { figureRefShownAt, setFigureImagesLineHidden, storeFigureImages } from '../lib/corpus/figure_links';
 import { corpusFigureImagesPowerupCode } from '../lib/consts';
 import { corpusRequest } from '../lib/corpus';
@@ -89,6 +89,7 @@ export function FigureReferencePopup() {
 
   const image = figure.images[Math.min(chosen, figure.images.length - 1)];
   const shown = sharp[image.id] ?? image.thumb;
+  const words = imageWords(figure, image);
   const where = [figure.book?.cite || figure.book?.title, figure.page ? `p. ${figure.page}` : ''].filter(Boolean).join(', ');
   return (
     <div className="flex flex-col gap-1 p-2" style={{ color: 'var(--rn-clr-content-primary)' }}>
@@ -99,12 +100,7 @@ export function FigureReferencePopup() {
             style={{ maxWidth: '100%', maxHeight: 340, objectFit: 'contain', cursor: 'zoom-in' }}
             title="Enlarge"
             onClick={() =>
-              void openFigureView(plugin, {
-                imageId: image.id,
-                thumb: shown ?? undefined,
-                title: [figureTitle(figure), where].filter(Boolean).join(' · '),
-                readerUrl: figure.readerUrl ?? null,
-              })
+              void openFigureView(plugin, figureViewOf(figure, image, shown))
             }
           />
         ) : (
@@ -126,7 +122,7 @@ export function FigureReferencePopup() {
               color: i === chosen ? 'white' : 'var(--rn-clr-content-primary)',
             }}
           >
-            {(im.roleLabel ?? im.role) + (im.part ? ` · ${im.part}` : '')}
+            {imageLabel(im)}
           </button>
         ))}
         <span className="text-xs" style={{ ...muted, marginLeft: 'auto' }}>
@@ -144,9 +140,9 @@ export function FigureReferencePopup() {
           </button>
         )}
       </div>
-      {figure.description && (
+      {words && (
         <div className="text-xs" style={{ ...muted, fontStyle: 'italic' }}>
-          <Tex text={figure.description} />
+          <Tex text={words} />
         </div>
       )}
     </div>
