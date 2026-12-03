@@ -829,6 +829,10 @@ export const corpusFigurePowerupCode = 'corpusFigure';
 export const corpusFigurePowerupName = 'CorpusFigure';
 export const corpusFigurePowerupSlug = 'corpusfigure';
 export const corpusFigureRefSlotCode = 'figureRef';
+// The child of a figure Rem under which the figure's images are drawn (RemNote gives a plugin
+// no place under the root Rem of a reference popup, only under its children).
+export const corpusFigureImagesPowerupCode = 'corpusFigureImages';
+export const corpusFigureImagesPowerupName = 'CorpusFigureImages';
 /** Synced: figure ref → its figure Rem's id (a shortcut; the powerup is the truth). */
 export const corpusFigureRemsKey = 'corpusFigureRems';
 /** Synced: false when the suggestion of figure links on opening a document is off. */

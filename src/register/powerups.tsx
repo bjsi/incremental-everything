@@ -34,7 +34,13 @@ import {
   pdfAreaHighlightPowerupName,
 } from '../lib/consts';
 import { initIncrementalRem } from '../lib/incremental_rem';
-import { corpusFigurePowerupCode, corpusFigurePowerupName, corpusFigureRefSlotCode } from '../lib/consts';
+import {
+  corpusFigurePowerupCode,
+  corpusFigurePowerupName,
+  corpusFigureRefSlotCode,
+  corpusFigureImagesPowerupCode,
+  corpusFigureImagesPowerupName,
+} from '../lib/consts';
 import { PRONUNCIATION_POWERUP_CODE, PRONUNCIATION_POWERUP_NAME } from '../lib/pronunciation_css';
 import { BAND_COUNT, bandPowerupCode, bandPowerupName } from '../lib/priority_bands';
 // Registration must use the same constants every READER uses. Hardcoding the code
@@ -468,6 +474,15 @@ export async function registerPluginPowerups(
         },
       ],
     },
+  });
+
+  // CorpusFigureImages Powerup - the "Images" child of a figure Rem: the figure's images are
+  // drawn under it (widget figure_reference_popup), which is what a pin's popup shows.
+  await plugin.app.registerPowerup({
+    name: corpusFigureImagesPowerupName,
+    code: corpusFigureImagesPowerupCode,
+    description: 'Marks the "Images" Rem under a figure Rem of your corpus provider: the figure\'s images are shown under it.',
+    options: { slots: [] },
   });
 
   // PdfAreaHighlight Powerup - marks an image-only PDF/HTML highlight, i.e. a

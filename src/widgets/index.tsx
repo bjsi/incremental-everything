@@ -24,7 +24,7 @@ import { registerMenus } from '../register/menus';
 import { registerCommands } from '../register/commands';
 import { registerMediaBridgeCommands } from '../register/media_bridge_commands';
 import { registerCorpusCommands } from '../register/corpus_commands';
-import { registerCorpusFigurePinCSS } from '../lib/corpus/figure_links';
+import { registerCorpusFigurePinCSS, ensureFigureImagesRems } from '../lib/corpus/figure_links';
 import { registerCallbacks, resetSessionItemCounter } from '../register/callbacks';
 import { registerPrefetchTrackers } from '../lib/queue_prefetch';
 import {
@@ -270,6 +270,7 @@ async function onActivate(plugin: ReactRNPlugin) {
   await registerHasImageCSS(plugin);
   await registerPinReferenceCSS(plugin);
   await registerCorpusFigurePinCSS(plugin);
+  void ensureFigureImagesRems(plugin);
 
   await registerCommands(plugin);
   // Upscale image / Read aloud: registered only while the Local Media Bridge setting is on.

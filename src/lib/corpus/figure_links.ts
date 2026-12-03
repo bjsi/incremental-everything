@@ -2,6 +2,7 @@ import { AppEvents, BuiltInPowerupCodes, PluginRem, ReactRNPlugin, RichTextInter
 import {
   LINK_FIGURES_POPUP,
   corpusFigurePowerupCode,
+  corpusFigureImagesPowerupCode,
   corpusFigurePowerupSlug,
   corpusFigureRefSlotCode,
   corpusFigureRemsKey,
@@ -119,6 +120,42 @@ export async function figureRefOfRem(rem: PluginRem): Promise<string | undefined
   return (await rem.getPowerupProperty(corpusFigurePowerupCode, corpusFigureRefSlotCode))?.trim() || undefined;
 }
 
+/** The ref of the figure a Rem shows: its own, or its parent's when it is a figure Rem's "Images" child. */
+export async function figureRefShownAt(plugin: RNPlugin, rem: PluginRem): Promise<string | undefined> {
+  const own = await figureRefOfRem(rem);
+  if (own) return own;
+  const parent = rem.parent ? await plugin.rem.findOne(rem.parent) : undefined;
+  return parent ? figureRefOfRem(parent) : undefined;
+}
+
+/**
+ * The "Images" child of a figure Rem, made when missing. The figure's images are drawn under
+ * it: RemNote's reference popup shows the figure Rem as the root of a small editor, and a
+ * root gets no plugin widget, but its children do.
+ */
+async function ensureImagesRem(plugin: RNPlugin, figure: PluginRem): Promise<void> {
+  for (const child of await figure.getChildrenRem()) {
+    if (await child.hasPowerup(corpusFigureImagesPowerupCode)) return;
+  }
+  const child = await plugin.rem.createRem();
+  if (!child) return;
+  await child.setText(['Images']);
+  await child.addPowerup(corpusFigureImagesPowerupCode);
+  await child.setParent(figure, 0);
+}
+
+/** Every figure Rem gets its "Images" child (figure Rems made before v1.0.279 have none). */
+export async function ensureFigureImagesRems(plugin: RNPlugin): Promise<void> {
+  try {
+    const powerup = await plugin.powerup.getPowerupByCode(corpusFigurePowerupCode);
+    for (const rem of (await powerup?.taggedRem()) ?? []) {
+      if (await figureRefOfRem(rem)) await ensureImagesRem(plugin, rem);
+    }
+  } catch (e) {
+    console.warn('[corpus figures] Images Rems not checked', e);
+  }
+}
+
 async function plainText(plugin: RNPlugin, rem: PluginRem) {
   return (await plugin.richText.toString(rem.text ?? [])).replace(/\s+/g, ' ').trim();
 }
@@ -171,7 +208,10 @@ async function figureRem(
     state.indexed = true;
     rem = await check(state.map[figure.ref]);
   }
-  if (rem) return rem;
+  if (rem) {
+    await ensureImagesRem(plugin, rem);
+    return rem;
+  }
   const parent = await figuresParent(plugin, figure, state.parents);
   rem = await plugin.rem.createRem();
   if (!rem) throw new Error('RemNote did not create the figure Rem');
@@ -184,6 +224,7 @@ async function figureRem(
   await rem.addPowerup(corpusFigurePowerupCode);
   await rem.setPowerupProperty(corpusFigurePowerupCode, corpusFigureRefSlotCode, [figure.ref]);
   await rem.setParent(parent);
+  await ensureImagesRem(plugin, rem);
   state.map[figure.ref] = rem._id;
   await plugin.storage.setSynced(corpusFigureRemsKey, state.map);
   return rem;

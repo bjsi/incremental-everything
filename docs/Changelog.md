@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.279 - December 2nd, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: hovering a figure pin now shows the figure (its images, one tab each, and its description) in RemNote's reference popup. RemNote's tabbed popup has no place of its own for a plugin, and shows nothing of a plugin under the Rem the popup is about, only under its children. So each figure Rem now has an "Images" child (the new CorpusFigureImages powerup) and the figure is drawn under it. Figure Rems made before get the child when the plugin starts.
+
+📖 [Corpus Provider → `figure-mentions`](Corpus-Provider.md#op-figure-mentions)
+
 ## v1.0.278 - December 2nd, 2026
 
 ### 🐛 Fixed

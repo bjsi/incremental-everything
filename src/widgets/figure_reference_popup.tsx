@@ -4,17 +4,18 @@ import '../style.css';
 import '../App.css';
 import '../rn_theme_vars.css';
 import { CorpusFigure, corpusWhy, FIND_FIGURES, openInBrowser } from '../lib/corpus/figures';
-import { figureRefOfRem } from '../lib/corpus/figure_links';
+import { figureRefShownAt } from '../lib/corpus/figure_links';
 import { corpusRequest } from '../lib/corpus';
 
 const muted = { color: 'var(--rn-clr-content-secondary)' };
 const colorOf = (group?: string) => (group === 'made' ? '#8B5CF6' : group === 'derived' ? '#F59E0B' : '#3B82F6');
 
 /**
- * Inside RemNote's hover popup over a reference: when the referenced Rem is a figure Rem
- * (the Corpus Figure powerup, lib/corpus/figure_links.ts), the figure's images as the
- * corpus provider has them now (the original, an upscale, redraws, explanatory images),
- * one tab each, with the description. For any other Rem it draws nothing.
+ * Under the "Images" child of a figure Rem (lib/corpus/figure_links.ts), wherever RemNote
+ * shows it in an editor: the figure's images as the corpus provider has them now (the
+ * original, an upscale, redraws, explanatory images), one tab each, with the description.
+ * RemNote's reference popup shows the figure Rem in a small editor, so this is what hovering
+ * a figure pin shows.
  */
 export function FigureReferencePopup() {
   const plugin = usePlugin();
@@ -26,9 +27,9 @@ export function FigureReferencePopup() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const ctx = await plugin.widget.getWidgetContext<WidgetLocation.RemReferencePopupStart>();
+      const ctx = await plugin.widget.getWidgetContext<WidgetLocation.UnderRemEditor>();
       const rem = ctx?.remId ? await plugin.rem.findOne(ctx.remId) : undefined;
-      const ref = rem ? await figureRefOfRem(rem) : undefined;
+      const ref = rem ? await figureRefShownAt(plugin, rem) : undefined;
       if (!ref || !alive) return;
       setState('loading');
       try {

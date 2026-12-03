@@ -1,5 +1,5 @@
 import { QueueItemType, ReactRNPlugin, WidgetLocation } from '@remnote/plugin-sdk';
-import { pageRangeWidgetId, parentSelectorWidgetId, parentPickWidgetId, historyMoveWidgetId, powerupCode, priorityGraphPowerupCode, incremNotesSidebarWidgetId, enableMasteryDrillId, pluginHubWidgetId, onboardingTipsWidgetId, cardVideoPowerupCode, mcScissorsWidgetId, mcAssertionsWidgetId, menuHubWidgetId, READ_ALOUD_POPUP, AUDIO_PLAYLIST_FLOAT, EXTRACT_EDITOR_FLOAT, FIND_FIGURE_POPUP, SEND_IMAGE_POPUP, LINK_FIGURES_POPUP, FIGURE_REFERENCE_POPUP, corpusFigurePowerupCode } from '../lib/consts';
+import { pageRangeWidgetId, parentSelectorWidgetId, parentPickWidgetId, historyMoveWidgetId, powerupCode, priorityGraphPowerupCode, incremNotesSidebarWidgetId, enableMasteryDrillId, pluginHubWidgetId, onboardingTipsWidgetId, cardVideoPowerupCode, mcScissorsWidgetId, mcAssertionsWidgetId, menuHubWidgetId, READ_ALOUD_POPUP, AUDIO_PLAYLIST_FLOAT, EXTRACT_EDITOR_FLOAT, FIND_FIGURE_POPUP, SEND_IMAGE_POPUP, LINK_FIGURES_POPUP, FIGURE_REFERENCE_POPUP, corpusFigureImagesPowerupCode } from '../lib/consts';
 import { getIESetting } from '../lib/settings';
 import { screenFittedHeight } from '../lib/utils';
 import { CLUSTER_EXTRA_DETAIL_WIDGET } from '../lib/cluster_extra_detail';
@@ -747,11 +747,14 @@ export async function registerWidgets(plugin: ReactRNPlugin) {
       height: screenFittedHeight(480, 820),
     },
   });
-  // Inside RemNote's reference hover popup: a figure Rem's images, from the corpus provider. Empty for any other Rem.
-  // RemNote mounts a widget of this slot only for a Rem that has the widget's powerup (powerupFilter).
-  plugin.app.registerWidget(FIGURE_REFERENCE_POPUP, WidgetLocation.RemReferencePopupStart, {
+  // Under the "Images" child of a figure Rem (the CorpusFigureImages powerup): the figure's
+  // images, from the corpus provider. That is how the figure appears in the reference popup of
+  // its pins, whose Reference and Preview tabs show the figure Rem in a small editor. RemNote
+  // renders this slot under an editor's Rems except its root, hence the child; the slot
+  // RemReferencePopupStart belongs to RemNote's older popup, and the tabbed one has none.
+  plugin.app.registerWidget(FIGURE_REFERENCE_POPUP, WidgetLocation.UnderRemEditor, {
     dimensions: { height: 'auto', width: '100%' },
-    powerupFilter: corpusFigurePowerupCode,
+    powerupFilter: corpusFigureImagesPowerupCode,
   });
   // Send Image to Corpus: the role and the figure of a Rem's image before it goes into the provider's index.
   plugin.app.registerWidget(SEND_IMAGE_POPUP, WidgetLocation.Popup, {
