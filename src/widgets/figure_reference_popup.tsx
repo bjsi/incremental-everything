@@ -4,7 +4,8 @@ import '../style.css';
 import '../App.css';
 import '../rn_theme_vars.css';
 import { CorpusFigure, corpusWhy, figureTitle, FIND_FIGURES, openFigureView, openInBrowser } from '../lib/corpus/figures';
-import { figureRefShownAt } from '../lib/corpus/figure_links';
+import { figureRefShownAt, setFigureImagesLineHidden, storeFigureImages } from '../lib/corpus/figure_links';
+import { corpusFigureImagesPowerupCode } from '../lib/consts';
 import { corpusRequest } from '../lib/corpus';
 
 const muted = { color: 'var(--rn-clr-content-secondary)' };
@@ -21,7 +22,6 @@ export function FigureReferencePopup() {
   const plugin = usePlugin();
   const [figure, setFigure] = useState<CorpusFigure | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
-  const [why, setWhy] = useState('');
   const [chosen, setChosen] = useState(0);
 
   useEffect(() => {
@@ -44,9 +44,18 @@ export function FigureReferencePopup() {
         if (!found?.images?.length) throw new Error(res.note || 'the corpus has no image of this figure');
         setFigure(found);
         setState('idle');
+        // The provider answers: the live figure takes the place of the images stored in the
+        // Rem, and the stored copy is brought up to date behind it.
+        await setFigureImagesLineHidden(plugin, true);
+        if (rem && (await rem.hasPowerup(corpusFigureImagesPowerupCode))) {
+          storeFigureImages(plugin, rem, found).catch((e) => console.warn('[corpus figures] images not stored', e));
+        }
       } catch (e) {
+        // No provider (the helper is down, the web app, a phone): the images stored in the
+        // Rem show instead, and this widget shows nothing.
+        console.warn('[corpus figures] live figure unavailable:', corpusWhy(e));
+        await setFigureImagesLineHidden(plugin, false).catch(() => {});
         if (!alive) return;
-        setWhy(corpusWhy(e));
         setState('error');
       }
     })();
@@ -55,8 +64,8 @@ export function FigureReferencePopup() {
     };
   }, []);
 
-  if (state === 'loading') return <div className="text-xs p-2" style={muted}>🖼 Loading the figure…</div>;
-  if (state === 'error') return <div className="text-xs p-2" style={muted}>🖼 {why}</div>;
+  if (state === 'loading') return null;
+  if (state === 'error') return null;
   if (!figure) return null;
 
   const image = figure.images[Math.min(chosen, figure.images.length - 1)];

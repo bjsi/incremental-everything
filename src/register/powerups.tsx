@@ -40,6 +40,7 @@ import {
   corpusFigureRefSlotCode,
   corpusFigureImagesPowerupCode,
   corpusFigureImagesPowerupName,
+  corpusFigureStoredSlotCode,
 } from '../lib/consts';
 import { PRONUNCIATION_POWERUP_CODE, PRONUNCIATION_POWERUP_NAME } from '../lib/pronunciation_css';
 import { BAND_COUNT, bandPowerupCode, bandPowerupName } from '../lib/priority_bands';
@@ -340,7 +341,17 @@ export async function registerPluginPowerups(
     code: preservedHistoryPowerupCode,
     description:
       'Marks a rem whose content was removed but whose review history was preserved. Hidden from the editor and queue.',
-    options: { slots: [] },
+    options: {
+      slots: [
+        {
+          code: corpusFigureStoredSlotCode,
+          name: 'Stored',
+          propertyType: PropertyType.TEXT,
+          hidden: true,
+          onlyProgrammaticModifying: true,
+        },
+      ],
+    },
   });
 
   // AI Note Powerup - an AI-written remark, such as Find Sources' reason for choosing a
@@ -350,7 +361,17 @@ export async function registerPluginPowerups(
     name: 'AI Note',
     code: aiNotePowerupCode,
     description: 'A remark written by AI (e.g. why Find Sources chose a passage), shown small and muted.',
-    options: { slots: [] },
+    options: {
+      slots: [
+        {
+          code: corpusFigureStoredSlotCode,
+          name: 'Stored',
+          propertyType: PropertyType.TEXT,
+          hidden: true,
+          onlyProgrammaticModifying: true,
+        },
+      ],
+    },
   });
 
   // Video Extract Powerup - stores start/end times for YouTube video segments
@@ -441,7 +462,17 @@ export async function registerPluginPowerups(
     name: PRONUNCIATION_POWERUP_NAME,
     code: PRONUNCIATION_POWERUP_CODE,
     description: 'A pronunciation audio added by the "Add pronunciation" command (Read Aloud).',
-    options: { slots: [] },
+    options: {
+      slots: [
+        {
+          code: corpusFigureStoredSlotCode,
+          name: 'Stored',
+          propertyType: PropertyType.TEXT,
+          hidden: true,
+          onlyProgrammaticModifying: true,
+        },
+      ],
+    },
   });
 
   // HasImage Powerup - marks a rem holding at least one image, so RemNote's own
@@ -452,7 +483,17 @@ export async function registerPluginPowerups(
     code: hasImagePowerupCode,
     description:
       'Marks a Rem that contains an image. Applied and removed by the "Tag Rems With Images" command; filter a document by this tag to see only its images.',
-    options: { slots: [] },
+    options: {
+      slots: [
+        {
+          code: corpusFigureStoredSlotCode,
+          name: 'Stored',
+          propertyType: PropertyType.TEXT,
+          hidden: true,
+          onlyProgrammaticModifying: true,
+        },
+      ],
+    },
   });
 
   // CorpusFigure Powerup - a "figure Rem": the Rem a figure of the corpus provider is pinned
@@ -482,7 +523,17 @@ export async function registerPluginPowerups(
     name: corpusFigureImagesPowerupName,
     code: corpusFigureImagesPowerupCode,
     description: 'Marks the "Images" Rem under a figure Rem of your corpus provider: the figure\'s images are shown under it.',
-    options: { slots: [] },
+    options: {
+      slots: [
+        {
+          code: corpusFigureStoredSlotCode,
+          name: 'Stored',
+          propertyType: PropertyType.TEXT,
+          hidden: true,
+          onlyProgrammaticModifying: true,
+        },
+      ],
+    },
   });
 
   // PdfAreaHighlight Powerup - marks an image-only PDF/HTML highlight, i.e. a
@@ -493,7 +544,17 @@ export async function registerPluginPowerups(
     code: pdfAreaHighlightPowerupCode,
     description:
       'Marks a PDF/HTML highlight that holds only a clipped image (an "area highlight"). Applied and removed by the "Tag Rems With Images" command.',
-    options: { slots: [] },
+    options: {
+      slots: [
+        {
+          code: corpusFigureStoredSlotCode,
+          name: 'Stored',
+          propertyType: PropertyType.TEXT,
+          hidden: true,
+          onlyProgrammaticModifying: true,
+        },
+      ],
+    },
   });
 
   // Priority band powerups — one per band of ten. These exist purely as CSS
@@ -505,7 +566,17 @@ export async function registerPluginPowerups(
       name: bandPowerupName(band),
       code: bandPowerupCode(band),
       description: `Priority ${band * 10}–${band * 10 + 9} — used to draw the table-cell priority badge. Managed automatically.`,
-      options: { slots: [] },
+      options: {
+      slots: [
+        {
+          code: corpusFigureStoredSlotCode,
+          name: 'Stored',
+          propertyType: PropertyType.TEXT,
+          hidden: true,
+          onlyProgrammaticModifying: true,
+        },
+      ],
+    },
     });
   }
 }

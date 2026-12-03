@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.281 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins**:
+- **The images are kept in RemNote too.** The "Images" Rem under a figure Rem now stores the figure's images (up to 4, each named by its role when there are several). They show wherever the corpus provider cannot be reached (the helper is down, the web app, a phone); once the provider answers, the live figure takes their place. The stored copy is renewed when the provider's images change.
+- **The figure viewer follows the zoom.** `+` and `-` resize the panel with the image, so scrollbars come only when the image no longer fits the screen. Dragging the corner of a panel that has scrollbars first makes room for the image, and enlarges the image only from there on.
+
 ## v1.0.280 - December 3rd, 2026
 
 ### ✨ Improved

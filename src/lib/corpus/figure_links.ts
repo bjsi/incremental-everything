@@ -3,6 +3,8 @@ import {
   LINK_FIGURES_POPUP,
   corpusFigurePowerupCode,
   corpusFigureImagesPowerupCode,
+  corpusFigureStoredSlotCode,
+  corpusFiguresLiveKey,
   corpusFigurePowerupSlug,
   corpusFigureRefSlotCode,
   corpusFigureRemsKey,
@@ -12,7 +14,7 @@ import { showNotice } from '../notice';
 import { ancestorIds, selectedOrFocusedRems } from '../pdf_source_pins';
 import { getPdfInfoFromHighlight } from '../pdfUtils';
 import { sanitizeRichTextForSetText } from '../richTextSanitize';
-import { CorpusFigure, corpusWhy } from './figures';
+import { CorpusFigure, corpusWhy, fetchFigureImage } from './figures';
 import { corpusRequest, hasCorpusCapability } from './index';
 
 /**
@@ -144,6 +146,73 @@ async function ensureImagesRem(plugin: RNPlugin, figure: PluginRem): Promise<voi
   await child.setText(['Images']);
   await child.addPowerup(corpusFigureImagesPowerupCode);
   await child.setParent(figure, 0);
+}
+
+const STORED_MAX = 4;
+
+/**
+ * The fallback copy: the figure's images stored in RemNote, in the text of the figure Rem's
+ * "Images" child, so the figure still shows where the provider cannot be reached (the helper
+ * down, the web app, a phone). Stored again when the provider's images change (another
+ * upscale, another one shown first). Returns true when it stored.
+ */
+export async function storeFigureImages(plugin: RNPlugin, imagesRem: PluginRem, figure: CorpusFigure): Promise<boolean> {
+  const images = (figure.images ?? []).slice(0, STORED_MAX);
+  const ids = images.map((im) => im.id).join(',');
+  if (!ids) return false;
+  const stored = (await imagesRem.getPowerupProperty(corpusFigureImagesPowerupCode, corpusFigureStoredSlotCode))?.trim();
+  if (stored === ids) return false;
+  // Claimed first: another widget of the same figure, open elsewhere, then leaves it alone.
+  await imagesRem.setPowerupProperty(corpusFigureImagesPowerupCode, corpusFigureStoredSlotCode, [ids]);
+  try {
+    const text: unknown[] = [];
+    for (const image of images) {
+      const got = await fetchFigureImage(plugin, image.id);
+      const parsed = await plugin.richText.parseFromMarkdown(`![](data:${got.mime};base64,${got.data})`);
+      const element = (parsed ?? []).find((el) => typeof el !== 'string' && (el as any).i === 'i');
+      if (!element) throw new Error('RemNote did not store the image');
+      if (text.length) text.push('\n');
+      if (images.length > 1) text.push(`${image.roleLabel ?? image.role}${image.part ? ` · ${image.part}` : ''}\n`);
+      text.push(element);
+    }
+    await imagesRem.setText(text as RichTextInterface);
+    return true;
+  } catch (e) {
+    await imagesRem.setPowerupProperty(corpusFigureImagesPowerupCode, corpusFigureStoredSlotCode, [stored ?? '']);
+    throw e;
+  }
+}
+
+/**
+ * Hides, or shows again, the own line of every "Images" Rem (bullet, stored images, tag).
+ * Hidden while the provider answers, so only the live figure drawn under the Rem shows;
+ * shown otherwise, so the stored images stand in. Said by the figure widget through session
+ * storage, because RemNote takes a plugin's CSS only from its main widget
+ * (registerFigureImagesLine, there).
+ */
+export async function setFigureImagesLineHidden(plugin: RNPlugin, hidden: boolean): Promise<void> {
+  if (((await plugin.storage.getSession<boolean>(corpusFiguresLiveKey)) ?? false) !== hidden) {
+    await plugin.storage.setSession(corpusFiguresLiveKey, hidden);
+  }
+}
+
+/** In the main widget: the CSS that follows setFigureImagesLineHidden. Shown at start. */
+export async function registerFigureImagesLine(plugin: ReactRNPlugin): Promise<void> {
+  // Collapsed, not display:none, so RemNote's editor still measures the Rem.
+  const apply = async () => {
+    const hidden = !!(await plugin.storage.getSession<boolean>(corpusFiguresLiveKey));
+    await plugin.app.registerCSS(
+      'corpus-figure-images-line',
+      hidden
+        ? `[data-rem-container-tags~="${corpusFigureImagesSlug}" i] > [data-node-id] {
+             height: 0 !important; min-height: 0 !important; overflow: hidden !important; visibility: hidden !important;
+           }`
+        : ''
+    );
+  };
+  await plugin.storage.setSession(corpusFiguresLiveKey, false);
+  plugin.event.addListener(AppEvents.StorageSessionChange, corpusFiguresLiveKey, () => void apply());
+  await apply();
 }
 
 /** Every figure Rem gets its "Images" child (figure Rems made before v1.0.279 have none). */
@@ -491,15 +560,6 @@ export async function registerCorpusFigurePinCSS(plugin: ReactRNPlugin) {
     ${pin}:hover .rem-reference__pin {
       opacity: 1;
       transform: scale(1.12);
-    }
-    /* The "Images" child of a figure Rem: its own line (bullet, text, tag) takes no room, so
-       only the figure drawn under it shows. Collapsed, not display:none, so RemNote's editor
-       still measures the Rem. */
-    [data-rem-container-tags~="${corpusFigureImagesSlug}" i] > [data-node-id] {
-      height: 0 !important;
-      min-height: 0 !important;
-      overflow: hidden !important;
-      visibility: hidden !important;
     }
     /* The figure Rems themselves: the powerup's tag is noise in the Figures list. */
     [data-rem-tags~="${corpusFigurePowerupSlug}" i] [data-test="Tag Bar"] .hierarchy-editor__tag-bar__tag:has(.rem-powerup-icon) {

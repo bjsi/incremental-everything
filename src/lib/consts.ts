@@ -833,6 +833,10 @@ export const corpusFigureRefSlotCode = 'figureRef';
 // no place under the root Rem of a reference popup, only under its children).
 export const corpusFigureImagesPowerupCode = 'corpusFigureImages';
 export const corpusFigureImagesPowerupName = 'CorpusFigureImages';
+// Hidden slot of the Images Rem: the provider's ids of the images stored in its text (the fallback copy).
+export const corpusFigureStoredSlotCode = 'stored';
+// Session storage: true while the provider answers figure requests (the stored images are then hidden).
+export const corpusFiguresLiveKey = 'corpusFiguresLive';
 /** Synced: figure ref → its figure Rem's id (a shortcut; the powerup is the truth). */
 export const corpusFigureRemsKey = 'corpusFigureRems';
 /** Synced: false when the suggestion of figure links on opening a document is off. */

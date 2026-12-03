@@ -3,8 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import '../style.css';
 import '../App.css';
 import '../rn_theme_vars.css';
-import { corpusWhy, FigureView, FIND_FIGURES, openInBrowser } from '../lib/corpus/figures';
-import { corpusRequest } from '../lib/corpus';
+import { corpusWhy, fetchFigureImage, FigureView, openInBrowser } from '../lib/corpus/figures';
 import { corpusFigureViewKey } from '../lib/consts';
 import { FloatingPosition, useFloatingWidgetDrag } from '../lib/floating_widget_drag';
 
@@ -35,7 +34,8 @@ function firstSize(w: number, h: number) {
  * (figure_reference_popup, through openFigureView). A floating panel sized to the image,
  * dragged by its bar and resized by its bottom-right corner. The preview shows at once and
  * the full image replaces it when the corpus provider sends it (`figure-image`). Zoom with
- * the buttons, `+`/`-`, the wheel with Ctrl/Cmd, or a click on the image; Esc closes.
+ * the buttons, `+`/`-`, the wheel with Ctrl/Cmd, or a click on the image: the panel grows and
+ * shrinks with the image. Esc closes.
  */
 export function FigureViewPopup() {
   const plugin = usePlugin();
@@ -43,11 +43,15 @@ export function FigureViewPopup() {
   const [floatingWidgetId, setFloatingWidgetId] = useState<string | null>(null);
   const [src, setSrc] = useState('');
   const [why, setWhy] = useState('');
-  const [zoom, setZoom] = useState(1);
+  // The image's own proportions, its width as shown now, and the panel's size. The panel
+  // follows the image ("+" and "-" resize both); the image follows the panel only once it fits
+  // in it, so dragging the corner first clears the scrollbars and then enlarges the image.
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [shown, setShown] = useState(0);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const positionRef = useRef<FloatingPosition | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const resizing = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  const resizing = useRef<{ x: number; y: number; w: number; h: number; follow: boolean } | null>(null);
 
   useEffect(() => {
     plugin.widget
@@ -65,18 +69,13 @@ export function FigureViewPopup() {
     let alive = true;
     setSrc(view.thumb ?? '');
     setWhy('');
-    setZoom(1);
+    setNatural(null);
+    setShown(0);
     setSize(null);
     root.current?.focus();
     (async () => {
       try {
-        const got = await corpusRequest<{ ok?: boolean; reason?: string; mime?: string; data?: string }>(
-          plugin,
-          'figure-image',
-          { imageId: view.imageId },
-          { timeoutMs: 60_000, capability: FIND_FIGURES }
-        );
-        if (!got.ok || !got.data || !/^image\//.test(got.mime ?? '')) throw new Error(got.reason || 'the provider sent no image');
+        const got = await fetchFigureImage(plugin, view.imageId);
         if (alive) setSrc(`data:${got.mime};base64,${got.data}`);
       } catch (e) {
         if (alive) setWhy(corpusWhy(e));
@@ -93,8 +92,24 @@ export function FigureViewPopup() {
     const id = floatingWidgetId ?? view.floatId;
     if (id) void plugin.window.closeFloatingWidget(id);
   };
-  const step = (by: number) => setZoom((z) => Math.min(6, Math.max(1, Math.round((z + by) * 4) / 4)));
   const box = size ?? { w: 520, h: 340 + BAR };
+  const ratio = natural ? natural.h / natural.w : 0.6;
+  // The most room the panel may take from where it sits, and the image width that fits a panel.
+  const most = () => ({
+    w: Math.max(MIN.w, (window.screen?.availWidth ?? 1400) - (positionRef.current?.left ?? 0) - 40),
+    h: Math.max(MIN.h, (window.screen?.availHeight ?? 900) - (positionRef.current?.top ?? 0) - 140),
+  });
+  const fitIn = (w: number, h: number) => Math.floor(Math.min(w, (h - BAR) / ratio));
+  // "+" and "-": the image changes size and the panel is made to hold it, as far as the screen
+  // allows; scrollbars come only past that.
+  const zoomTo = (width: number) => {
+    const w = Math.round(Math.min(Math.max(width, 160), (natural?.w ?? 2000) * 8));
+    const room = most();
+    setShown(w);
+    setSize({ w: Math.min(Math.max(w, MIN.w), room.w), h: Math.min(Math.max(Math.ceil(w * ratio), MIN.h), room.h) + BAR });
+  };
+  const step = (factor: number) => zoomTo((shown || fitIn(box.w, box.h)) * factor);
+  const overflowing = shown > box.w + 1 || Math.ceil(shown * ratio) > box.h - BAR + 1;
 
   return (
     <div
@@ -102,13 +117,13 @@ export function FigureViewPopup() {
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === 'Escape') close();
-        else if (e.key === '+' || e.key === '=') step(0.5);
-        else if (e.key === '-') step(-0.5);
+        else if (e.key === '+' || e.key === '=') step(1.25);
+        else if (e.key === '-') step(0.8);
         else return;
         e.preventDefault();
       }}
       onWheel={(e) => {
-        if (e.ctrlKey || e.metaKey) step(e.deltaY < 0 ? 0.25 : -0.25);
+        if (e.ctrlKey || e.metaKey) step(e.deltaY < 0 ? 1.1 : 1 / 1.1);
       }}
       style={{
         width: box.w,
@@ -132,8 +147,8 @@ export function FigureViewPopup() {
           {view.title}
         </span>
         {why && <span style={{ opacity: 0.8 }}>preview only: {why}</span>}
-        <button onClick={() => step(-0.5)} title="Zoom out (-)" style={chip}>−</button>
-        <button onClick={() => step(0.5)} title="Zoom in (+)" style={chip}>+</button>
+        <button onClick={() => step(0.8)} title="Zoom out (-)" style={chip}>−</button>
+        <button onClick={() => step(1.25)} title="Zoom in (+)" style={chip}>+</button>
         {view.readerUrl && (
           <button onClick={() => openInBrowser(view.readerUrl!)} title="Open this figure in the corpus reader" style={chip}>
             Open in corpus ↗
@@ -148,14 +163,17 @@ export function FigureViewPopup() {
             draggable={false}
             onLoad={(e) => {
               const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-              if (w && h) setSize((s) => s ?? firstSize(w, h));
+              if (!w || !h) return;
+              // The full image replacing the preview keeps the size already on screen.
+              setNatural({ w, h });
+              if (!size) {
+                const first = firstSize(w, h);
+                setSize(first);
+                setShown(Math.floor(Math.min(first.w, (first.h - BAR) / (h / w))));
+              }
             }}
-            onClick={() => setZoom((z) => (z > 1 ? 1 : 2))}
-            style={
-              zoom === 1
-                ? { width: '100%', height: '100%', objectFit: 'contain', cursor: 'zoom-in' }
-                : { width: `${zoom * 100}%`, maxWidth: 'none', margin: 'auto', flexShrink: 0, cursor: 'zoom-out' }
-            }
+            onClick={() => step(1.25)}
+            style={{ width: shown || '100%', maxWidth: 'none', margin: 'auto', flexShrink: 0, cursor: 'zoom-in', display: 'block' }}
           />
         ) : (
           <span style={{ color: '#666', fontSize: 13, margin: 'auto' }}>{why || 'Loading the image…'}</span>
@@ -166,12 +184,20 @@ export function FigureViewPopup() {
         onPointerDown={(e) => {
           e.preventDefault();
           e.currentTarget.setPointerCapture(e.pointerId);
-          resizing.current = { x: e.screenX, y: e.screenY, w: box.w, h: box.h };
+          resizing.current = { x: e.screenX, y: e.screenY, w: box.w, h: box.h, follow: !overflowing };
         }}
         onPointerMove={(e) => {
           const from = resizing.current;
           if (!from) return;
-          setSize({ w: Math.max(MIN.w, from.w + e.screenX - from.x), h: Math.max(MIN.h, from.h + e.screenY - from.y) });
+          const next = { w: Math.max(MIN.w, from.w + e.screenX - from.x), h: Math.max(MIN.h, from.h + e.screenY - from.y) };
+          setSize(next);
+          // The image keeps its size while it overflows the panel; once the panel holds it
+          // whole, it grows and shrinks with the panel.
+          const fit = fitIn(next.w, next.h);
+          if (from.follow || fit >= shown) {
+            from.follow = true;
+            setShown(fit);
+          }
         }}
         onPointerUp={() => (resizing.current = null)}
         onPointerCancel={() => (resizing.current = null)}
