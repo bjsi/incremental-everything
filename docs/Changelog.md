@@ -2,6 +2,12 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.288 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins**: a **click** on a figure pin now opens the figure enlarged, in the floating viewer, at once. Hovering the pin still opens RemNote's reference popup, with the figure's versions and description. RemNote tells the plugin of the click without its modifier keys, so Shift + click does the same instead of opening the figure Rem in a new pane; the popup's own buttons still open the Rem. Where the corpus provider cannot be reached, the click opens the figure Rem, which holds the stored images.
+
 ## v1.0.287 - December 3rd, 2026
 
 ### ✨ Improved

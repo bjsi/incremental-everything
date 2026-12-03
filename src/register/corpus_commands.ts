@@ -23,6 +23,7 @@ import {
   linkFigureMentionsInTree,
   registerFigureLinkSuggestions,
   registerFigureTypingSuggestions,
+  registerFigurePinClick,
   toggleFigureSuggestions,
 } from '../lib/corpus/figure_links';
 import { ADD_FIGURE, FIND_FIGURES, findFigureInCorpus, registerCorpusOpenPdf, sendImageToCorpus } from '../lib/corpus/figures';
@@ -133,6 +134,7 @@ export function registerCorpusCommands(plugin: ReactRNPlugin) {
       // shows the figure on hover. Offered in a notice when a document is opened, too.
       registerFigureLinkSuggestions(plugin);
       registerFigureTypingSuggestions(plugin);
+      registerFigurePinClick(plugin);
       await plugin.app.registerCommand({
         id: linkFigureMentionsCommandId,
         name: 'Link Figure Mentions',

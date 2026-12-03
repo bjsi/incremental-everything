@@ -18,7 +18,7 @@ import { showNotice } from '../notice';
 import { ancestorIds, selectedOrFocusedRems } from '../pdf_source_pins';
 import { getPdfInfoFromHighlight } from '../pdfUtils';
 import { sanitizeRichTextForSetText } from '../richTextSanitize';
-import { CorpusFigure, corpusWhy, fetchFigureImage } from './figures';
+import { CorpusFigure, corpusWhy, fetchFigureImage, figureTitle, FIND_FIGURES, openFigureView } from './figures';
 import { hasLatex, toRemRichText } from './latex';
 import { corpusRequest, hasCorpusCapability } from './index';
 
@@ -661,6 +661,49 @@ export function registerFigureTypingSuggestions(plugin: ReactRNPlugin) {
         console.warn('[Corpus] figure suggestion while typing failed', e);
       }
     }, TYPED_DELAY_MS);
+  });
+}
+
+// --- a click on a figure pin ---------------------------------------------------
+
+/**
+ * Index widget: a click on a reference to a figure Rem (its pin) opens the figure enlarged,
+ * in the floating viewer, at once. RemNote hands the click on a reference to a Rem with a
+ * plugin's powerup to that plugin (AppEvents.ClickRemReference, keyed by the powerup's code)
+ * and then leaves its own click alone; hovering still opens the reference popup. The event
+ * carries no modifier keys, so every click does this, Shift included.
+ */
+export function registerFigurePinClick(plugin: ReactRNPlugin) {
+  let busy = false;
+  plugin.event.addListener(AppEvents.ClickRemReference, corpusFigurePowerupCode, async (message: any) => {
+    if (busy) return;
+    busy = true;
+    try {
+      const rem = message?.remId ? await plugin.rem.findOne(message.remId) : undefined;
+      const ref = rem ? await figureRefOfRem(rem) : undefined;
+      if (!ref) return;
+      const res = await corpusRequest<{ figures?: CorpusFigure[] }>(plugin, FIND_FIGURES, { figureRefs: [ref] }, { timeoutMs: 20_000 });
+      const figure = res.figures?.[0];
+      const image = figure?.images?.[0];
+      if (!figure || !image) {
+        await plugin.app.toast('The corpus has no image of this figure.');
+        return;
+      }
+      const where = [figure.book?.cite || figure.book?.title, figure.page ? `p. ${figure.page}` : ''].filter(Boolean).join(', ');
+      await openFigureView(plugin, {
+        imageId: image.id,
+        thumb: image.thumb ?? undefined,
+        title: [figureTitle(figure), where].filter(Boolean).join(' · '),
+        readerUrl: figure.readerUrl ?? null,
+      });
+    } catch (e) {
+      // No provider here (the helper down, the web app, a phone): the Rem itself has the images.
+      console.warn('[Corpus] figure not opened', e);
+      const rem = message?.remId ? await plugin.rem.findOne(message.remId) : undefined;
+      if (rem) await plugin.window.openRem(rem);
+    } finally {
+      busy = false;
+    }
   });
 }
 
