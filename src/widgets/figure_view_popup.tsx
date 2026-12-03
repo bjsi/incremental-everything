@@ -6,6 +6,7 @@ import '../rn_theme_vars.css';
 import { corpusWhy, fetchFigureImage, FigureView, openInBrowser } from '../lib/corpus/figures';
 import { corpusFigureViewKey } from '../lib/consts';
 import { FloatingPosition, useFloatingWidgetDrag } from '../lib/floating_widget_drag';
+import { plainLatex, Tex } from '../lib/corpus/latex';
 
 const BAR = 34;
 const MIN = { w: 360, h: 220 };
@@ -143,8 +144,8 @@ export function FigureViewPopup() {
         onPointerDown={startDrag}
         style={{ flex: 'none', height: BAR, display: 'flex', alignItems: 'center', gap: 6, padding: '0 6px 0 12px', color: 'white', fontSize: 12, cursor: 'move', touchAction: 'none', userSelect: 'none' }}
       >
-        <span title={view.title} style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {view.title}
+        <span title={plainLatex(view.title ?? '')} style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <Tex text={view.title} />
         </span>
         {why && <span style={{ opacity: 0.8 }}>preview only: {why}</span>}
         <button onClick={() => step(0.8)} title="Zoom out (-)" style={chip}>−</button>

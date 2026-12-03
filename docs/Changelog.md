@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.287 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figures**:
+- **Formulas render.** A caption or description from the corpus writes its formulas between `\\(` and `\\)`, which RemNote does not read. In a Rem (a figure Rem, a caption inserted by Find Figure in Corpus) they are now stored as RemNote LaTeX; in the plugin's own panels (the figure under a pin, the viewer, the review, the panel while typing) they are drawn: sub- and superscripts, Greek letters, common signs. Figure Rems written before are converted when the plugin starts.
+- **The Figures Rem is in order.** Its figure Rems are kept in natural order ("Fig. 2" before "Fig. 10", figures before tables), each new one put in its place. RemNote's Auto Sort is not used: it sorts alphabetically, which puts 10 before 2.
+
 ## v1.0.286 - December 3rd, 2026
 
 ### 🐛 Fixed

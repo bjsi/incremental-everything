@@ -241,6 +241,7 @@ What the plugin writes:
 
 - **The figure Rem**: "**Fig. 7** Kelvin wave pattern", tagged with the **CorpusFigure** powerup, whose hidden slot holds `ref`. One per figure, made the first time a mention of it is linked and found again afterwards by its `ref`. It holds no image.
 - **The pin**: a pinned Rem Reference to the figure Rem, right after the mention. A mention already followed by such a pin is not offered again.
+- **Order and formulas**: the figure Rems are kept in natural order under the Figures Rem; LaTeX the provider writes between `\\(`…`\\)` or `\\[`…`\\]` is stored as RemNote LaTeX in Rems and drawn in the plugin's panels (`lib/corpus/latex.tsx`).
 - **No circular links**: in a figure Rem, a mention of its own figure (its label, "Fig. 60 …") is never offered; other figures its caption names are. The Images Rems and the Figures Rem are not searched.
 - **The Figures Rem**: the first child of the book's notes, tagged with the `CorpusFiguresList` powerup, whose slug (`corpusfigureslist` in `data-rem-tags`) is the CSS hook of its look: the picture icon in the bullet's place, the name bold in an accent gradient, a dashed rule under it.
 - **How a pin looks**: a small picture icon, in the theme's accent colour, in place of the pushpin (CSS keyed on the powerup's slug in the reference's `data-rem-tags`; only the mask of RemNote's own pin icon is swapped, so the pin behaves like any other).

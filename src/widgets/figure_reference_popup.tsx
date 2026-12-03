@@ -7,6 +7,7 @@ import { CorpusFigure, corpusWhy, figureTitle, FIND_FIGURES, openFigureView, ope
 import { figureRefShownAt, setFigureImagesLineHidden, storeFigureImages } from '../lib/corpus/figure_links';
 import { corpusFigureImagesPowerupCode } from '../lib/consts';
 import { corpusRequest } from '../lib/corpus';
+import { Tex } from '../lib/corpus/latex';
 
 const muted = { color: 'var(--rn-clr-content-secondary)' };
 const colorOf = (group?: string) => (group === 'made' ? '#8B5CF6' : group === 'derived' ? '#F59E0B' : '#3B82F6');
@@ -126,7 +127,7 @@ export function FigureReferencePopup() {
       </div>
       {figure.description && (
         <div className="text-xs" style={{ ...muted, fontStyle: 'italic' }}>
-          {figure.description}
+          <Tex text={figure.description} />
         </div>
       )}
     </div>

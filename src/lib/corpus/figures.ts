@@ -5,6 +5,7 @@ import { ancestorIds, openSourceRemId, selectedOrFocusedRems } from '../pdf_sour
 import { getPdfInfoFromHighlight, safeRemTextToString } from '../pdfUtils';
 import { runOpenPdf } from '../bridge/media_bridge_open_ops';
 import { CorpusUnavailableError, corpusRequest } from './index';
+import { toRemRichText } from './latex';
 
 /**
  * Figures of the corpus provider (docs/Corpus-Provider.md): the provider keeps the figures
@@ -228,7 +229,8 @@ export async function insertFigureImage(
   const title = options.caption === false ? '' : figureTitle(figure);
   const source = options.caption === false || options.source === false ? '' : figureSource(figure, image);
   const lead: unknown[] = [];
-  if (title) lead.push({ i: 'm', b: true, text: source ? title : `${title}\n` });
+  // The caption's formulas become RemNote LaTeX (the corpus writes them between \\( and \\)).
+  if (title) lead.push(...toRemRichText(source ? title : `${title}\n`, true));
   if (source) lead.push(`${title ? ' ' : ''}${source}\n`);
   const text = [...lead, element] as RichTextInterface;
   const rem = await plugin.rem.createRem();

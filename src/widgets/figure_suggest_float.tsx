@@ -6,6 +6,7 @@ import '../rn_theme_vars.css';
 import { corpusFigureTypedKey } from '../lib/consts';
 import { linkFigureMentions, TypedFigureOffer } from '../lib/corpus/figure_links';
 import { figureTitle } from '../lib/corpus/figures';
+import { Tex } from '../lib/corpus/latex';
 
 const KEYS = ['tab', 'escape'];
 
@@ -100,7 +101,7 @@ export function FigureSuggestFloat() {
           </span>
         )}
         <span style={{ minWidth: 0 }}>
-          <span style={{ display: 'block', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{figureTitle(figure)}</span>
+          <span style={{ display: 'block', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Tex text={figureTitle(figure)} /></span>
           <span style={{ display: 'block', color: 'var(--rn-clr-content-secondary)' }}>
             {figure.book?.cite || figure.book?.title}
             {figure.page ? `, p. ${figure.page}` : ''}

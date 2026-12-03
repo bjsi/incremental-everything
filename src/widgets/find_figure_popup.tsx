@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import '../style.css';
 import '../App.css';
 import '../rn_theme_vars.css';
+import { Tex } from '../lib/corpus/latex';
 import {
   CorpusFigure,
   CorpusFigureImage,
@@ -151,7 +152,7 @@ function FigureCard({
       </div>
       <div className="flex flex-col gap-1" style={{ flex: 1, minWidth: 0 }}>
         <div className="text-sm">
-          <span className="font-semibold">{figureCaption({ ...figure, book: null, page: null })}</span>
+          <span className="font-semibold"><Tex text={figureCaption({ ...figure, book: null, page: null })} /></span>
         </div>
         <div className="text-xs flex flex-wrap items-center gap-1.5" style={muted}>
           <RoleBadge image={image} />
@@ -172,7 +173,7 @@ function FigureCard({
             onClick={() => setWhole(!whole)}
             title={whole ? 'Show less' : 'Show it all'}
           >
-            {description}
+            <Tex text={description} />
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2" style={{ marginTop: 'auto', paddingTop: 4 }}>

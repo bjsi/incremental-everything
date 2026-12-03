@@ -19,6 +19,7 @@ import { ancestorIds, selectedOrFocusedRems } from '../pdf_source_pins';
 import { getPdfInfoFromHighlight } from '../pdfUtils';
 import { sanitizeRichTextForSetText } from '../richTextSanitize';
 import { CorpusFigure, corpusWhy, fetchFigureImage } from './figures';
+import { hasLatex, toRemRichText } from './latex';
 import { corpusRequest, hasCorpusCapability } from './index';
 
 /**
@@ -221,6 +222,18 @@ export async function registerFigureImagesLine(plugin: ReactRNPlugin): Promise<v
   await apply();
 }
 
+/** A figure Rem written before v1.0.287 keeps its caption's formulas as \\( … \\): made RemNote LaTeX. */
+async function latexOfFigureRem(rem: PluginRem): Promise<void> {
+  const text = (rem.text ?? []) as any[];
+  if (!text.some((el) => isTextEl(el) && hasLatex(textOf(el)))) return;
+  const next = text.flatMap((el) =>
+    isTextEl(el) && hasLatex(textOf(el))
+      ? toRemRichText(textOf(el)).map((piece) => (typeof piece === 'string' && typeof el !== 'string' ? { ...el, text: piece } : piece))
+      : [el]
+  );
+  await rem.setText(next as RichTextInterface);
+}
+
 /** Every figure Rem gets its "Images" child (figure Rems made before v1.0.279 have none). */
 export async function ensureFigureImagesRems(plugin: RNPlugin): Promise<void> {
   try {
@@ -229,6 +242,7 @@ export async function ensureFigureImagesRems(plugin: RNPlugin): Promise<void> {
     for (const rem of (await powerup?.taggedRem()) ?? []) {
       if (!(await figureRefOfRem(rem))) continue;
       await ensureImagesRem(plugin, rem);
+      await latexOfFigureRem(rem);
       if (rem.parent) lists.add(rem.parent);
     }
     // The Figures Rems made before v1.0.284: tagged, and moved to the top of their document.
@@ -236,6 +250,7 @@ export async function ensureFigureImagesRems(plugin: RNPlugin): Promise<void> {
       const list = await plugin.rem.findOne(id);
       const root = list?.parent ? await plugin.rem.findOne(list.parent) : undefined;
       if (list && root) await dressFiguresList(list, root);
+      if (list) await sortFiguresList(plugin, list);
     }
   } catch (e) {
     console.warn('[corpus figures] Images Rems not checked', e);
@@ -244,6 +259,23 @@ export async function ensureFigureImagesRems(plugin: RNPlugin): Promise<void> {
 
 async function plainText(plugin: RNPlugin, rem: PluginRem) {
   return (await plugin.richText.toString(rem.text ?? [])).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The figure Rems of a Figures Rem in their order: "Fig. 2" before "Fig. 10", figures before
+ * tables. Done here, not by RemNote's Auto Sort, whose alphabetical order puts 10 before 2.
+ * Only a list found out of order is touched.
+ */
+async function sortFiguresList(plugin: RNPlugin, list: PluginRem): Promise<void> {
+  const children = await list.getChildrenRem();
+  const figures: { rem: PluginRem; name: string }[] = [];
+  for (const child of children) {
+    if (await child.hasPowerup(corpusFigurePowerupCode)) figures.push({ rem: child, name: await plainText(plugin, child) });
+  }
+  const sorted = [...figures].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  const now = children.slice(0, figures.length).map((c) => c._id);
+  if (sorted.every((f, i) => f.rem._id === now[i])) return;
+  for (let i = 0; i < sorted.length; i++) await sorted[i].rem.setParent(list, i);
 }
 
 /** A Figures Rem carries its tag and is the first child of its document. */
@@ -311,14 +343,16 @@ async function figureRem(
   if (!rem) throw new Error('RemNote did not create the figure Rem');
   const label = (figure.label ?? '').trim();
   const caption = (figure.caption ?? '').trim();
+  // The caption's formulas become RemNote LaTeX: the corpus writes them between \\( and \\).
   const text: unknown[] = [];
   if (label) text.push({ i: 'm', b: true, text: label });
-  if (caption && caption.toLowerCase() !== label.toLowerCase()) text.push(`${label ? ' ' : ''}${caption}`);
+  if (caption && caption.toLowerCase() !== label.toLowerCase()) text.push(...toRemRichText(`${label ? ' ' : ''}${caption}`));
   await rem.setText((text.length ? text : ['Figure']) as RichTextInterface);
   await rem.addPowerup(corpusFigurePowerupCode);
   await rem.setPowerupProperty(corpusFigurePowerupCode, corpusFigureRefSlotCode, [figure.ref]);
   await rem.setParent(parent);
   await ensureImagesRem(plugin, rem);
+  await sortFiguresList(plugin, parent);
   state.map[figure.ref] = rem._id;
   await plugin.storage.setSynced(corpusFigureRemsKey, state.map);
   return rem;

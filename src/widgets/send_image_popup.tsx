@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import '../style.css';
 import '../App.css';
 import '../rn_theme_vars.css';
+import { Tex } from '../lib/corpus/latex';
 import {
   addFigureToCorpus,
   AddFigureProposal,
@@ -215,7 +216,7 @@ export function SendImagePopup() {
                         {c.images[0]?.thumb && <img src={c.images[0].thumb} style={{ maxWidth: 68, maxHeight: 50, objectFit: 'contain' }} />}
                       </span>
                       <span style={{ minWidth: 0 }}>
-                        <span>{figureCaption(c)}</span>
+                        <span><Tex text={figureCaption(c)} /></span>
                         <span className="text-xs block" style={muted}>
                           {c.why}
                         </span>

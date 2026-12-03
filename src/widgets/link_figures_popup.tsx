@@ -7,6 +7,7 @@ import '../rn_theme_vars.css';
 import { dismissNotices } from '../lib/notice';
 import { corpusWhy, figureTitle } from '../lib/corpus/figures';
 import { LinkFiguresContext, linkFigureMentions, RemFigureMentions } from '../lib/corpus/figure_links';
+import { Tex } from '../lib/corpus/latex';
 
 const muted = { color: 'var(--rn-clr-content-secondary)' };
 const frame = '1px solid var(--rn-clr-border-primary, rgba(128,128,128,0.3))';
@@ -148,7 +149,7 @@ export function LinkFiguresPopup() {
             </span>
             <span style={{ minWidth: 0, flex: 1 }}>
               <span className="text-sm block">
-                <b>{m.match}</b> → {figureTitle(m.figure)}
+                <b>{m.match}</b> → <Tex text={figureTitle(m.figure)} />
                 {m.figure.book?.cite ? <span style={muted}> · {m.figure.book.cite}</span> : null}
               </span>
               <span className="text-xs block" style={muted}>
