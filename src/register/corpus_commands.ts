@@ -22,6 +22,7 @@ import {
   linkFigureMentionsCommand,
   linkFigureMentionsInTree,
   registerFigureLinkSuggestions,
+  registerFigureTypingSuggestions,
   toggleFigureSuggestions,
 } from '../lib/corpus/figure_links';
 import { ADD_FIGURE, FIND_FIGURES, findFigureInCorpus, registerCorpusOpenPdf, sendImageToCorpus } from '../lib/corpus/figures';
@@ -131,6 +132,7 @@ export function registerCorpusCommands(plugin: ReactRNPlugin) {
       // "Fig. 7" in a note gets a pinned reference to the figure's Rem right after it; the pin
       // shows the figure on hover. Offered in a notice when a document is opened, too.
       registerFigureLinkSuggestions(plugin);
+      registerFigureTypingSuggestions(plugin);
       await plugin.app.registerCommand({
         id: linkFigureMentionsCommandId,
         name: 'Link Figure Mentions',

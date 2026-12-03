@@ -2,6 +2,18 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.283 - December 3rd, 2026
+
+### ✨ New
+
+**Corpus Provider / figure links while typing**: when you type a mention of a figure your corpus provider knows ("… see Fig. 7"), a small panel under the caret shows the figure. **Tab** (or a click) pins it after the mention, **Esc** turns it down, and typing on closes it. It follows the same switch as the notice on opening a document (`quick: sfl`, for *suggest figure links*).
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: a document was looked through only once per session, so mentions written after that were never offered when it was opened again; and a document of more than 4,000 Rems was silently skipped. A document opened again is now looked through again (the same mentions are not offered twice), and the limit is 20,000 Rems.
+
+📖 [Corpus Provider → `figure-mentions`](Corpus-Provider.md#op-figure-mentions)
+
 ## v1.0.282 - December 3rd, 2026
 
 ### 🐛 Fixed

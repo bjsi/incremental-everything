@@ -241,7 +241,7 @@ In the [Menu Hub](Plugin-Widgets-Reference.md#menu-hub) opened from the queue's 
 - **[Send Image to Corpus](Corpus-Provider.md#op-add-figure)** — `quick: sic`
 - **[Link Figure Mentions](Corpus-Provider.md#op-figure-mentions)** — `quick: lfm`
 - **[Link Figure Mentions in descendants](Corpus-Provider.md#op-figure-mentions)** — `quick: lfmd`
-- **[Suggest Figure Links when a document opens: on / off](Corpus-Provider.md#op-figure-mentions)** — `quick: sfl`
+- **[Suggest Figure Links when a document opens: on / off](Corpus-Provider.md#op-figure-mentions)** — `quick: sfl` (**s**uggest **f**igure **l**inks: the notice on opening a document and the panel while typing)
   Opens your corpus provider's reader, in the browser, on the passage the focused Rem comes from: a PDF highlight, a note under a book's notes, an extract the reader made. Appears only when the provider has a reader.
 
 - **[Find Sources (by meaning) in descendants](Source-Pins.md#find-sources-in-descendants)** — `quick: fsqd`

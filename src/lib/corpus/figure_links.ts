@@ -5,6 +5,8 @@ import {
   corpusFigureImagesPowerupCode,
   corpusFigureStoredSlotCode,
   corpusFiguresLiveKey,
+  corpusFigureTypedKey,
+  FIGURE_SUGGEST_FLOAT,
   corpusFigurePowerupSlug,
   corpusFigureRefSlotCode,
   corpusFigureRemsKey,
@@ -41,7 +43,9 @@ const PART_BREAK = ' • ';
 const BATCH = 150;
 const TIMEOUT_MS = 90_000;
 /** A document larger than this is not looked through on opening. */
-const SUGGEST_MAX_REMS = 4000;
+const SUGGEST_MAX_REMS = 20000;
+/** A document opened again this long after it was looked through is looked through again. */
+const RELOOK_AFTER_MS = 20_000;
 const SUGGEST_DELAY_MS = 2500;
 
 export interface FigureMention {
@@ -482,23 +486,34 @@ export async function toggleFigureSuggestions(plugin: ReactRNPlugin) {
  * and offer them in a notice. Nothing is written until the notice's review is accepted.
  */
 export function registerFigureLinkSuggestions(plugin: ReactRNPlugin) {
-  const looked = new Set<string>();
+  // Per document: when it was last looked through and the mentions offered then. A document
+  // opened again is looked through again (its notes may have changed), but the same mentions
+  // are not offered twice in a session.
+  const looked = new Map<string, { at: number; offered: string }>();
+  const fresh = (remId: string) => Date.now() - (looked.get(remId)?.at ?? 0) < RELOOK_AFTER_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   plugin.event.addListener(AppEvents.GlobalOpenRem, undefined, (message: any) => {
     const remId = message?.remId as string | undefined;
-    if (!remId || looked.has(remId)) return;
+    if (!remId || fresh(remId)) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(async () => {
       try {
-        if (looked.has(remId) || !(await figureSuggestionsOn(plugin))) return;
+        if (fresh(remId) || !(await figureSuggestionsOn(plugin))) return;
         if (!(await hasCorpusCapability(plugin, FIGURE_MENTIONS))) return;
         const doc = await plugin.rem.findOne(remId);
         if (!doc) return;
-        looked.add(remId);
+        const before = looked.get(remId)?.offered ?? '';
+        looked.set(remId, { at: Date.now(), offered: before });
         const rems = [doc, ...(await doc.getDescendants())];
-        if (rems.length > SUGGEST_MAX_REMS) return;
+        if (rems.length > SUGGEST_MAX_REMS) {
+          console.log(`[Corpus] figure links: "${remId}" has ${rems.length} Rems, more than ${SUGGEST_MAX_REMS}: not looked through`);
+          return;
+        }
         const items = await findFigureMentions(plugin, rems);
         if (!items.length) return;
+        const offered = items.map((it) => `${it.remId}:${it.mentions.map((m) => `${m.match}#${m.nth}`).join(',')}`).join('|');
+        if (offered === before) return;
+        looked.set(remId, { at: Date.now(), offered });
         const title = (await plainText(plugin, doc)).slice(0, 80) || 'this document';
         const noticeId = `figure-links-${remId}`;
         const figures = new Set(items.flatMap((it) => it.mentions.map((m) => m.figure.ref))).size;
@@ -517,6 +532,73 @@ export function registerFigureLinkSuggestions(plugin: ReactRNPlugin) {
         console.warn('[Corpus] figure link suggestion failed', e);
       }
     }, SUGGEST_DELAY_MS);
+  });
+}
+
+// --- the suggestion while typing ------------------------------------------------
+
+/** What the caret-side panel offers: the mention just typed and its figure. */
+export interface TypedFigureOffer {
+  remId: string;
+  mention: FigureMention;
+  at: number;
+  floatId?: string;
+  /** Set by the panel when the user turns the offer down (Esc): not offered again. */
+  dismissed?: boolean;
+}
+
+/** The text before the caret ends in a mention ("… see Fig. 7"), closing bracket or stop allowed. */
+const TYPED_MENTION = new RegExp(`${MENTION_HINT.source}[\\w.\\-–]*[)\\]]?$`, 'i');
+const TYPED_DELAY_MS = 450;
+const CARET_OFFSET_PX = 26;
+
+/**
+ * Index widget: while the user types, a mention of a figure the provider knows ("Fig. 7",
+ * in a Rem of that figure's book) is answered by a small panel under the caret, with the
+ * figure. Tab pins the figure after the mention; Esc, or typing on, leaves it. Follows the
+ * same on/off as the suggestion on opening a document.
+ */
+export function registerFigureTypingSuggestions(plugin: ReactRNPlugin) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let floatId: string | undefined;
+  const close = async () => {
+    const id = floatId;
+    floatId = undefined;
+    if (id) await plugin.window.closeFloatingWidget(id).catch(() => {});
+  };
+  plugin.event.addListener(AppEvents.EditorTextEdited, undefined, () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try {
+        const selection = (await plugin.editor.getSelection()) as any;
+        const editorText = await plugin.editor.getFocusedEditorText();
+        const caretAt = selection?.range && selection.range.start === selection.range.end ? selection.range.start : -1;
+        const before =
+          editorText && caretAt >= 0 ? await plugin.richText.toString(await plugin.richText.substring(editorText, 0, caretAt)) : '';
+        if (!before || !TYPED_MENTION.test(before.slice(-80))) return void (await close());
+        if (!(await figureSuggestionsOn(plugin)) || !(await hasCorpusCapability(plugin, FIGURE_MENTIONS))) return void (await close());
+        const rem = await plugin.focus.getFocusedRem();
+        if (!rem) return void (await close());
+        const mentions = (await findFigureMentions(plugin, [rem]))[0]?.mentions ?? [];
+        // The mention at the caret: the last one the text before the caret ends with.
+        const tail = before.replace(/[)\].,;:\s]+$/, '');
+        const mention = [...mentions].reverse().find((m) => tail.endsWith(m.match));
+        if (!mention) return void (await close());
+        const last = (await plugin.storage.getSession<TypedFigureOffer>(corpusFigureTypedKey)) as TypedFigureOffer | undefined;
+        const same = last && last.remId === rem._id && last.mention.match === mention.match && last.mention.nth === mention.nth;
+        if (same && last?.dismissed) return void (await close());
+        const caret = await plugin.editor.getCaretPosition();
+        const position = { top: (caret?.y ?? 200) + CARET_OFFSET_PX, left: caret?.x ?? 400 };
+        if (floatId && (await plugin.window.isFloatingWidgetOpen(floatId))) {
+          await plugin.window.setFloatingWidgetPosition(floatId, position);
+        } else {
+          floatId = await plugin.window.openFloatingWidget(FIGURE_SUGGEST_FLOAT, position, undefined, false);
+        }
+        await plugin.storage.setSession(corpusFigureTypedKey, { remId: rem._id, mention, at: Date.now(), floatId } as TypedFigureOffer);
+      } catch (e) {
+        console.warn('[Corpus] figure suggestion while typing failed', e);
+      }
+    }, TYPED_DELAY_MS);
   });
 }
 

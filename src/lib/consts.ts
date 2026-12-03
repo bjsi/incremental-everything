@@ -851,6 +851,10 @@ export const FIGURE_REFERENCE_POPUP = 'figure_reference_popup';
 export const FIGURE_VIEW_POPUP = 'figure_view_popup';
 // Session storage: the image the figure viewer shows (a floating widget gets no context of its own).
 export const corpusFigureViewKey = 'corpusFigureView';
+// The figure a mention being typed names, offered at the caret (Tab pins it).
+export const FIGURE_SUGGEST_FLOAT = 'figure_suggest_float';
+// Session storage: that offer (a floating widget gets no context of its own).
+export const corpusFigureTypedKey = 'corpusFigureTyped';
 /** Session key: a popup asks the index widget to open a PDF at a page (registerCorpusOpenPdf). */
 export const corpusOpenPdfRequestKey = 'corpusOpenPdfRequest';
 export const findSourcesInTreeCommandId = 'find-sources-in-tree';
