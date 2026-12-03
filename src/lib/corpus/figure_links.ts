@@ -5,6 +5,8 @@ import {
   corpusFigureImagesPowerupCode,
   corpusFigureStoredSlotCode,
   corpusFiguresLiveKey,
+  corpusFiguresListPowerupCode,
+  corpusFiguresListPowerupSlug,
   corpusFigureTypedKey,
   FIGURE_SUGGEST_FLOAT,
   corpusFigurePowerupSlug,
@@ -223,8 +225,17 @@ export async function registerFigureImagesLine(plugin: ReactRNPlugin): Promise<v
 export async function ensureFigureImagesRems(plugin: RNPlugin): Promise<void> {
   try {
     const powerup = await plugin.powerup.getPowerupByCode(corpusFigurePowerupCode);
+    const lists = new Set<string>();
     for (const rem of (await powerup?.taggedRem()) ?? []) {
-      if (await figureRefOfRem(rem)) await ensureImagesRem(plugin, rem);
+      if (!(await figureRefOfRem(rem))) continue;
+      await ensureImagesRem(plugin, rem);
+      if (rem.parent) lists.add(rem.parent);
+    }
+    // The Figures Rems made before v1.0.284: tagged, and moved to the top of their document.
+    for (const id of lists) {
+      const list = await plugin.rem.findOne(id);
+      const root = list?.parent ? await plugin.rem.findOne(list.parent) : undefined;
+      if (list && root) await dressFiguresList(list, root);
     }
   } catch (e) {
     console.warn('[corpus figures] Images Rems not checked', e);
@@ -233,6 +244,12 @@ export async function ensureFigureImagesRems(plugin: RNPlugin): Promise<void> {
 
 async function plainText(plugin: RNPlugin, rem: PluginRem) {
   return (await plugin.richText.toString(rem.text ?? [])).replace(/\s+/g, ' ').trim();
+}
+
+/** A Figures Rem carries its tag and is the first child of its document. */
+async function dressFiguresList(list: PluginRem, root: PluginRem): Promise<void> {
+  if (!(await list.hasPowerup(corpusFiguresListPowerupCode))) await list.addPowerup(corpusFiguresListPowerupCode);
+  if ((await root.getChildrenRem())[0]?._id !== list._id) await list.setParent(root, 0);
 }
 
 /** The "Figures" Rem of a book: under the root of its notes, else under a "Corpus Figures" document. */
@@ -254,7 +271,8 @@ async function figuresParent(plugin: RNPlugin, figure: CorpusFigure, cache: Map<
     name = figure.book?.cite || figure.book?.title || 'Other';
   }
   for (const child of await root.getChildrenRem()) {
-    if ((await plainText(plugin, child)) === name) {
+    if ((await child.hasPowerup(corpusFiguresListPowerupCode)) || (await plainText(plugin, child)) === name) {
+      await dressFiguresList(child, root);
       cache.set(key, child);
       return child;
     }
@@ -262,7 +280,8 @@ async function figuresParent(plugin: RNPlugin, figure: CorpusFigure, cache: Map<
   const parent = await plugin.rem.createRem();
   if (!parent) throw new Error('RemNote did not create the Figures Rem');
   await parent.setText([name]);
-  await parent.setParent(root);
+  await parent.setParent(root, 0);
+  await parent.addPowerup(corpusFiguresListPowerupCode);
   cache.set(key, parent);
   return parent;
 }
@@ -622,6 +641,7 @@ const FIGURE_ICON =
  */
 export async function registerCorpusFigurePinCSS(plugin: ReactRNPlugin) {
   const pin = `[data-test="Rem Reference Container"][data-rem-reference-pin="true"][data-rem-reference-id][data-rem-tags~="${corpusFigurePowerupSlug}" i]`;
+  const list = `.rem[data-rem-tags~="${corpusFiguresListPowerupSlug}" i]`;
   await plugin.app.registerCSS(
     'corpus-figure-pin',
     `
@@ -643,6 +663,43 @@ export async function registerCorpusFigurePinCSS(plugin: ReactRNPlugin) {
     ${pin}:hover .rem-reference__pin {
       opacity: 1;
       transform: scale(1.12);
+    }
+    /* The "Figures" Rem of a book's notes (the CorpusFiguresList tag): the picture icon in the
+       bullet's place, the name bold in an accent gradient, a dashed rule under it. The bullet
+       stays where it is, unseen, so it is still clicked and dragged. */
+    ${list} [data-test="Rem Bullet Container"] {
+      position: relative;
+    }
+    ${list} [data-test="Rem Bullet Container"] [data-test="Rem Bullet"] {
+      opacity: 0;
+    }
+    ${list} [data-test="Rem Bullet Container"]::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 19px;
+      height: 19px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      background-color: var(--rn-clr-border-accent, #3B82F6);
+      -webkit-mask: url("${FIGURE_ICON}") center / contain no-repeat;
+      mask: url("${FIGURE_ICON}") center / contain no-repeat;
+    }
+    ${list} .rem-text {
+      border-bottom: 1px dashed color-mix(in srgb, var(--rn-clr-border-accent, #3B82F6) 45%, transparent);
+      padding-bottom: 2px;
+    }
+    ${list} .rem-text .linear-editor-item {
+      font-weight: 750;
+      font-size: 1.06em;
+      background: linear-gradient(90deg, var(--rn-clr-border-accent, #3B82F6), #14b8a6);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    ${list} [data-test="Tag Bar"] .hierarchy-editor__tag-bar__tag:has(.rem-powerup-icon) {
+      display: none;
     }
     /* The figure Rems themselves: the powerup's tag is noise in the Figures list. */
     [data-rem-tags~="${corpusFigurePowerupSlug}" i] [data-test="Tag Bar"] .hierarchy-editor__tag-bar__tag:has(.rem-powerup-icon) {

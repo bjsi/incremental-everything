@@ -2,6 +2,12 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.284 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure links**: the **Figures** Rem of a book's notes, which holds its figure Rems, is now the first child of the notes' document and easy to spot: a picture icon in the bullet's place, the name bold in an accent gradient, a dashed rule under it. It carries a new tag, `CorpusFiguresList`, which is the hook of that look. Figures Rems made before are tagged and moved to the top when the plugin starts.
+
 ## v1.0.283 - December 3rd, 2026
 
 ### ✨ New

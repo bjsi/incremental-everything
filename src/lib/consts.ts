@@ -829,6 +829,10 @@ export const corpusFigurePowerupCode = 'corpusFigure';
 export const corpusFigurePowerupName = 'CorpusFigure';
 export const corpusFigurePowerupSlug = 'corpusfigure';
 export const corpusFigureRefSlotCode = 'figureRef';
+// The "Figures" Rem of a book's notes, which holds its figure Rems: tagged so CSS can dress it.
+export const corpusFiguresListPowerupCode = 'corpusFiguresList';
+export const corpusFiguresListPowerupName = 'CorpusFiguresList';
+export const corpusFiguresListPowerupSlug = 'corpusfigureslist';
 // The child of a figure Rem under which the figure's images are drawn (RemNote gives a plugin
 // no place under the root Rem of a reference popup, only under its children).
 export const corpusFigureImagesPowerupCode = 'corpusFigureImages';

@@ -41,6 +41,8 @@ import {
   corpusFigureImagesPowerupCode,
   corpusFigureImagesPowerupName,
   corpusFigureStoredSlotCode,
+  corpusFiguresListPowerupCode,
+  corpusFiguresListPowerupName,
 } from '../lib/consts';
 import { PRONUNCIATION_POWERUP_CODE, PRONUNCIATION_POWERUP_NAME } from '../lib/pronunciation_css';
 import { BAND_COUNT, bandPowerupCode, bandPowerupName } from '../lib/priority_bands';
@@ -515,6 +517,15 @@ export async function registerPluginPowerups(
         },
       ],
     },
+  });
+
+  // CorpusFiguresList Powerup - the "Figures" Rem of a book's notes, the first child of the
+  // notes' root, which holds the book's figure Rems. The tag is the CSS hook of its look.
+  await plugin.app.registerPowerup({
+    name: corpusFiguresListPowerupName,
+    code: corpusFiguresListPowerupCode,
+    description: 'Marks the "Figures" Rem of a book\'s notes: it holds the Rems that stand for the figures of your corpus provider.',
+    options: { slots: [] },
   });
 
   // CorpusFigureImages Powerup - the "Images" child of a figure Rem: the figure's images are
