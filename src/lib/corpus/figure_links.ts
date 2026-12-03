@@ -423,8 +423,7 @@ const FIGURE_ICON =
 /**
  * A pin to a figure Rem is drawn as a picture, not a pushpin. A reference container
  * carries the referenced Rem's tags in `data-rem-tags` (see registerPinReferenceCSS), so
- * the powerup's slug singles these pins out. The pin's own content is hidden and a glyph
- * drawn in its place; the container stays what is hovered and clicked.
+ * the powerup's slug singles these pins out. Only the mask of the pin's own icon is swapped.
  */
 export async function registerCorpusFigurePinCSS(plugin: ReactRNPlugin) {
   const pin = `[data-test="Rem Reference Container"][data-rem-reference-pin="true"][data-rem-reference-id][data-rem-tags~="${corpusFigurePowerupSlug}" i]`;
@@ -434,28 +433,19 @@ export async function registerCorpusFigurePinCSS(plugin: ReactRNPlugin) {
     ${pin} {
       border: none !important;
       padding: 0 !important;
-      margin: 0 1px 0 2px;
-      vertical-align: baseline;
-      cursor: pointer;
-      text-decoration: none !important;
     }
-    ${pin} > * {
-      display: none !important;
-    }
-    /* The icon is a mask, so it takes its colour from the theme's accent (light and dark alike). */
-    ${pin}::after {
-      content: '';
-      display: inline-block;
-      width: 1.05em;
-      height: 1.05em;
-      vertical-align: -0.18em;
-      background-color: var(--rn-clr-border-accent, #3B82F6);
-      -webkit-mask: url("${FIGURE_ICON}") center / contain no-repeat;
-      mask: url("${FIGURE_ICON}") center / contain no-repeat;
+    /* RemNote draws a pin as a span masked with its pushpin (.rem-reference__pin, the mask set
+       inline). Only that mask and its colour are swapped: the pin's own elements stay as they
+       are, so it is hovered, clicked and focused like any other pin. As a mask, the icon takes
+       the theme's accent in light and dark alike. */
+    ${pin} .rem-reference__pin {
+      -webkit-mask-image: url("${FIGURE_ICON}") !important;
+      mask-image: url("${FIGURE_ICON}") !important;
+      background-color: var(--rn-clr-border-accent, #3B82F6) !important;
       opacity: 0.85;
       transition: opacity 0.12s, transform 0.12s;
     }
-    ${pin}:hover::after {
+    ${pin}:hover .rem-reference__pin {
       opacity: 1;
       transform: scale(1.12);
     }

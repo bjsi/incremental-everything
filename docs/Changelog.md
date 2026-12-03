@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.278 - December 2nd, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: a figure pin did nothing when hovered, and the figure did not show in RemNote's reference popup. The pin's picture icon was drawn over a hidden pin, which took the pin's own behaviour with it; now only the pushpin's drawing is swapped, so a figure pin is hovered, clicked and focused like any other pin. The figure's images are also registered for Rems with the CorpusFigure powerup, which is how RemNote decides to show a plugin's part of a reference preview.
+
+📖 [Corpus Provider → `figure-mentions`](Corpus-Provider.md#op-figure-mentions)
+
 ## v1.0.277 - December 2nd, 2026
 
 ### ✨ New
