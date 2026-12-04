@@ -30,6 +30,7 @@ import {
   takePrefetchedCandidate,
 } from '../lib/queue_prefetch';
 import { GetNextCardProbe, rescueEmptyQueueStart, resetEmptyQueueRescue } from '../lib/queue_empty_start';
+import { CARD_INFO_BAR_LIGHT_WIDGET } from '../lib/card_info_bar_dock';
 
 
 // Registered once globally — safe because all selectors are highly specific to the
@@ -315,7 +316,24 @@ function verifyPreviousDecision(plugin: ReactRNPlugin, queueInfo: QueueInfo) {
   }
 }
 
-export function registerCallbacks(plugin: ReactRNPlugin) {
+export function registerCallbacks(plugin: ReactRNPlugin, opts?: { superLight?: boolean }) {
+  registerPendingScrollListener(plugin);
+  // Super Light Mode (lib/super_light.ts): no GetNextCard callback and no queue
+  // widget are registered, so RemNote never asks this plugin for a card and the
+  // phone queue holds flashcards only.
+  if (opts?.superLight) {
+    // The one rule of the layout stylesheet that concerns flashcards: our bar above
+    // the Flashcard Repetition History plugin's, as outside the mode.
+    plugin.app.registerCSS(
+      queueLayoutFixId,
+      `.box-border.flex.flex-col:has(iframe[data-plugin-id="incremental-everything"][src*="widgetName=${CARD_INFO_BAR_LIGHT_WIDGET}&"])
+    .fade-in-first-load:has(iframe[data-plugin-id="flashcard-repetition-history"]) {
+    order: 1;
+  }`
+    );
+    return;
+  }
+
   plugin.app.registerCSS(queueLayoutFixId, QUEUE_LAYOUT_FIX_CSS);
   plugin.app.registerCSS(queueHideElementsId, QUEUE_HIDE_ELEMENTS_CSS);
 
@@ -517,7 +535,9 @@ export function registerCallbacks(plugin: ReactRNPlugin) {
       );
     }
   );
+}
 
+function registerPendingScrollListener(plugin: ReactRNPlugin) {
   // Pending-scroll listener. Runs in the main-process context, so the
   // polling and setTimeouts inside `consumePendingScrollRequest` survive
   // the widget iframe death caused by `setRemWindowTree` reorganizing the

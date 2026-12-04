@@ -44,6 +44,7 @@
 
 import { RNPlugin, RemId } from '@remnote/plugin-sdk';
 import { IncrementalRem } from './types';
+import { isSuperLightModeKnownActive } from '../super_light';
 
 /** Bump to invalidate every stored copy after a shape change. */
 export const INCREM_STORE_VERSION = 1;
@@ -100,6 +101,8 @@ let lastDirtyFlush = 0;
  * out not to be an IncRem is harmless — the next load only looks at tagged Rems.
  */
 export function markIncRemDirty(plugin: RNPlugin, remId: RemId): void {
+  // No stored copy to keep honest in Super Light Mode (lib/super_light.ts).
+  if (isSuperLightModeKnownActive()) return;
   pendingDirty.add(remId);
   markedSinceSnapshot.add(remId);
   if (dirtyFlushTimer) return;
@@ -239,4 +242,17 @@ export async function clearPersistedIncRems(plugin: RNPlugin): Promise<void> {
   await plugin.storage.setLocal(metaKey(kbId), null);
   await plugin.storage.setLocal(rowsKey(kbId), null);
   await plugin.storage.setLocal(dirtyKey(kbId), []);
+}
+
+/**
+ * Super Light Mode: drops the copy a run outside the mode left on this device
+ * (~8 MB). Looks at the small meta key first, so it costs one read once it is gone.
+ */
+export async function clearPersistedIncRemStore(plugin: RNPlugin): Promise<void> {
+  const kbId = await currentKbId(plugin);
+  if (!kbId) return;
+  const meta = await plugin.storage.getLocal<IncRemStoreMeta>(metaKey(kbId));
+  if (!meta) return;
+  await clearPersistedIncRems(plugin);
+  console.log(`[IncRem store] Super Light Mode: dropped the stored copy (${meta.count} IncRems).`);
 }

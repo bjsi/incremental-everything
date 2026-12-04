@@ -68,6 +68,8 @@ import { registerPluginHidingCSS, registerPdfHighlightCSS, registerClozeExtractC
 import { getIESetting } from '../lib/settings';
 import { StartupTaskBoard, waitForSessionFlag } from '../lib/startup_status';
 import { migrateIESettingsIfNeeded, settingIdsNeedingRegistration } from '../lib/settings_migration';
+import { resolveSuperLightMode } from '../lib/super_light';
+import { clearPersistedIncRemStore } from '../lib/incremental_rem/persistence';
 
 async function onActivate(plugin: ReactRNPlugin) {
   //Debug
@@ -77,7 +79,12 @@ async function onActivate(plugin: ReactRNPlugin) {
   console.log('Plugin.app methods:', Object.keys(plugin.app));
   console.log('Plugin.storage methods:', Object.keys(plugin.storage));
 
-  startStallMonitor(plugin);
+  // Decided first: Super Light Mode (lib/super_light.ts) settles what gets
+  // registered below. `superLight` false leaves this function exactly as it was.
+  const superLight = (await resolveSuperLightMode(plugin)).active;
+
+  // A timer and a bridge probe every few seconds, for stall reports nobody reads on a phone.
+  if (!superLight) startStallMonitor(plugin);
   (window as any).__plugin = plugin;
   registerJumpToRemHelper(plugin);
 
@@ -130,60 +137,77 @@ async function onActivate(plugin: ReactRNPlugin) {
     await registerHideInQueueLegacyPowerups(plugin);
   }
 
-  registerEventListeners(plugin, resetSessionItemCounter);
+  registerEventListeners(plugin, resetSessionItemCounter, { superLight });
 
-  registerIncrementalRemTracker(plugin);
+  registerIncrementalRemTracker(plugin, { superLight });
   registerNoticeHost(plugin);
-  // A full load was measured at 29s; the deadline only has to catch a load that died.
-  const incRemSettled = startup.track(
-    'incRemCache',
-    waitForSessionFlag(plugin, 'inc_rem_cache_fully_loaded', { timeoutMs: 15 * 60 * 1000 })
-  );
+  let incRemSettled: Promise<void>;
+  if (superLight) {
+    // No IncRem cache in Super Light Mode. The copy an earlier run stored on this
+    // device (~8 MB) is of no use any more; a later run out of the mode reads cold.
+    incRemSettled = Promise.resolve();
+    startup.settle('incRemCache', 'skipped');
+    void clearPersistedIncRemStore(plugin).catch((err) =>
+      console.warn('[SuperLight] could not clear the stored IncRem copy:', err)
+    );
+  } else {
+    // A full load was measured at 29s; the deadline only has to catch a load that died.
+    incRemSettled = startup.track(
+      'incRemCache',
+      waitForSessionFlag(plugin, 'inc_rem_cache_fully_loaded', { timeoutMs: 15 * 60 * 1000 })
+    );
+  }
 
-  // Fire-and-forget: clear synced graph-data entries whose Priority Review
-  // Document graph Rem was deleted. Errors are logged inside the helper and
-  // must not block activation.
-  void cleanupOrphanedReviewGraphs(plugin);
+  if (!superLight) {
+    // Fire-and-forget: clear synced graph-data entries whose Priority Review
+    // Document graph Rem was deleted. Errors are logged inside the helper and
+    // must not block activation.
+    void cleanupOrphanedReviewGraphs(plugin);
 
-  // Fire-and-forget: split the authoritative-aggregates key into one shard per
-  // knowledge base, compacting the legacy array shape on the way through. Needs
-  // no card/rem enumeration, so it works while those APIs are unavailable. Costs
-  // one read per session once the legacy key is drained.
-  void migrateAuthoritativeAggregatesToShards(plugin);
+    // Fire-and-forget: split the authoritative-aggregates key into one shard per
+    // knowledge base, compacting the legacy array shape on the way through. Needs
+    // no card/rem enumeration, so it works while those APIs are unavailable. Costs
+    // one read per session once the legacy key is drained.
+    void migrateAuthoritativeAggregatesToShards(plugin);
+  }
 
-  registerCallbacks(plugin);
-  // Keeps the GetNextCard prefetch's no-IncRem-timer gate live. Must run in the
-  // index widget: plugin.track subscriptions belong to the realm that owns the
-  // callback, and this is the same realm registerCallbacks runs in.
-  registerPrefetchTrackers(plugin);
-  // Long-polls the local Logos helper while the Logos Bridge setting is on.
-  registerLogosBridge(plugin);
-  // Long-polls the local media-bridge helper while its setting is on, and stores
-  // in RemNote the images outside tools wrote as links to it (lib/bridge/media_bridge.ts).
-  registerMediaBridge(plugin);
-  // Answers card-priority and card-video requests from other plugins
-  // (docs/Priority-Bridge-for-Other-Plugins.md). Card videos first: the
-  // priority bridge announces `ready`, on which clients resend both.
-  registerExternalCardVideoBridge(plugin);
-  registerExternalMediaBridge(plugin);
-  registerExternalSessionBridge(plugin);
-  registerExternalPriorityBridge(plugin);
-  // Publishes this window's open PDFs/articles so a command run in another
-  // RemNote window can find them.
-  registerWindowSourcesPresence(plugin);
-  // Opens a source another window asks this one to show.
-  void registerOpenInWindowListener(plugin, startFollowingQueueSources);
-  // Closes a document's pane here once the window it was sent to has it open.
-  registerSendToWindowWatcher(plugin);
-  // Shows the sources of the queue's cards in the window that asks to follow it.
-  void registerFollowQueueSources(plugin);
-  await registerWidgets(plugin);
+  // In Super Light Mode no GetNextCard callback is registered, so no Incremental
+  // Rem enters the queue; only the pending-scroll listener remains.
+  registerCallbacks(plugin, { superLight });
+  if (!superLight) {
+    // Keeps the GetNextCard prefetch's no-IncRem-timer gate live. Must run in the
+    // index widget: plugin.track subscriptions belong to the realm that owns the
+    // callback, and this is the same realm registerCallbacks runs in.
+    registerPrefetchTrackers(plugin);
+    // Long-polls the local Logos helper while the Logos Bridge setting is on.
+    registerLogosBridge(plugin);
+    // Long-polls the local media-bridge helper while its setting is on, and stores
+    // in RemNote the images outside tools wrote as links to it (lib/bridge/media_bridge.ts).
+    registerMediaBridge(plugin);
+    // Answers card-priority and card-video requests from other plugins
+    // (docs/Priority-Bridge-for-Other-Plugins.md). Card videos first: the
+    // priority bridge announces `ready`, on which clients resend both.
+    registerExternalCardVideoBridge(plugin);
+    registerExternalMediaBridge(plugin);
+    registerExternalSessionBridge(plugin);
+    registerExternalPriorityBridge(plugin);
+    // Publishes this window's open PDFs/articles so a command run in another
+    // RemNote window can find them.
+    registerWindowSourcesPresence(plugin);
+    // Opens a source another window asks this one to show.
+    void registerOpenInWindowListener(plugin, startFollowingQueueSources);
+    // Closes a document's pane here once the window it was sent to has it open.
+    registerSendToWindowWatcher(plugin);
+    // Shows the sources of the queue's cards in the window that asks to follow it.
+    void registerFollowQueueSources(plugin);
+  }
+  await registerWidgets(plugin, { superLight });
   // The review timer's floating bar over RemNote's video page.
   registerVideoReviewBar(plugin);
   // Audio Playlist: its commands, and keeping its floating player open while wanted.
   registerAudioPlaylist(plugin);
-  // The Extract Editor over a queue card closes when that card goes.
-  registerExtractEditorHost(plugin);
+  // The Extract Editor over a queue card closes when that card goes: IncRem cards only.
+  if (!superLight) registerExtractEditorHost(plugin);
   // Runs Cycle Image Size's presses, and what its popup and floating widget ask for.
   registerImageSizeSession(plugin);
   // Copies a running Editor Review Timer to disk; offers back what a crash lost.
@@ -198,7 +222,10 @@ async function onActivate(plugin: ReactRNPlugin) {
   // the persisted local flag itself to decide whether to draw the marker borders.
   // The priority colour map saved by the last run, so badges and bands colour on
   // the unified scale before this run's caches are warm (lib/priority_color_scale).
-  await restorePriorityColorScale(plugin);
+  // Super Light Mode shows absolute priorities only: with no map published, every
+  // badge and band falls back to the absolute scale, and no "top x%" is shown.
+  if (superLight) await plugin.storage.setSession(priorityColorScaleKey, null);
+  else await restorePriorityColorScale(plugin);
 
   plugin.track(async (rp) => {
     await rp.storage.getSession(pdfHighlightBordersReloadKey); // reactive trigger
@@ -217,11 +244,14 @@ async function onActivate(plugin: ReactRNPlugin) {
   });
 
   // cluster_extra_detail draws the tested Card Cluster member's Extra Card Details and
-  // asks for RemNote's own block (the loaded member's) to be hidden meanwhile.
-  plugin.track(async (rp) => {
-    const override = await rp.storage.getSession<boolean>(clusterExtraDetailOverrideKey);
-    await registerClusterExtraDetailCss(plugin, override);
-  });
+  // asks for RemNote's own block (the loaded member's) to be hidden meanwhile. The
+  // widget is not registered in Super Light Mode (register/widgets.ts).
+  if (!superLight) {
+    plugin.track(async (rp) => {
+      const override = await rp.storage.getSession<boolean>(clusterExtraDetailOverrideKey);
+      await registerClusterExtraDetailCss(plugin, override);
+    });
+  }
 
   // The pinned Editor Review Timer sits where RemNote draws its sticky headers, so
   // they are moved below it by the height the timer reports (lib/editor_review_timer_sticky).
@@ -234,7 +264,15 @@ async function onActivate(plugin: ReactRNPlugin) {
   // priority distribution, which is only known once the caches are warm — well
   // after activation. This re-registers both badge stylesheets whenever that
   // mapping should be recomputed (cache load below, or a badge refresh).
-  plugin.track(async (rp) => {
+  //
+  // Super Light Mode has no caches to rank against: the stylesheets are registered
+  // once, on the absolute scale.
+  if (superLight) {
+    await registerTableBandBadgeCSS(plugin);
+    await registerHighlightBandBadgeCSS(plugin);
+    startup.settle('priorityBands', 'skipped');
+  }
+  if (!superLight) plugin.track(async (rp) => {
     const reloadStamp = await rp.storage.getSession(priorityBandColorsReloadKey); // reactive trigger
     // Through `plugin`, not `rp`: cache warmth is recorded here, not subscribed
     // to — each cache load bumps the reload key itself once it is warm.
@@ -265,13 +303,14 @@ async function onActivate(plugin: ReactRNPlugin) {
   await registerAiNoteCSS(plugin);
   await registerIgnoreTagCSS(plugin);
   // Descendants of #cloze-extract / #ignore Rems; kept current by the listeners
-  // in lib/tag_subtree_css. Not awaited: it walks the open panes.
-  void refreshTagSubtreeCSS(plugin);
+  // in lib/tag_subtree_css. Not awaited: it walks the open panes, reading every
+  // descendant of each, which Super Light Mode does not do.
+  if (!superLight) void refreshTagSubtreeCSS(plugin);
   await registerHasImageCSS(plugin);
   await registerPinReferenceCSS(plugin);
   await registerCorpusFigurePinCSS(plugin);
   await registerFigureImagesLine(plugin);
-  void ensureFigureImagesRems(plugin);
+  if (!superLight) void ensureFigureImagesRems(plugin);
 
   await registerCommands(plugin);
   // Upscale image / Read aloud: registered only while the Local Media Bridge setting is on.
@@ -293,7 +332,7 @@ async function onActivate(plugin: ReactRNPlugin) {
   await registerMenus(plugin);
 
   // Answers the Chrome companion extension when it runs in this frame; idle otherwise.
-  startCompanionListener(plugin);
+  if (!superLight) startCompanionListener(plugin);
 
   // Mobile and Web Browser Light Mode Features
   await handleMobileDetectionOnStartup(plugin);
@@ -366,11 +405,14 @@ async function onActivate(plugin: ReactRNPlugin) {
   // place. Deferred and deliberately not awaited: it ends in a modal and a KB-wide
   // scan, neither of which belongs on the activation path. It is a no-op unless
   // the setting actually changed since the last launch of this KB.
-  setTimeout(() => {
-    checkFlashcardPrioritisationOptOut(plugin).catch((err) =>
-      console.warn('Flashcard prioritisation opt-out check failed', err)
-    );
-  }, 8000);
+  // Not in Super Light Mode: the device that has the setting changed deals with it.
+  if (!superLight) {
+    setTimeout(() => {
+      checkFlashcardPrioritisationOptOut(plugin).catch((err) =>
+        console.warn('Flashcard prioritisation opt-out check failed', err)
+      );
+    }, 8000);
+  }
 
   // Offers to move card priorities out of the VISIBLE Priority slot, whose
   // property child makes RemNote render "Priority — 31" in place of a table
@@ -399,7 +441,7 @@ async function onActivate(plugin: ReactRNPlugin) {
   // bumps. Two paths never get there: an IncRem cache with no IncRems (which
   // bumps nothing) finishing after the card cache, and a registration that
   // threw. Bump once more for those; if even that run does not settle it, say so.
-  void Promise.all([cardCacheSettled, incRemSettled]).then(async () => {
+  if (!superLight) void Promise.all([cardCacheSettled, incRemSettled]).then(async () => {
     const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     await sleep(5000);
     if (startup.get('priorityBands') !== 'running') return;

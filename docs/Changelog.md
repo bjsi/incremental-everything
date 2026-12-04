@@ -2,6 +2,18 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.293 - December 4th, 2026
+
+### 🚀 New
+
+**Super Light Mode on Phones**: a new Performance setting for a large knowledge base whose phone app restarts in the flashcard queue. With it on, the plugin on a phone keeps no cache, does no work when a queue opens or closes, and puts no Incremental Rems in the queue: the phone queue is for flashcards only. Making Rems incremental, setting priorities and rescheduling in the editor work as before, and priorities show as absolute values. It is off by default and takes effect after a reload. Tablets and computers are not affected; *Super Light Mode on This Device*, in the same group, turns it on or off for one device, which is also how to try it on a computer.
+
+📖 [Full Mode vs Light Mode → Super Light Mode](Full-Mode-x-Light-Mode.md#super-light-mode)
+
+### ✨ Improved
+
+**Document queues**: opening the queue of a large document now asks RemNote for its sources, tags and references a few Rems at a time instead of all at once, which holds much less memory while the queue starts.
+
 ## v1.0.292 - December 3rd, 2026
 
 ### 🚀 New

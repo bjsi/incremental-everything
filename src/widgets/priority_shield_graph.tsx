@@ -1,5 +1,6 @@
 import { renderWidget, usePlugin, useRunAsync, useTrackerPlugin } from '@remnote/plugin-sdk';
 import { withHoverTips } from '../components/HoverTipLayer';
+import { withSuperLightGuard } from '../components/SuperLightGuard';
 import {
   ComposedChart,
   Area,
@@ -904,4 +905,4 @@ function PriorityShieldGraph() {
   );
 }
 
-renderWidget(withHoverTips(PriorityShieldGraph));
+renderWidget(withHoverTips(withSuperLightGuard(PriorityShieldGraph, 'Priority Shield history')));

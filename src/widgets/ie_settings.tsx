@@ -7,6 +7,7 @@ import {
   speedCalibrationMarginSecondsId,
   speedCalibrationPeriodId,
   speedColorModeId,
+  superLightModeOnPhonesId,
 } from '../lib/consts';
 import {
   CALIBRATION_PERIOD_LABELS,
@@ -35,6 +36,16 @@ import {
   SettingRequirement,
 } from '../lib/settings';
 import { getCorpusStatus } from '../lib/corpus';
+import {
+  SuperLightDeviceOverride,
+  SuperLightStatus,
+  decideSuperLightForDevice,
+  describeSuperLightStatus,
+  getSuperLightDeviceOverride,
+  getSuperLightStatus,
+  normalizeDeviceOverride,
+  setSuperLightDeviceOverride,
+} from '../lib/super_light';
 
 /**
  * The IE Settings popup: every setting the plugin owns, grouped and layered,
@@ -306,6 +317,93 @@ function SettingRow({ id, spec, value, onChange, hiddenDependents }: RowProps) {
           {dep.ids.map((depId) => IE_SETTINGS_SCHEMA[depId].title).join(' and ')}.
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Super Light Mode for THIS device (lib/super_light.ts), under the Performance
+ * setting it belongs to. Stored locally, so it is not a row of the synced schema:
+ * "Always" tries the mode on a computer, "Never" keeps one phone out of it.
+ */
+function SuperLightDeviceRow({ settingOn }: { settingOn: boolean }) {
+  const plugin = usePlugin();
+  const [running, setRunning] = useState<SuperLightStatus | null>(null);
+  const [override, setOverride] = useState<SuperLightDeviceOverride>('auto');
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([getSuperLightStatus(plugin), getSuperLightDeviceOverride(plugin)]).then(
+      ([status, stored]) => {
+        if (cancelled) return;
+        setRunning(status);
+        setOverride(stored);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [plugin]);
+
+  if (!running) return null;
+  const next = decideSuperLightForDevice(running, settingOn, override);
+  const small: CSSProperties = { fontSize: 12, lineHeight: 1.55, color: 'var(--rn-clr-content-secondary, #475569)' };
+
+  return (
+    <div
+      style={{
+        padding: '12px 0',
+        borderBottom: '1px solid var(--rn-clr-background-tertiary, #f1f5f9)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 13, fontWeight: 600 }}>Super Light Mode on This Device</span>
+        <Badge tone="neutral">needs reload</Badge>
+        <Badge tone="neutral">this device</Badge>
+        {override !== 'auto' && <Badge tone="neutral">modified</Badge>}
+      </div>
+      <div style={small}>
+        Auto follows the setting above: on when it is on and this device is a phone. Always turns the
+        mode on here whatever the device, which is how to try it on a computer. Never keeps this device
+        out of it.
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <select
+          value={override}
+          onChange={(e) => {
+            const value = normalizeDeviceOverride(e.target.value);
+            setOverride(value);
+            void setSuperLightDeviceOverride(plugin, value);
+          }}
+          style={{
+            fontSize: 12,
+            padding: '4px 8px',
+            borderRadius: 6,
+            border: '1px solid var(--rn-clr-border-primary, #cbd5e1)',
+            backgroundColor: 'var(--rn-clr-background-primary, #fff)',
+            color: 'var(--rn-clr-content-primary, #0f172a)',
+            minWidth: 220,
+            cursor: 'pointer',
+          }}
+        >
+          <option value="auto">Auto (phones only)</option>
+          <option value="always">Always on this device</option>
+          <option value="never">Never on this device</option>
+        </select>
+      </div>
+      <div style={small}>
+        <strong>Now:</strong> {describeSuperLightStatus(running)} Detected: {running.os},{' '}
+        {running.phone ? 'a phone' : 'not a phone'}.
+      </div>
+      {next.active !== running.active && (
+        <div style={{ ...small, color: '#b45309' }}>
+          <strong>After a reload:</strong> {describeSuperLightStatus(next)} Reload RemNote for it to take
+          effect.
+        </div>
+      )}
     </div>
   );
 }
@@ -661,6 +759,9 @@ export function IESettingsWidget() {
                         : `${titles.join(', ')}: ${titles.length === 1 ? 'appears' : 'appear'} ${REQUIREMENT_NOTES[need].replace(/^appear /, '')}.`}
                     </div>
                   ))}
+                {group === 'performance' && !query && (
+                  <SuperLightDeviceRow settingOn={!!values[superLightModeOnPhonesId]} />
+                )}
                 {group === 'queueDashboard' && values[speedColorModeId] === 'calibrated' && (
                   <SpeedCalibrationReadout
                     period={values[speedCalibrationPeriodId]}

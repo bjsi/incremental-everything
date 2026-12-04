@@ -1,6 +1,7 @@
 import React from 'react';
 import { percentileToHslColor } from '../lib/utils';
 import { priorityColor, priorityScalePercentile, usePriorityColorScale } from './priorityColor';
+import { useSuperLightMode } from './useSuperLightMode';
 
 interface PriorityBadgeProps {
   priority: number;
@@ -15,14 +16,18 @@ export function PriorityBadge({ priority, percentile, compact = false, useAbsolu
   // The colour is the priority's place on the unified IncRems + cards scale, the
   // same for every badge in the plugin (lib/priority_color_scale). Until a map
   // exists: the caller's percentile, the absolute value, or gray.
+  //
+  // Super Light Mode shows absolute priorities only: there is never a map there, and
+  // a percentile the caller still passes is neither coloured by nor named.
+  const superLight = useSuperLightMode();
   const scale = usePriorityColorScale();
-  const bgColor = scale
+  const bgColor = scale && !superLight
     ? priorityColor(scale, priority)
-    : useAbsoluteColoring
+    : useAbsoluteColoring || superLight
       ? percentileToHslColor(priority)
       : (percentile !== undefined ? percentileToHslColor(percentile) : '#6b7280');
   // The hover text names the same scale the colour comes from.
-  const shown = scale ? priorityScalePercentile(scale, priority) : percentile;
+  const shown = superLight ? undefined : scale ? priorityScalePercentile(scale, priority) : percentile;
   const title = `Priority: ${priority}${shown !== undefined ? ` (top ${shown}%${scale ? ' of IncRems and cards' : ''})` : ''}`;
 
   const isBoldNumber = isCardPriority && (source === 'manual' || source === 'incremental');

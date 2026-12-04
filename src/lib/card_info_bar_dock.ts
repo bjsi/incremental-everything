@@ -40,7 +40,13 @@ import { cardInfoBarDockCssId, cardInfoBarHeightKey } from './consts';
    card. The height comes from the widget itself (cardInfoBarHeightKey), because CSS
    cannot read an element's height. */
 
-const IFRAME = 'iframe[data-plugin-id="incremental-everything"][src*="widgetName=card_info_bar&"]';
+/** The slim bar of Super Light Mode (widgets/card_info_bar_light.tsx), registered in the full one's place. */
+export const CARD_INFO_BAR_LIGHT_WIDGET = 'card_info_bar_light';
+// Either bar; only one of the two is ever registered. `:is()` takes the specificity
+// of one attribute selector, the same as the single name it replaced.
+const IFRAME =
+  'iframe[data-plugin-id="incremental-everything"]' +
+  `:is([src*="widgetName=card_info_bar&"], [src*="widgetName=${CARD_INFO_BAR_LIGHT_WIDGET}&"])`;
 // The innermost widget wrapper that holds our iframe.
 const WRAPPER = `.fade-in-first-load:has(${IFRAME}):not(:has(.fade-in-first-load ${IFRAME}))`;
 const ROOT = `.spacedRepetition:has(> .queue-beautiful-scroll-surface ${IFRAME})`;

@@ -8,6 +8,7 @@ import {
   persistIncRemStore,
   snapshotIncRemDirtySet,
 } from './persistence';
+import { isSuperLightMode } from '../super_light';
 
 /**
  * The only fields queue item selection actually uses. See
@@ -42,11 +43,17 @@ const toSlim = (r: IncrementalRem): SlimIncRem => ({
  * `history` field of an entry already present. None of the three slim fields can
  * change there, so its inlined write (kept inline to avoid an import cycle)
  * stays correct.
+ *
+ * SUPER LIGHT MODE (lib/super_light.ts) keeps no IncRem cache. Every writer in this
+ * file returns before reading or writing it, so a caller that has just written a Rem
+ * (a review job, a priority save) simply skips the cache step: the Rem's own slots
+ * are the only copy, and readers there go to the Rem.
  */
 export async function writeIncRemCaches(
   plugin: RNPlugin,
   allRems: IncrementalRem[]
 ): Promise<void> {
+  if (await isSuperLightMode(plugin)) return;
   await Promise.all([
     plugin.storage.setSession(allIncrementalRemKey, allRems),
     plugin.storage.setSession(allIncrementalRemSlimKey, allRems.map(toSlim)),
@@ -103,6 +110,7 @@ export async function updateIncrementalRemCache(
   plugin: RNPlugin,
   updatedIncRem: IncrementalRem
 ): Promise<void> {
+  if (await isSuperLightMode(plugin)) return;
   const allRems: IncrementalRem[] =
     (await plugin.storage.getSession(allIncrementalRemKey)) || [];
   const updatedAllRems = allRems
@@ -125,6 +133,7 @@ export async function applyIncRemCacheChanges(
   changes: Map<string, IncrementalRem | null>
 ): Promise<void> {
   if (changes.size === 0) return;
+  if (await isSuperLightMode(plugin)) return;
   const allRems: IncrementalRem[] =
     (await plugin.storage.getSession(allIncrementalRemKey)) || [];
   const upserts = [...changes.values()].filter((r): r is IncrementalRem => r !== null);
@@ -153,6 +162,7 @@ export async function removeIncrementalRemCache(
   plugin: RNPlugin,
   remId: string
 ): Promise<void> {
+  if (await isSuperLightMode(plugin)) return;
   const allRems: IncrementalRem[] =
     (await plugin.storage.getSession(allIncrementalRemKey)) || [];
   const updatedAllRems = allRems.filter((r) => r.remId !== remId);
@@ -327,6 +337,11 @@ export async function loadIncrementalRemCache(
   plugin: ReactRNPlugin,
   opts?: { forceCold?: boolean }
 ): Promise<IncrementalRem[]> {
+  if (await isSuperLightMode(plugin)) {
+    // Guard for every caller (the tracker, the reload key, debug commands).
+    console.log('[IncRem Cache] Super Light Mode: no IncRem cache on this device.');
+    return [];
+  }
   console.log('[IncRem Cache] Loading started...' + (opts?.forceCold ? ' (FORCED COLD)' : ''));
   // Taken before anything is read, so a change made while the load runs is newer
   // than syncedAt and gets re-read next time.

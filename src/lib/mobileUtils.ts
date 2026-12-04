@@ -2,6 +2,7 @@ import { RNPlugin, Platform } from '@remnote/plugin-sdk';
 import { alwaysUseLightModeOnMobileId, lastDetectedOSKey, isMobileDeviceKey, alwaysUseLightModeOnWebId, isWebPlatformKey, lastDetectedPlatformKey } from './consts';
 import { getPerformanceMode, isLightPerformanceMode } from './utils';
 import { getIESetting } from './settings';
+import { getSuperLightStatus, isSuperLightMode } from './super_light';
 
 /**
  * Get the operating system name
@@ -80,6 +81,12 @@ export function getFriendlyPlatformName(platform: Platform): string {
  * This is the key function - use this everywhere instead of just checking performanceMode setting
  */
 export async function shouldUseLightMode(plugin: RNPlugin): Promise<boolean> {
+  // Super Light Mode is Light Mode and more, so every Light gate holds in it.
+  // Answered from memory once this frame knows the mode.
+  if (await isSuperLightMode(plugin)) {
+    return true;
+  }
+
   // If setting is already light, return true
   if (await isLightPerformanceMode(plugin)) {
     return true;
@@ -149,15 +156,27 @@ export async function handleMobileDetectionOnStartup(plugin: RNPlugin): Promise<
   // Determine effective mode
   const effectiveMode = await getEffectivePerformanceMode(plugin);
   
-  if (isMobile) {
+  const superLight = await getSuperLightStatus(plugin);
+  // On a phone that could use it: where Super Light Mode is turned on.
+  const superLightHint =
+    superLight.phone && superLight.reason === 'setting-off'
+      ? ' If the app restarts in the queue, try Super Light Mode on Phones (Settings → Performance).'
+      : '';
+
+  if (superLight.active) {
+    // ===== SUPER LIGHT MODE (lib/super_light.ts) =====
+    await plugin.app.toast(
+      `🪶 ${friendlyOSName}: Super Light Mode. The queue is for flashcards only; Incremental Rems are reviewed on the computer.`
+    );
+  } else if (isMobile) {
     // ===== MOBILE DEVICE =====
     
     if (alwaysUseLightOnMobile !== false) { // true or undefined (default true)
       // Will use light mode regardless of setting
       if (performanceModeSetting === 'full') {
-        await plugin.app.toast(`📱 ${friendlyOSName} detected: using Light Mode (Full Mode disabled on mobile for stability)`);
+        await plugin.app.toast(`📱 ${friendlyOSName} detected: using Light Mode (Full Mode disabled on mobile for stability).${superLightHint}`);
       } else {
-        await plugin.app.toast(`📱 ${friendlyOSName} detected: running in Light Mode`);
+        await plugin.app.toast(`📱 ${friendlyOSName} detected: running in Light Mode.${superLightHint}`);
       }
     } else {
       // User disabled auto-switch - warn them if in full mode

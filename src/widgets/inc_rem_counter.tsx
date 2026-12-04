@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { allIncrementalRemSlimKey, currentDocumentIdKey, popupDocumentIdKey, powerupCode } from '../lib/consts';
 import type { SlimIncRem } from '../lib/incremental_rem/cache';
 import { buildDocumentScope } from '../lib/scope_helpers';
+import { isSuperLightMode } from '../lib/super_light';
 import { generateAndStoreGraphData } from '../lib/priority_graph_data';
 import { PriorityDistributionGraphComponent } from './priority_distribution_graph';
 import { LocalVideoEditorPlayer } from '../components/LocalVideoEditorPlayer';
@@ -21,6 +22,10 @@ function IncRemCounter() {
   const counterData = useTrackerPlugin(
     async (rp) => {
       try {
+        // Super Light Mode keeps no IncRem cache to count from, and reading every
+        // descendant of each document opened is what the mode avoids.
+        if (await isSuperLightMode(rp)) return { due: 0, total: 0, documentId: null };
+
         await rp.storage.getSession(currentDocumentIdKey);
 
         const ctx = await rp.widget.getWidgetContext<WidgetLocation.DocumentBelowTitle>();

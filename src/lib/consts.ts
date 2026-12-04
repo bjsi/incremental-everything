@@ -682,6 +682,14 @@ export const alwaysUseLightModeOnMobileId = 'always-use-light-mode-on-mobile';
 export const lastDetectedOSKey = 'last-detected-os';
 export const isMobileDeviceKey = 'is-mobile-device'; // Stores whether current device is mobile
 
+// --- Super Light Mode (lib/super_light.ts) ---
+// Synced setting: use Super Light Mode on phones.
+export const superLightModeOnPhonesId = 'super-light-mode-on-phones';
+// Local key, per device: 'auto' | 'always' | 'never'. Overrides the setting on this device.
+export const superLightDeviceOverrideKey = 'super-light-device-override';
+// Session key: what the index resolved at activation ({ active, reason, os, phone }).
+export const superLightStatusKey = 'super-light-status';
+
 // Web Platform Detection
 export const alwaysUseLightModeOnWebId = 'alwaysUseLightModeOnWeb';
 export const isWebPlatformKey = 'isWebPlatform';

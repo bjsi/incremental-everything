@@ -119,6 +119,12 @@ import {
   getFriendlyPlatformName,
   handleMobileDetectionOnStartup,
 } from '../lib/mobileUtils';
+import {
+  computeSuperLightStatus,
+  describeSuperLightStatus,
+  getSuperLightDeviceOverride,
+  getSuperLightStatus,
+} from '../lib/super_light';
 import { handleQuickPriorityChange } from '../lib/quick_priority';
 import {
   removeAllCardPriorityTags,
@@ -3010,9 +3016,24 @@ export async function registerCommands(plugin: ReactRNPlugin) {
       console.log(`║   Effective Mode: ${effective.padEnd(26)} ║`);
       console.log('╚═══════════════════════════════════════════════╝');
 
+      // Super Light Mode (lib/super_light.ts): this run's, and what a reload would give.
+      const superLightNow = await getSuperLightStatus(plugin);
+      const superLightNext = await computeSuperLightStatus(plugin);
+      const shortSide = Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0);
+      console.log(
+        `Super Light Mode: ${describeSuperLightStatus(superLightNow)} ` +
+          `(phone: ${superLightNow.phone ? 'yes' : 'no'}, screen short side ${shortSide}px, ` +
+          `device choice: ${await getSuperLightDeviceOverride(plugin)})` +
+          (superLightNext.active !== superLightNow.active
+            ? ` After a reload: ${describeSuperLightStatus(superLightNext)}`
+            : '')
+      );
+
       // Show concise toast
       await plugin.app.toast(
-        `${isWeb ? '🌐' : isMobile ? '📱' : '💻'} ${friendlyPlatform} on ${friendlyOS} → ${effective.toUpperCase()} MODE`
+        `${isWeb ? '🌐' : isMobile ? '📱' : '💻'} ${friendlyPlatform} on ${friendlyOS} → ` +
+          `${superLightNow.active ? 'SUPER LIGHT' : effective.toUpperCase()} MODE` +
+          ` (${superLightNow.phone ? 'phone' : 'not a phone'}, short side ${shortSide}px)`
       );
 
       // Optionally, trigger the full startup detection to see the startup toast

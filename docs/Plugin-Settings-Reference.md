@@ -38,6 +38,8 @@ Open the popup with the command **`Incremental RemNote: Settings`** (quick code 
 | **[Performance Mode](Full-Mode-x-Light-Mode.md)** | Dropdown | `Light` | Choose between *Full* (all features, high resource use — best on Desktop App) and *Light* (faster, no relative priority/shield). The background pretagging and caching pass this used to start now also requires *Enable Flashcard Prioritisation*; with that off, Full mode no longer tags anything across your knowledge base. |
 | **Always Use Light Mode on Mobile** | Boolean | `true` | Auto-switches to Light mode on iOS/Android to prevent crashes and improve performance. |
 | **Always Use Light Mode on Web Browser** | Boolean | `true` | Auto-switches to Light mode on web browsers where Full mode can be slow or unstable. |
+| **[Super Light Mode on Phones](Full-Mode-x-Light-Mode.md#super-light-mode)** | Boolean | `false` | On a phone: no cache of any kind, no work when a queue opens or closes, and no Incremental Rems in the queue, which is then for flashcards only. The editor works as before and priorities show as absolute values. For a large knowledge base whose phone app restarts in the queue. Needs a reload. Tablets and computers are not affected. |
+| **[Super Light Mode on This Device](Full-Mode-x-Light-Mode.md#super-light-mode)** | Dropdown | `Auto (phones only)` | Stored on the device, not synced. *Always* uses the mode here whatever the device (to try it on a computer); *Never* keeps this device out of it. Shows whether the mode is on now and what a reload would change. Needs a reload. |
 
 ---
 

@@ -1,6 +1,7 @@
 import { RNPlugin, RemId, PluginRem, BuiltInPowerupCodes, RichTextElementRemInterface } from '@remnote/plugin-sdk';
 import { allIncrementalRemKey, allCardPriorityInfoKey, powerupCode, nextRepDateSlotCode } from './consts';
 import { getPowerupSlotByCodeSafe } from './powerup_slot_compat';
+import { createConcurrencyGate } from './concurrency_gate';
 import type { CardPriorityInfo } from './card_priority/types';
 
 /**
@@ -152,6 +153,18 @@ export async function buildDocumentScope(
 const SCOPE_EXPANSION_CONCURRENCY = 12;
 
 /**
+ * How many body Rems have their relationship calls in flight at once, over ALL the
+ * roots being expanded (four calls each, so 128 calls).
+ *
+ * This used to be one Promise.all over the whole body: a 20,000-Rem document put
+ * 80,000 calls on the plugin bridge at the same moment, each holding its request,
+ * its reply and their closures until the last one answered. The calls are answered
+ * one at a time by the host either way, so the bound costs no speed; it only keeps
+ * the backlog, and the memory held by it, flat.
+ */
+const SCOPE_FANOUT_CONCURRENCY = 32;
+
+/**
  * When true, the top-level build logs a per-mechanism card attribution breakdown
  * (which gathering rule contributes the marginal rems/cards). Temporary instrument
  * to decide how to tighten over-collection; flip off (or remove) once settled.
@@ -211,6 +224,9 @@ export async function buildComprehensiveScope(
   const topRem = await plugin.rem.findOne(scopeRemId);
   if (!topRem) return result;
 
+  // One gate for the whole build: the roots expanded side by side share it.
+  const fanOutGate = createConcurrencyGate(SCOPE_FANOUT_CONCURRENCY);
+
   // The folder queue can be enormous and is not part of RemNote's document
   // gathering rules, so include it once (for the top-level rem) as plain members
   // and never fan relationship calls over it.
@@ -262,9 +278,11 @@ export async function buildComprehensiveScope(
     });
 
     const discovered = new Set<RemId>();
+    // Claimed before the first await, so a root expanded side by side cannot take
+    // the same Rem while this one still waits at the gate.
+    for (const rem of body) fannedRems.add(rem._id);
     await Promise.all(
-      body.map(async rem => {
-        fannedRems.add(rem._id);
+      body.map(rem => fanOutGate(async () => {
         const [sources, tagged, referenced, referencing] = await Promise.all([
           rem.getSources().catch(() => []),
           rem.taggedRem().catch(() => []),
@@ -293,7 +311,7 @@ export async function buildComprehensiveScope(
             if (isTopRoot) backrefFromTopSet.add(ref._id);
           }
         }
-      })
+      }))
     );
 
     return [...discovered];
