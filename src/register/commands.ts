@@ -114,6 +114,7 @@ import {
   isMobileDevice,
   isWebPlatform,
   shouldUseLightMode,
+  computeShouldUseLightMode,
   getEffectivePerformanceMode,
   getFriendlyOSName,
   getFriendlyPlatformName,
@@ -3015,6 +3016,11 @@ export async function registerCommands(plugin: ReactRNPlugin) {
       console.log(`║   Should Use Light Mode: ${(shouldLight ? 'YES' : 'NO').padEnd(21)} ║`);
       console.log(`║   Effective Mode: ${effective.padEnd(26)} ║`);
       console.log('╚═══════════════════════════════════════════════╝');
+      // The mode is decided once per run (lib/mobileUtils resolveLightMode).
+      const lightAfterReload = await computeShouldUseLightMode(plugin);
+      if (lightAfterReload !== shouldLight) {
+        console.log(`After a reload: ${lightAfterReload ? 'light' : 'full'} mode.`);
+      }
 
       // Super Light Mode (lib/super_light.ts): this run's, and what a reload would give.
       const superLightNow = await getSuperLightStatus(plugin);

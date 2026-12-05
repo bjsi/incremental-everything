@@ -1405,6 +1405,7 @@ export const IE_SETTINGS_SCHEMA: Record<IESettingId, SettingSpec> = {
   [performanceModeId]: {
     kind: 'dropdown',
     group: 'performance',
+    reloadRequired: true,
     helpPath: 'Full-Mode-x-Light-Mode/',
     title: 'Performance Mode',
     description:
@@ -1418,6 +1419,7 @@ export const IE_SETTINGS_SCHEMA: Record<IESettingId, SettingSpec> = {
   [alwaysUseLightModeOnMobileId]: {
     kind: 'boolean',
     group: 'performance',
+    reloadRequired: true,
     title: 'Always Use Light Mode on Mobile',
     description:
       'Switches to Light performance mode on iOS and Android, preventing crashes and improving ' +
@@ -1426,6 +1428,7 @@ export const IE_SETTINGS_SCHEMA: Record<IESettingId, SettingSpec> = {
   [alwaysUseLightModeOnWebId]: {
     kind: 'boolean',
     group: 'performance',
+    reloadRequired: true,
     title: 'Always Use Light Mode on Web Browser',
     description:
       'Switches to Light performance mode in the browser, where Full mode can be slow or unstable. ' +

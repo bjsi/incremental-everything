@@ -7,7 +7,7 @@ import '../App.css';
 import { allCardPriorityInfoKey } from '../lib/consts';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
-import { handleMobileDetectionOnStartup, shouldUseLightMode } from '../lib/mobileUtils';
+import { handleMobileDetectionOnStartup, resolveLightMode } from '../lib/mobileUtils';
 import { refreshSourceUrlIndexIfDue } from '../lib/duplicate_source';
 import { startCompanionListener } from '../lib/companion';
 import { loadCardPriorityCache } from '../lib/card_priority/cache';
@@ -125,6 +125,10 @@ async function onActivate(plugin: ReactRNPlugin) {
   // read a setting, so it is awaited rather than fired and forgotten — it is a
   // few dozen reads of already-loaded values. No-ops once completed.
   await migrateIESettingsIfNeeded(plugin);
+
+  // Light or Full, decided once for this run and published for the other frames
+  // (lib/mobileUtils). After the settings are readable, before any listener asks.
+  const useLightMode = await resolveLightMode(plugin);
 
   // Hide-in-Queue legacy powerups (Hide in Queue, Remove from Queue, etc.) and
   // their commands are gated by a setting. They share powerup codes with the
@@ -342,7 +346,6 @@ async function onActivate(plugin: ReactRNPlugin) {
   // every untagged rem that owns a flashcard. Both the opt-in and light mode must
   // allow it — the opt-in because nothing consumes the cache when prioritisation
   // is off, light mode because the build itself is what light mode exists to avoid.
-  const useLightMode = await shouldUseLightMode(plugin);
   const mayBuildCardPriorityCache =
     !useLightMode && (await getIESetting(plugin, enableFlashcardPrioritisationId));
 

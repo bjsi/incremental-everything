@@ -689,6 +689,8 @@ export const superLightModeOnPhonesId = 'super-light-mode-on-phones';
 export const superLightDeviceOverrideKey = 'super-light-device-override';
 // Session key: what the index resolved at activation ({ active, reason, os, phone }).
 export const superLightStatusKey = 'super-light-status';
+/** Light or Full for this run, published by the index (lib/mobileUtils resolveLightMode). */
+export const lightModeStatusKey = 'light-mode-status';
 
 // Web Platform Detection
 export const alwaysUseLightModeOnWebId = 'alwaysUseLightModeOnWeb';

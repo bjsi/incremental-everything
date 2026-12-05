@@ -50,7 +50,7 @@ import { buildUnifiedRanking, unifiedPercentileAt, unifiedRankingFor } from '../
 import { getPendingCacheUpdate } from '../lib/card_priority/cache';
 import { PendingCardPriority, pendingCardPriorityFor } from '../lib/card_priority/pending_priority';
 import { reportCardInfoBarHeight } from '../lib/card_info_bar_dock';
-import { PERFORMANCE_MODE_LIGHT, calculateWeightedShield, formatStabilityDays, getRetrievabilityColor } from '../lib/utils';
+import { PERFORMANCE_MODE_FULL, PERFORMANCE_MODE_LIGHT, calculateWeightedShield, formatStabilityDays, getRetrievabilityColor } from '../lib/utils';
 import { getEffectivePerformanceMode } from '../lib/mobileUtils';
 import { PriorityBadge, WeightedShieldTooltip } from '../components';
 import { CardSchedulerLabel } from '../components/OtherSchedulers';
@@ -180,13 +180,16 @@ export function CardInfoBar() {
   ) ?? [];
 
   // The IncRem side of the Priority Shield, read only while it is on screen.
+  // Full Mode only: Light Mode shows no shield, so the ~8 MB IncRem list is not read
+  // for one there (it used to be, on every card, with the Priority Shield chosen).
+  const readsShieldInputs = showPriorityShield && effectiveMode === PERFORMANCE_MODE_FULL;
   const seenRemIds = useTrackerPlugin(
-    async (rp) => (showPriorityShield ? rp.storage.getSession<string[]>(seenRemInSessionKey) : undefined),
-    [showPriorityShield]
+    async (rp) => (readsShieldInputs ? rp.storage.getSession<string[]>(seenRemInSessionKey) : undefined),
+    [readsShieldInputs]
   ) ?? EMPTY_IDS;
   const allIncRemsRaw = useTrackerPlugin(
-    async (rp) => (showPriorityShield ? (await rp.storage.getSession<IncrementalRem[]>(allIncrementalRemKey)) ?? EMPTY_INCREMS : undefined),
-    [showPriorityShield]
+    async (rp) => (readsShieldInputs ? (await rp.storage.getSession<IncrementalRem[]>(allIncrementalRemKey)) ?? EMPTY_INCREMS : undefined),
+    [readsShieldInputs]
   );
   const allIncRems = allIncRemsRaw ?? EMPTY_INCREMS;
   // Until the IncRem list has loaded, a Priority value would be cards-only.
@@ -300,9 +303,13 @@ export function CardInfoBar() {
     return (await rp.rem.findOne(currentIds.remId)) ?? null;
   }, [currentIds.remId]);
 
+  // The document's Rem ids, for the shields and percentiles: Full Mode only.
   const scopeRemIds = useTrackerPlugin(
-    (rp) => rp.storage.getSession<string[] | null>(priorityCalcScopeRemIdsKey),
-    []
+    async (rp) =>
+      effectiveMode === PERFORMANCE_MODE_FULL
+        ? rp.storage.getSession<string[] | null>(priorityCalcScopeRemIdsKey)
+        : null,
+    [effectiveMode]
   );
 
   const isIncrementalQueueActive = useTrackerPlugin(

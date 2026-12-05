@@ -2,6 +2,30 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.295 - December 5th, 2026
+
+### 🚀 New
+
+**Priority popup in Light Mode**: Added the Incremental Rem's rank among Incremental Rems, for the knowledge base and, inside a document's queue, for that document.
+
+📖 [Full Mode vs Light Mode → Relative priority in Light Mode](Full-Mode-x-Light-Mode.md#light-mode-increm-rank)
+
+### ✨ Improved
+
+**Light Mode**: Made it lighter at queue entry and on every card. A document's queue now opens with a handful of requests whatever the document's size; in exchange, an Incremental Rem that belongs to the document only through the sources, tags or backlinks of a Rem inside it is left to the global queue.
+
+📖 [Full Mode vs Light Mode → Which Incremental Rems a document's queue covers](Full-Mode-x-Light-Mode.md#light-mode-queue-scope)
+
+**Priority widget in the editor**: Stopped looking up priorities and sources for Rems that are neither Incremental Rems nor flashcards, in both modes, which makes editing and scrolling long documents lighter.
+
+**Performance settings**: Performance Mode and the two "Always use Light Mode" settings now take effect when RemNote is reloaded, and say so.
+
+📖 [Full Mode vs Light Mode → How to Change Modes](Full-Mode-x-Light-Mode.md#how-to-change-modes)
+
+### 🐛 Fixed
+
+**Queue counter**: Fixed the "+ N" count of Incremental Rems showing "+ 0" in a document's queue on phones and in the browser when the Performance Mode setting was Full.
+
 ## v1.0.294 - December 4th, 2026
 
 ### 🐛 Fixed

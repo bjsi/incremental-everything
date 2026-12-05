@@ -43,6 +43,7 @@ Best For:    🎓 Beginner and eventual users, Mobile and Web-browser users, use
 **Key Features:**
 
 - Absolute Priorities (flashcards and IncRems)
+- An Incremental Rem's rank among Incremental Rems, see [Relative priority in Light Mode](#light-mode-increm-rank)
 - No need for cache mounting of the startup / queue Enter
 - Universal platform support
 
@@ -90,7 +91,7 @@ Automatic switching, best of both worlds
 
 ---
 
-## 🔧 How to Change Modes
+## 🔧 How to Change Modes { #how-to-change-modes }
 
 ### Automatic (Recommended)
 The plugin auto-detects your platform (if you chose Full Mode):
@@ -110,6 +111,8 @@ The plugin auto-detects your platform (if you chose Full Mode):
 - "Always use Light Mode on Mobile" (default: ON)
 - "Always use Light Mode on Web Browser" (default: ON)
 - "Super Light Mode on Phones" (default: OFF), see [Super Light Mode](#super-light-mode)
+
+**A change takes effect when RemNote is reloaded.** The plugin decides between Light and Full once, when it starts, because that is when it decides whether to build the card priority cache. The three settings above carry a "needs reload" badge.
 
 ---
 
@@ -132,6 +135,37 @@ The plugin auto-detects your platform (if you chose Full Mode):
 ❌ Sluggish interface
 → Solution: Enable "Light Mode on Mobile" setting
 ```
+
+---
+
+## ⚡ What Light Mode does differently { #light-mode-details }
+
+Light Mode leaves out the card priority cache, and with it everything computed from that cache: card percentiles, the shields and their history. The points below are the ones you can notice.
+
+### Relative priority in Light Mode { #light-mode-increm-rank }
+
+The priority popup shows where an Incremental Rem stands **among Incremental Rems**:
+
+- **Relative**: its place in the whole knowledge base, with the number of Incremental Rems it is ranked among. It follows the slider as you drag.
+- **Document**: inside a document's queue, its place among the Incremental Rems of that document. For a [Priority Review Document](Priority-Review-Document.md), the document is the scope it was made from.
+
+A small figure is a high priority. It is the same figure the queue's answer bar shows as "% KB" for the Rem.
+
+This is not Full Mode's "Relative". Full Mode ranks an item among Incremental Rems **and flashcards** together, so the same Rem shows a different percentage in each mode. Flashcard priorities stay absolute in Light Mode.
+
+### Which Incremental Rems a document's queue covers { #light-mode-queue-scope }
+
+When you open the queue of a document, the plugin works out which Rems belong to it, to know which Incremental Rems that queue may show. Full Mode follows RemNote's own rules in full, asking every Rem of the document for its sources, tags and references. On a large document that is tens of thousands of requests each time the queue opens.
+
+Light Mode makes a handful of requests whatever the document's size. Its scope holds:
+
+- the document, everything under it, and what its portals and tables show;
+- the Rems referenced in the text of any of those (this is how a Priority Review Document lists its items);
+- for the document itself: its sources and what is under them (a PDF's highlights), the Rems tagged with it, and the Rems that reference it. A Daily Document's queue therefore still covers the Incremental Rems scheduled for that day.
+
+**Left out in Light Mode:** the sources, tagged Rems and backlinks of Rems *inside* the document. An Incremental Rem that belongs to the document only that way (for example a highlight of a PDF that is the source of one paragraph, not of the document) is not shown in that document's queue. It still comes up in the global queue. If you rely on such links, give the document itself the source, or use Full Mode.
+
+In a "Learn New" queue, a flashcard reached only through one of those left-out links is checked for [cooling](Priority-Review-Document.md#cooling-in-remnotes-own-queues) when it loads, with a brief flash, where it used to be checked in advance.
 
 ---
 
@@ -194,10 +228,12 @@ The same row shows whether the mode is on now, what was detected (system, phone 
 | Absolute Priority Number (IncRems and Cards) | ✅ | ✅ |
 | KB Relative Priorities Percentiles | ✅ | ❌ |
 | Document Relative Priorities Percentiles | ✅ | ❌ |
+| [IncRem rank among IncRems only](#light-mode-increm-rank) (KB, and document in a queue) | ✅ | ✅ |
 | KB Priority Shield (IncRems and Cards) | ✅ | ❌ |
 | Doc Priority Shield (IncRems and Cards) | ✅ | ❌ |
 | [Priority Review Docs](Priority-Review-Document.md) | ✅ | ✅ |
 | Card Priority Tagging (on Dismiss) | ✅ Instant | ✅ Instant |
+| Document queue follows sources, tags and references of every Rem inside the document | ✅ | ❌ [see above](#light-mode-queue-scope) |
 | Fast Startup | ❌ | ✅ |
 | Mobile Stability | ❌ | ✅ |
 
@@ -338,6 +374,8 @@ SETTINGS (user preferences)
 ║ Linux             ║  app       ║  Desktop  ║  Full           ║
 ╚═══════════════════╩════════════╩═══════════╩═════════════════╝
 ```
+
+The flow above runs **once per session**, when the plugin starts. The answer is kept for the whole session and shared with every widget, so a component that asks gets it without calling RemNote again. Changing one of the settings moves the answer at the next reload.
 
 ## Component Usage Pattern
 

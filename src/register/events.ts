@@ -9,6 +9,7 @@ import { registerRecognitionFirst } from '../lib/recognition_first';
 import * as _ from 'remeda';
 import {
   allIncrementalRemKey,
+  allIncrementalRemSlimKey,
   priorityCalcScopeRemIdsKey,
   priorityCalcScopeCompletenessKey,
   currentSubQueueIdKey,
@@ -62,7 +63,6 @@ import { ensureShieldCoolingScanned, runShieldCoolingScan } from '../lib/priorit
 import { isPriorityQueueDoc, refreshPriorityQueue } from '../lib/priority_review_document/queue_doc';
 import {
   calculateAllPercentiles,
-  getPerformanceMode,
   calculateWeightedShield,
 } from '../lib/utils';
 import {
@@ -78,9 +78,10 @@ import {
   ShieldHistoryEntry,
 } from '../lib/shield_history';
 import { computeUnifiedShield } from '../lib/unified_shield';
-import { resetQueueSession, clearSeenItems, calculateDueIncRemCount } from '../lib/session_helpers';
+import { resetQueueSession, clearSeenItems, calculateDueIncRemCount, countDueIncRems } from '../lib/session_helpers';
 import { registerQueueCounter, clearQueueUI } from '../lib/ui_helpers';
-import { buildComprehensiveScope } from '../lib/scope_helpers';
+import { buildComprehensiveScope, buildLightScope } from '../lib/scope_helpers';
+import { SlimIncRem } from '../lib/incremental_rem/cache';
 import { safeRemTextToString } from '../lib/pdfUtils';
 import {
   flashcardHistorySpec,
@@ -91,7 +92,7 @@ import {
 } from '../lib/history_shards';
 import { recordRatingWithoutEvent, registerQueueSessionTracking, saveCurrentSession, hasActiveSession } from '../lib/queue_session';
 import { openQueueDashboard } from '../lib/queue_dashboard';
-import { shouldUseLightMode } from '../lib/mobileUtils';
+import { getEffectivePerformanceMode, lightModeIfKnown, shouldUseLightMode } from '../lib/mobileUtils';
 import { primeQueuePrefetch, flushPendingServed } from '../lib/queue_prefetch';
 import dayjs from 'dayjs';
 import { getIESetting } from '../lib/settings';
@@ -651,6 +652,73 @@ function registerSuperLightFocusCapture(plugin: ReactRNPlugin) {
  * @param plugin Plugin instance for storage/settings access.
  * @param resetSessionItemCounter Callback to clear per-session card counters.
  */
+/**
+ * Queue entry in Light Mode.
+ *
+ * With no card-priority cache there are no percentiles and no shield, so what a queue
+ * entry owes the session is small: which Incremental Rems the queue covers (for the
+ * prefetch behind GetNextCard), and how many of them are due (the "+ N" counter).
+ *
+ * Full Mode's entry also did the following here, for readers that only exist in Full
+ * Mode:
+ *  - read the (empty) card cache and the whole IncRem cache, ~8 MB, where the slim list
+ *    (id, date, priority) answers both questions above;
+ *  - wrote the session cache with every due IncRem and its history in it;
+ *  - built the document scope with four relationship calls per Rem, twice for a
+ *    Priority Review Document.
+ */
+async function enterQueueInLightMode(
+  plugin: ReactRNPlugin,
+  queue: {
+    subQueueId: RemId | undefined;
+    scopeForItemSelection: RemId | null;
+    /** undefined: not a Priority Review Document's own scope; null: the whole KB. */
+    scopeForPriorityCalc: RemId | null | undefined;
+    isPriorityReviewDoc: boolean;
+  }
+): Promise<void> {
+  const { subQueueId, scopeForItemSelection, scopeForPriorityCalc, isPriorityReviewDoc } = queue;
+
+  const incRems: SlimIncRem[] =
+    (await plugin.storage.getSession<SlimIncRem[]>(allIncrementalRemSlimKey)) ??
+    (await plugin.storage.getSession<IncrementalRem[]>(allIncrementalRemKey)) ??
+    [];
+
+  if (!scopeForItemSelection) {
+    // The global queue: no document scope to wait for.
+    void primeQueuePrefetch(plugin, subQueueId);
+    registerQueueCounter(plugin, countDueIncRems(incRems));
+    return;
+  }
+
+  const itemSelectionScope = await buildLightScope(plugin, scopeForItemSelection);
+  await plugin.storage.setSession(currentScopeRemIdsKey, Array.from(itemSelectionScope));
+  // The prefetch needs only the scope. Fire-and-forget, as in Full Mode.
+  void primeQueuePrefetch(plugin, subQueueId);
+
+  // The scope priorities are judged in. In Light Mode its one reader is the Weighted
+  // Shield popup (Incremental Rems only). A Priority Review Document judges them in
+  // the scope it was made from, not in itself.
+  let priorityCalcScope = itemSelectionScope;
+  if (isPriorityReviewDoc && scopeForPriorityCalc !== undefined) {
+    priorityCalcScope =
+      scopeForPriorityCalc === null
+        ? new Set<RemId>(incRems.map((r) => r.remId))
+        : scopeForPriorityCalc === scopeForItemSelection
+          ? itemSelectionScope
+          : await buildLightScope(plugin, scopeForPriorityCalc);
+  }
+  if (priorityCalcScope.size > 0) {
+    await plugin.storage.setSession(priorityCalcScopeRemIdsKey, Array.from(priorityCalcScope));
+  }
+
+  const due = countDueIncRems(incRems, itemSelectionScope);
+  console.log(
+    `QUEUE ENTER (Light Mode): scope ${itemSelectionScope.size} Rems, ${due} due Incremental Rems.`
+  );
+  registerQueueCounter(plugin, due);
+}
+
 export function registerQueueEnterListener(
   plugin: ReactRNPlugin,
   resetSessionItemCounter: ResetSessionItemCounter
@@ -684,6 +752,16 @@ export function registerQueueEnterListener(
     await plugin.storage.setSession(currentSubQueueIdKey, subQueueId || null);
     await plugin.storage.setSession('originalScopeId', originalScopeId);
     await plugin.storage.setSession('isPriorityReviewDoc', isPriorityReviewDoc);
+
+    if (await shouldUseLightMode(plugin)) {
+      await enterQueueInLightMode(plugin, {
+        subQueueId,
+        scopeForItemSelection,
+        scopeForPriorityCalc,
+        isPriorityReviewDoc,
+      });
+      return;
+    }
 
     await flushRatedCardsNow(plugin);
     const allCardInfos = (await plugin.storage.getSession<CardPriorityInfo[]>(allCardPriorityInfoKey)) || [];
@@ -899,7 +977,9 @@ export function registerQueueEnterListener(
     // cache is still loading.
     void ensureShieldCoolingScanned(plugin, 'queue entry');
 
-    const performanceMode = await getPerformanceMode(plugin);
+    // The mode in effect, not the setting: with the setting on Full and Light Mode
+    // coming from the phone or browser rule, a document queue's counter showed "+ 0".
+    const performanceMode = await getEffectivePerformanceMode(plugin);
     const dueIncRemCount = await calculateDueIncRemCount(
       plugin,
       allIncRems,
@@ -1153,6 +1233,26 @@ export function registerGlobalRemChangedListener(
   // Store captured nextRepDate per remId (for manual date reset detection)
   const pendingNextRepDateMap = new Map<string, number>();
 
+  // The Rems a priority popup flagged as saved by hand ('manual_priority_pending_rems'),
+  // mirrored here so the early exit below can tell, without a call, whether the Rem
+  // it is leaving has a flag to clear. Re-read only when the list itself changes.
+  let manualFlagged = new Set<string>();
+  plugin.track(async (rp) => {
+    manualFlagged = new Set(
+      (await rp.storage.getSession<string[]>('manual_priority_pending_rems')) || []
+    );
+  });
+  const clearManualFlag = async (remId: string) => {
+    if (!manualFlagged.has(remId)) return;
+    const flagged = (await plugin.storage.getSession<string[]>('manual_priority_pending_rems')) || [];
+    if (flagged.includes(remId)) {
+      await plugin.storage.setSession(
+        'manual_priority_pending_rems',
+        flagged.filter((id) => id !== remId)
+      );
+    }
+  };
+
   plugin.event.addListener(
     AppEvents.GlobalRemChanged,
     undefined,
@@ -1251,17 +1351,21 @@ export function registerGlobalRemChangedListener(
         capturedHistory = [...currentIncRem.history];
       }
 
-      // Super Light Mode: not an Incremental Rem, none remembered, and no earlier
-      // change to it waiting below (a tag just removed arrives here looking exactly
-      // like this, hence the last two checks). Nothing further applies, so an
-      // ordinary edit ends after the three reads above.
+      // Light and Super Light Mode: not an Incremental Rem, none cached or remembered,
+      // and no earlier change to it waiting below (a tag just removed arrives here
+      // looking exactly like this, hence the last two checks). Everything past this
+      // point either concerns an Incremental Rem or keeps the card-priority cache,
+      // which these modes do not have, so an ordinary edit ends after the three reads
+      // above. In Light Mode it used to go on through the debounce: seven more calls
+      // per edited Rem, to conclude nothing.
       if (
-        superLight &&
+        (superLight || lightModeIfKnown() === true) &&
         !cachedIncRem &&
         !currentIncRem &&
         !existingTimer &&
         !pendingHistoryMap.has(data.remId)
       ) {
+        void clearManualFlag(data.remId).catch(() => {});
         return;
       }
 

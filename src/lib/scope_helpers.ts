@@ -369,6 +369,92 @@ export async function buildComprehensiveScope(
   return result;
 }
 
+/** The Rems a piece of rich text refers to: its `{ i: 'q', _id }` elements, at any depth. */
+export function referencedRemIds(richText: unknown, into: Set<RemId> = new Set()): Set<RemId> {
+  if (Array.isArray(richText)) {
+    for (const el of richText) referencedRemIds(el, into);
+  } else if (richText && typeof richText === 'object') {
+    const el = richText as Record<string, unknown>;
+    if (el.i === 'q' && typeof el._id === 'string') into.add(el._id as RemId);
+    for (const value of Object.values(el)) {
+      if (value && typeof value === 'object') referencedRemIds(value, into);
+    }
+  }
+  return into;
+}
+
+/**
+ * The scope of a document for Light Mode: which Rems its queue covers, at a cost that
+ * does not grow with the document.
+ *
+ * buildComprehensiveScope makes four relationship calls for EVERY Rem of the document
+ * (sources, tagged, referenced, referencing). In Light Mode the scope only decides
+ * which Incremental Rems the document's queue may show, and a queue entry should not
+ * cost 80,000 calls on a 20,000-Rem document for that.
+ *
+ * This one makes a fixed handful of calls:
+ *  - the folder queue, the descendants and the document/portal context (three calls);
+ *  - the Rems referenced in the text of all of those, read from the text already in
+ *    hand (no call). A Priority Review Document lists its items this way;
+ *  - for the document ITSELF only: its sources with their descendants (a PDF's
+ *    highlights), the Rems tagged with it, and the Rems referencing it, with the same
+ *    next-repetition-date rule as the full build (a Daily Document's queue covers the
+ *    Incremental Rems scheduled for that day).
+ *
+ * Left out, compared with the full build: sources, tagged Rems and backlinks of the
+ * Rems INSIDE the document, and anything more than one step away.
+ */
+export async function buildLightScope(plugin: RNPlugin, scopeRemId: RemId): Promise<Set<RemId>> {
+  const result = new Set<RemId>();
+  const topRem = await plugin.rem.findOne(scopeRemId);
+  if (!topRem) return result;
+  const startedAt = Date.now();
+
+  const none = (): PluginRem[] => [];
+  const [folderQueue, descendants, context, sources, tagged, referencing, slot] = await Promise.all([
+    topRem.allRemInFolderQueue().catch(none),
+    topRem.getDescendants().catch(none),
+    topRem.allRemInDocumentOrPortal().catch(none),
+    topRem.getSources().catch(none),
+    topRem.taggedRem().catch(none),
+    topRem.remsReferencingThis().catch(none),
+    getPowerupSlotByCodeSafe(plugin, powerupCode, nextRepDateSlotCode).catch(() => undefined),
+  ]);
+  const nextRepDateSlotId: RemId | null = slot?._id ?? null;
+
+  result.add(topRem._id);
+  for (const r of folderQueue) result.add(r._id);
+  const body = [topRem, ...descendants, ...context];
+  for (const r of body) {
+    result.add(r._id);
+    referencedRemIds(r.text, result);
+    referencedRemIds(r.backText, result);
+  }
+
+  for (const t of tagged) result.add(t._id);
+  for (const ref of referencing) {
+    // A next-repetition-date slot pointing here: the Incremental Rem is its parent.
+    if (nextRepDateSlotId && (ref.text?.[0] as any)?._id === nextRepDateSlotId) {
+      if (ref.parent) result.add(ref.parent);
+    } else {
+      result.add(ref._id);
+    }
+  }
+  const sourceBodies = await Promise.all(sources.map((s) => s.getDescendants().catch(none)));
+  sources.forEach((source, i) => {
+    result.add(source._id);
+    for (const r of sourceBodies[i]) result.add(r._id);
+  });
+
+  console.log(
+    `[buildLightScope] ${result.size} Rems in ${Date.now() - startedAt}ms ` +
+      `(${descendants.length} descendants, ${context.length} portal/table context, ` +
+      `${folderQueue.length} folder queue, ${sources.length} sources, ${tagged.length} tagged, ` +
+      `${referencing.length} backlinks)`
+  );
+  return result;
+}
+
 /**
  * Diagnostic: attributes the card-bearing rems in `result` to the gathering
  * mechanism that FIRST claimed them, in the given priority order. The marginal

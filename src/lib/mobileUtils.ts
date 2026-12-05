@@ -1,5 +1,5 @@
 import { RNPlugin, Platform } from '@remnote/plugin-sdk';
-import { alwaysUseLightModeOnMobileId, lastDetectedOSKey, isMobileDeviceKey, alwaysUseLightModeOnWebId, isWebPlatformKey, lastDetectedPlatformKey } from './consts';
+import { alwaysUseLightModeOnMobileId, lastDetectedOSKey, isMobileDeviceKey, alwaysUseLightModeOnWebId, isWebPlatformKey, lastDetectedPlatformKey, lightModeStatusKey } from './consts';
 import { getPerformanceMode, isLightPerformanceMode } from './utils';
 import { getIESetting } from './settings';
 import { getSuperLightStatus, isSuperLightMode } from './super_light';
@@ -77,10 +77,11 @@ export function getFriendlyPlatformName(platform: Platform): string {
 }
 
 /**
- * Check if the plugin should act as if in Light Mode
- * This is the key function - use this everywhere instead of just checking performanceMode setting
+ * The Light Mode decision itself: Super Light, the setting, then the mobile and web
+ * rules. Up to five calls to RemNote in a row, which is why it is made once per run
+ * (resolveLightMode) and not at every place that asks.
  */
-export async function shouldUseLightMode(plugin: RNPlugin): Promise<boolean> {
+export async function computeShouldUseLightMode(plugin: RNPlugin): Promise<boolean> {
   // Super Light Mode is Light Mode and more, so every Light gate holds in it.
   // Answered from memory once this frame knows the mode.
   if (await isSuperLightMode(plugin)) {
@@ -91,27 +92,102 @@ export async function shouldUseLightMode(plugin: RNPlugin): Promise<boolean> {
   if (await isLightPerformanceMode(plugin)) {
     return true;
   }
-  
+
   // If setting is full, check if we should override for mobile or web
-  // IMPORTANT: Call detection functions directly to ensure we have current values
   const isMobile = await isMobileDevice(plugin);
   const alwaysUseLightOnMobile = await getIESetting(plugin, alwaysUseLightModeOnMobileId);
-  
+
   // Override to light mode if on mobile and setting is enabled (default true)
   if (isMobile && alwaysUseLightOnMobile !== false) {
     return true;
   }
-  
-  // Check web platform override - call detection directly
+
   const isWeb = await isWebPlatform(plugin);
   const alwaysUseLightOnWeb = await getIESetting(plugin, alwaysUseLightModeOnWebId);
-  
+
   // Override to light mode if on web and setting is enabled (default true)
   if (isWeb && alwaysUseLightOnWeb !== false) {
     return true;
   }
-  
+
   return false;
+}
+
+/** This frame's copy of the decision. Never changes once set: a change needs a reload. */
+let resolvedLight: boolean | undefined;
+let resolvingLight: Promise<boolean> | undefined;
+
+/**
+ * Index only, in onActivate once the settings can be read: decides Light or Full for
+ * this run and publishes it for the other frames.
+ *
+ * Once per run because the index decides at startup whether the card-priority cache is
+ * built. A frame that read the setting again later could find "Full" with no cache
+ * behind it. A changed setting takes effect at the next reload, like Super Light Mode.
+ */
+export async function resolveLightMode(plugin: RNPlugin): Promise<boolean> {
+  let light: boolean;
+  try {
+    light = await computeShouldUseLightMode(plugin);
+  } catch (err) {
+    console.warn('[LightMode] could not decide the mode, using Light:', err);
+    light = true;
+  }
+  resolvedLight = light;
+  resolvingLight = undefined;
+  try {
+    await plugin.storage.setSession(lightModeStatusKey, { light });
+  } catch (err) {
+    console.warn('[LightMode] could not publish the mode:', err);
+  }
+  return light;
+}
+
+/**
+ * Check if the plugin should act as if in Light Mode
+ * This is the key function - use this everywhere instead of just checking performanceMode setting
+ *
+ * The index answers from memory. Another frame reads what the index published, once;
+ * if nothing was published (the frame outran the index) it decides for itself.
+ */
+export async function shouldUseLightMode(plugin: RNPlugin): Promise<boolean> {
+  if (resolvedLight !== undefined) return resolvedLight;
+  if (!resolvingLight) {
+    resolvingLight = (async () => {
+      try {
+        const published = await plugin.storage.getSession<{ light: boolean }>(lightModeStatusKey);
+        if (published && typeof published.light === 'boolean') return published.light;
+      } catch {
+        /* decide here */
+      }
+      return await computeShouldUseLightMode(plugin);
+    })().then(
+      (light) => {
+        resolvedLight = light;
+        return light;
+      },
+      (err) => {
+        // Not remembered: the next call asks again.
+        resolvingLight = undefined;
+        throw err;
+      }
+    );
+  }
+  return resolvingLight;
+}
+
+/**
+ * For code that cannot await (event hot paths). Undefined until this frame knows the
+ * mode; the index knows it before its listeners are registered.
+ */
+export function lightModeIfKnown(): boolean | undefined {
+  return resolvedLight;
+}
+
+/** For tests. */
+export function resetLightModeForTests(light?: boolean): void {
+  resolvedLight = light;
+  resolvingLight = undefined;
 }
 
 /**
