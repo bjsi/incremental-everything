@@ -84,3 +84,25 @@ This works, but it depends on SDK internals and could break with any SDK update.
 - Document on `RichTextElementRemInterface.aliasId` that the alias isn't a Rem: `findOne(aliasId)` returns nothing, and its text is read from the owner's aliases.
 
 Thank you!
+
+---
+
+## Follow-up (2026-12-05): fixed in 1.30.12
+
+Support answered that 1.30.12 has a possible fix. Checked on desktop with build 1.30.12 (SDK still 0.0.46 on npm, unchanged):
+
+- **The fix is in the host, not the SDK.** Both bridge handlers now add `_id`:
+
+  ```js
+  getAliases               → … .map(n => ({ _id: n.aliasId, aliasId: n.aliasId, text: strToRichText(n.alias) }))
+  getOrCreateAliasWithText → … return o ? { _id: o.aliasId, aliasId: o.aliasId, text: strToRichText(o.alias) } : void 0
+  ```
+
+  The SDK's Rem wrapper copies `_id`, so the alias id now reaches the plugin as `_id` (an alias id, not a Rem id: `findOne` on it is still `undefined`).
+- `getOrCreateAliasWithText` also gained a guard: it adds no alias when the text equals an existing alias or the Rem's own name. With the Rem's own name it now returns `undefined`.
+- Tested live through the plain SDK:
+  - `getAliases()` on *Service power margin* returned `_id: 'qWCrdfRe3iCpnoLZg'` for *sea margin*.
+  - `getOrCreateAliasWithText(['sea margin'])` returned the same id and created nothing.
+  - On a temporary Rem, a new alias came back with its id, and asking again returned the same id. The temporary Rem was deleted.
+
+**Our side:** `src/lib/rem_aliases.ts` now uses the public SDK first and calls `(rem as any).call(...)` only when an answer comes without ids, which only happens on clients older than 1.30.12. Remove that fallback once those clients are gone.

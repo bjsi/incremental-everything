@@ -2,17 +2,18 @@
  * A Rem's aliases WITH their ids.
  *
  * Since RemNote's storage overhaul an alias is not a Rem: it is stored on its owner
- * as `al: [{aliasId, alias}]`, and `plugin.rem.findOne(aliasId)` finds nothing. The
- * plugin bridge still answers `getAliases` / `getOrCreateAliasWithText` with
- * `{aliasId, text}`, but the SDK (0.0.46) wraps each answer as a Rem object, which
- * keeps only `.text` and drops `aliasId`. An alias reference (`{i:'q', _id, aliasId}`)
- * cannot be read or written without that id, so these helpers make the same bridge
- * calls through the Rem object's own `call`, which returns the answer unwrapped.
- * See findings/REM_REFERENCES_AND_MERGE.md and the SDK bug report in findings/.
+ * as `al: [{aliasId, alias}]`, and `plugin.rem.findOne(aliasId)` finds nothing. An
+ * alias reference (`{i:'q', _id, aliasId}`) cannot be read or written without that id.
  *
- * Every helper falls back to the SDK's route (an alias that is still a Rem, as
- * aliases made before the overhaul can be), so a future SDK fix or bridge change
- * degrades to the old behaviour instead of breaking.
+ * RemNote 1.30.12 (Dec 2026) fixed the bridge: `getAliases` and
+ * `getOrCreateAliasWithText` answer `{_id: aliasId, aliasId, text}`, so the SDK's
+ * Rem wrapper keeps the id in `_id` (a Rem-shaped object whose `_id` is NOT a Rem id).
+ * Older clients answered `{aliasId, text}` and the SDK (0.0.46) dropped the id. So the
+ * public SDK call comes first, and only when its answer has no id do these helpers
+ * make the same bridge call through the Rem object's own `call` (SDK internals),
+ * which returns the answer unwrapped. Drop that fallback once no supported client is
+ * older than 1.30.12. See findings/REM_REFERENCES_AND_MERGE.md and
+ * findings/support-reports/REMNOTE_SUPPORT_REPORT_sdk_aliases_drop_alias_id.md.
  */
 import type { PluginRem, RichTextInterface, RNPlugin } from '@remnote/plugin-sdk';
 
@@ -21,7 +22,7 @@ export interface RemAlias {
   text: RichTextInterface;
 }
 
-/** The raw bridge answer, unwrapped by the SDK. Undefined when the call is unavailable. */
+/** The raw bridge answer, not wrapped by the SDK. Undefined when the call is unavailable. */
 async function rawCall(rem: PluginRem | undefined, name: string, args?: object): Promise<unknown> {
   const call = (rem as any)?.call;
   if (typeof call !== 'function') return undefined;
@@ -41,9 +42,13 @@ const asAlias = (a: any): RemAlias | undefined => {
 
 /** A Rem's aliases with their ids; an alias with no recoverable id is left out. */
 export async function aliasesWithIds(rem: PluginRem | undefined): Promise<RemAlias[]> {
+  if (!rem) return [];
+  const sdk: any[] = (await rem.getAliases().catch(() => undefined)) ?? [];
+  const sdkAliases = sdk.map(asAlias).filter((a): a is RemAlias => !!a);
+  if (sdkAliases.length === sdk.length) return sdkAliases; // 1.30.12+: every id came through
+  // Older client: the SDK dropped the ids. Ask the bridge directly.
   const raw = await rawCall(rem, 'getAliases');
-  const list: any[] = Array.isArray(raw) ? raw : ((await rem?.getAliases().catch(() => [])) ?? []);
-  return list.map(asAlias).filter((a): a is RemAlias => !!a);
+  return Array.isArray(raw) ? raw.map(asAlias).filter((a): a is RemAlias => !!a) : sdkAliases;
 }
 
 /**
@@ -70,9 +75,12 @@ export async function aliasIdForText(
   owner: PluginRem | undefined,
   aliasText: RichTextInterface
 ): Promise<string | undefined> {
+  if (!owner) return undefined;
+  const wrapped: any = await owner.getOrCreateAliasWithText(aliasText).catch(() => undefined);
+  const fromSdk = asAlias(wrapped)?.aliasId;
+  if (fromSdk) return fromSdk;
+  // Older client, or no alias for this text (1.30.12 answers nothing for the Rem's
+  // own name). The second call finds the alias the first one made, creating nothing.
   const raw = await rawCall(owner, 'getOrCreateAliasWithText', { aliasText });
-  const fromRaw = asAlias(raw)?.aliasId;
-  if (fromRaw) return fromRaw;
-  const wrapped: any = await owner?.getOrCreateAliasWithText(aliasText).catch(() => undefined);
-  return typeof wrapped?._id === 'string' && wrapped._id ? wrapped._id : undefined;
+  return asAlias(raw)?.aliasId;
 }
