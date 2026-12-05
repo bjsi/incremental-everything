@@ -20,6 +20,7 @@ import { showNotice } from '../notice';
 import { ancestorIds, selectedOrFocusedRems } from '../pdf_source_pins';
 import { getPdfInfoFromHighlight } from '../pdfUtils';
 import { sanitizeRichTextForSetText } from '../richTextSanitize';
+import { resolveRemTextAsTitle, resolveRemTextSegments } from '../richTextRemRefs';
 import { CorpusFigure, corpusWhy, fetchFigureImage, figureTitle, figureViewOf, FIND_FIGURES, imageLabel, openFigureView } from './figures';
 import { hasLatex, toRemRichText } from './latex';
 import { corpusRequest, hasCorpusCapability } from './index';
@@ -259,8 +260,15 @@ export async function ensureFigureImagesRems(plugin: RNPlugin): Promise<void> {
   }
 }
 
+/**
+ * A Rem's name on one line, '' when it has none. Never a bare richText.toString: a Rem
+ * under the notes root with an image stored in a shape its validator rejects threw
+ * "Invalid input" out of the whole Link Figure Mentions. resolveRemTextAsTitle reads the
+ * text runs itself, and leaves pins out.
+ */
 async function plainText(plugin: RNPlugin, rem: PluginRem) {
-  return (await plugin.richText.toString(rem.text ?? [])).replace(/\s+/g, ' ').trim();
+  const name = await resolveRemTextAsTitle(plugin, rem.text);
+  return name === 'Untitled' ? '' : name;
 }
 
 /**
@@ -658,8 +666,15 @@ export function registerFigureTypingSuggestions(plugin: ReactRNPlugin) {
         const selection = (await plugin.editor.getSelection()) as any;
         const editorText = await plugin.editor.getFocusedEditorText();
         const caretAt = selection?.range && selection.range.start === selection.range.end ? selection.range.start : -1;
+        // The text runs themselves, pins left out and the end not trimmed: a space typed
+        // after the mention means the user typed on.
         const before =
-          editorText && caretAt >= 0 ? await plugin.richText.toString(await plugin.richText.substring(editorText, 0, caretAt)) : '';
+          editorText && caretAt >= 0
+            ? (await resolveRemTextSegments(plugin, await plugin.richText.substring(editorText, 0, caretAt)))
+                .filter((seg) => seg.kind !== 'pin')
+                .map((seg) => seg.text)
+                .join('')
+            : '';
         if (!before || !TYPED_MENTION.test(before.slice(-80))) return void (await close());
         if (!(await figureSuggestionsOn(plugin)) || !(await hasCorpusCapability(plugin, FIGURE_MENTIONS))) return void (await close());
         const rem = await plugin.focus.getFocusedRem();

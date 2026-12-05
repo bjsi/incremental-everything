@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.296 - December 5th, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: Fixed linking failing with "richText.toString richText parameter: Invalid input" when the book's notes held a Rem with an image RemNote cannot read as text; no pin was written. Rem names are now read without that check.
+
+📖 [Corpus Provider → Link Figure Mentions](Corpus-Provider.md#op-figure-mentions)
+
 ## v1.0.295 - December 5th, 2026
 
 ### 🚀 New

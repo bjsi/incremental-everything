@@ -1,6 +1,7 @@
 import { AppEvents, BuiltInPowerupCodes, PluginRem, ReactRNPlugin, RichTextInterface, RNPlugin } from '@remnote/plugin-sdk';
 import { FIND_FIGURE_POPUP, SEND_IMAGE_POPUP, FIGURE_VIEW_POPUP, corpusFigureViewKey, corpusOpenPdfRequestKey } from '../consts';
 import { imageUrlsOf } from '../localize_media';
+import { resolveRemTextAsTitle } from '../richTextRemRefs';
 import { ancestorIds, openSourceRemId, selectedOrFocusedRems } from '../pdf_source_pins';
 import { getPdfInfoFromHighlight, safeRemTextToString } from '../pdfUtils';
 import { runOpenPdf } from '../bridge/media_bridge_open_ops';
@@ -124,7 +125,8 @@ async function figureRequest(plugin: ReactRNPlugin, rem: PluginRem): Promise<Fig
   if (parent) request.parentText = flat(await safeRemTextToString(plugin, parent.text)).slice(0, MAX_TEXT);
   try {
     const sel = await plugin.editor.getSelectedText();
-    if (sel?.richText?.length) request.selection = flat(await plugin.richText.toString(sel.richText)).slice(0, MAX_TEXT);
+    const selected = sel?.richText?.length ? await resolveRemTextAsTitle(plugin, sel.richText) : 'Untitled';
+    if (selected !== 'Untitled') request.selection = flat(selected).slice(0, MAX_TEXT);
   } catch {
     /* no selection */
   }
