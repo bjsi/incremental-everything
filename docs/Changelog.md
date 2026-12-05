@@ -2,6 +2,16 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.294 - December 4th, 2026
+
+### 🐛 Fixed
+
+**Popups and widgets on iPhone and iPad**: the priority popup, the reschedule popup and some forty other widgets came out unstyled on iOS: no spacing, rows collapsed into one line, the system's own buttons. Their layout came from RemNote's stylesheet, which does not reach plugins there. Each widget now carries those rules itself and looks as it does on a computer, where nothing changes.
+
+📖 [Troubleshooting → A widget looks unstyled on a phone](Troubleshooting.md#unstyled-on-phone)
+
+**Reschedule and Jump to Rem popups**: their colours now follow RemNote's theme. The "Closest Ancestor Priority" note is a light accent box instead of a solid blue block, and in Jump to Rem the input and the Cancel button have a soft border, the error text is red, and Cancel no longer turns dark on hover.
+
 ## v1.0.293 - December 4th, 2026
 
 ### 🚀 New

@@ -783,3 +783,19 @@ The plugin watches for these stalls and writes what it saw to the developer cons
 ### What to Send
 
 When it happens, copy the console from the `⚠️ STALL started` line to the `✅ stall ended` line and post it in the plugin's support thread on Discord or as a GitHub issue. Lines such as `Set fake window` or `[worker] Worker initialized` come from RemNote itself and are harmless.
+
+---
+
+## 📱 A widget looks unstyled on a phone { #unstyled-on-phone }
+
+On iPhone and iPad a popup or widget of the plugin could show with no spacing, its rows run together ("0255075100" under the priority slider), big headings and the system's grey buttons, while the same widget looked right on a computer.
+
+The cause: many widgets were laid out by RemNote's own stylesheet, which RemNote hands to every plugin. On iOS that stylesheet does not reach plugins. Since **v1.0.294** every widget carries the rules it needs, so it looks the same on a phone as on a computer.
+
+If a widget still looks unstyled on your phone:
+
+1. Close and reopen the app on the phone, so that it loads the plugin's newest version.
+2. If it still does, please report it with a screenshot and the name of the popup or widget.
+
+!!! note "Custom CSS and themes"
+    This fix covers the plugin's own layout. Rules you wrote under RemNote's **Custom CSS** for the plugin's widgets, and theme plugins, are delivered to widgets by RemNote separately and may still not apply on iOS.

@@ -80,10 +80,10 @@ export function JumpToRemInput() {
               }
             }}
             placeholder="e.g., tfhQYD3Q2wDw4VWUH"
-            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800"
+            className="px-3 py-2 border rounded rn-clr-border-opaque rn-clr-background-primary"
           />
           {error && (
-            <div className="text-red-600 dark:text-red-400 text-sm">
+            <div className="text-sm rn-clr-content-negative">
               {error}
             </div>
           )}
@@ -93,7 +93,7 @@ export function JumpToRemInput() {
           <button
             type="button"
             onClick={() => plugin.widget.closePopup()}
-            className="px-4 py-2 rounded border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700"
+            className="px-4 py-2 rounded border border-solid rn-clr-border-opaque hover:bg-gray-10"
           >
             Cancel
           </button>
@@ -111,7 +111,7 @@ export function JumpToRemInput() {
         </div>
       </form>
       
-      <div className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+      <div className="text-xs rn-clr-content-secondary mt-2">
         💡 Tip: You can find RemIds in the pre-computation error log
       </div>
     </div>

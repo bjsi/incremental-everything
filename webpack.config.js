@@ -1,5 +1,6 @@
 const { resolve } = require('path');
 var glob = require('glob');
+var fs = require('fs');
 var path = require('path');
 
 const HtmlWebpackPlugin = require('html-webpack-plugin');
@@ -17,11 +18,33 @@ const fastRefresh = isDevelopment ? new ReactRefreshWebpackPlugin() : null;
 
 const SANDBOX_SUFFIX = '-sandbox';
 
+// Every widget carries a stylesheet. One that imports style.css brings Tailwind's
+// reset and the plugin's own build of the classes. Any other gets the base sheet
+// ahead of its code: what RemNote's stylesheet gives a plugin frame on desktop,
+// which on iOS does not arrive (src/widget_base.css explains).
+const WIDGET_BASE = ['./src/widget_base.css', './src/widget_base_utilities.css'];
+// RemNote's own colour variables, unless the widget imports rn_theme_vars.css,
+// which holds them too.
+const REMNOTE_VARS = './src/rn_remnote_vars.css';
+// index never renders. card_info_bar_light is inline styles only, and its bundle is
+// loaded again for every card.
+const NO_WIDGET_BASE = new Set(['index', 'card_info_bar_light']);
+const importsCss = (name) => new RegExp(`^\\s*import\\s+['"]\\.\\./${name}\\.css['"]`, 'm');
+
+function widgetEntry(file) {
+  if (NO_WIDGET_BASE.has(path.parse(file).name)) return file;
+  const source = fs.readFileSync(file, 'utf8');
+  if (importsCss('style').test(source)) return file;
+  const vars = importsCss('rn_theme_vars').test(source) ? [] : [REMNOTE_VARS];
+  return [...WIDGET_BASE, ...vars, file];
+}
+
 const config = {
   mode: isProd ? 'production' : 'development',
   entry: glob.sync('./src/widgets/**.tsx').reduce(function (obj, el) {
-    obj[path.parse(el).name] = el;
-    obj[path.parse(el).name + SANDBOX_SUFFIX] = el;
+    const entry = widgetEntry(el);
+    obj[path.parse(el).name] = entry;
+    obj[path.parse(el).name + SANDBOX_SUFFIX] = entry;
     return obj;
   }, {}),
 

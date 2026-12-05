@@ -80,7 +80,7 @@ Need document percentiles and advanced features
 → **Light Mode** works great! ⚡  
 Unless you want document-level analytics
 
-### "I have 20K+ cards, a large backlog, a huge inflow of information, and a use desktop app"
+### "I have 20K+ cards, a large backlog, a huge inflow of information, and I use desktop app"
 → **Full Mode** ! ⚡  
 You need the full power of relative priorities and [priority shield](Prioritization-&-Sorting.md#priority-shield).
 
