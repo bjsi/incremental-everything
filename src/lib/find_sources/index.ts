@@ -102,6 +102,26 @@ export interface FoundPassage {
   syllabus?: string | null;
   /** The same from older providers: `sim`, `secao-fora`, `obra-fora`. */
   edital?: string | null;
+  /**
+   * The same passage in the other edition of a work in two editions (a translation and its
+   * original, linked in the provider). Its presence is what counts here: the quote is then
+   * written with the other edition's own words beneath it (twinOf), asked from the provider
+   * for the words finally quoted.
+   */
+  twin?: { book?: { id?: string; cite?: string }; pair?: string; context?: string } | null;
+}
+
+/** What the provider's `twin-quote` answers for one quote. */
+interface TwinAnswer {
+  book: FoundPassage['book'];
+  page?: number | null;
+  section?: string | null;
+  sectionNumber?: string | null;
+  quote: string;
+  excerpts: string[];
+  syllabus?: string | null;
+  /** The twin is the edition to put first (the Bibliography's). */
+  primary?: boolean;
 }
 
 // --- what the job carries -------------------------------------------------------------
@@ -744,7 +764,10 @@ export async function runFindSourcesJob(plugin: ReactRNPlugin, job: FindSourcesJ
       }
       // The full chunks served the verdict or answer; the review and the write do not need them.
       // (Find Interference has replaced the list with its rows by now: drop theirs.)
-      rem.passages.forEach((p) => delete p.context);
+      rem.passages.forEach((p) => {
+        delete p.context;
+        if (p.twin) p.twin = { book: { id: p.twin.book?.id, cite: p.twin.book?.cite }, pair: p.twin.pair };
+      });
       return rem;
     } catch (e) {
       console.error('[FindSources] search failed for', item.remId, e);
@@ -1097,11 +1120,101 @@ async function headerRem(plugin: ReactRNPlugin, parent: PluginRem, names: string
   return rem;
 }
 
+const TWIN_QUOTE = 'twin-quote';
+const TWIN_TIMEOUT_MS = 30_000;
+
+/**
+ * A work in two editions is quoted as one unit. For a passage of one edition: the other
+ * edition's own words for the same quote (the provider's `twin-quote`), pinned in its own
+ * PDF. Undefined when the passage has no twin, the provider cannot say its words, or
+ * anything fails: the quote is then written alone.
+ */
+async function twinOf(
+  plugin: ReactRNPlugin,
+  passage: ReviewPassage
+): Promise<{ passage: ReviewPassage; pins: string[]; primary: boolean } | undefined> {
+  if (!passage.twin || !passage.book.id) return undefined;
+  try {
+    const res = await corpusRequest<{ items?: { twin?: TwinAnswer | null }[] }>(
+      plugin,
+      TWIN_QUOTE,
+      { items: [{ book: passage.book.id, excerpts: excerptsOf(passage) }] },
+      { timeoutMs: TWIN_TIMEOUT_MS }
+    );
+    const t = res.items?.[0]?.twin;
+    if (!t?.excerpts?.length) return undefined;
+    const located = await locateInRemNote(plugin, {
+      book: t.book,
+      page: t.page,
+      section: t.section,
+      sectionNumber: t.sectionNumber,
+      quote: t.quote,
+      excerpts: t.excerpts,
+      syllabus: t.syllabus,
+      covers: '',
+      score: passage.score,
+      why: '',
+      role: 'source',
+    });
+    let pins: string[] = [];
+    if (located.pdfRemId) {
+      const results = await ensureSourcePins(
+        plugin,
+        located.pdfRemId,
+        t.excerpts.map((quote) => ({ quote, page: located.pdfPage ?? located.page ?? undefined })),
+        ['pdf']
+      );
+      pins = [...new Set(results.filter((r) => r.found).flatMap((r) => r.pins))];
+    }
+    return { passage: located, pins, primary: !!t.primary };
+  } catch (e) {
+    console.warn('[FindSources] no twin quote for', passage.book.id, e);
+    return undefined;
+  }
+}
+
+/** A Rem's words without its pins, for telling a quote already written. */
+const wordsOf = (text: RichElement[]) =>
+  text
+    .filter((el) => !isPin(el))
+    .map((el) => (typeof el === 'string' ? el : typeof (el as { text?: unknown }).text === 'string' ? (el as { text: string }).text : ''))
+    .join('')
+    .trim();
+
+/**
+ * The quote Rem of `passage` among `parent`'s children: the one already pinned to these
+ * highlights (or, with no pin, saying the same words), else a new one, made last.
+ */
+async function quoteChild(
+  plugin: ReactRNPlugin,
+  parent: PluginRem,
+  passage: ReviewPassage,
+  pins: string[],
+  lang: 'pt' | 'en'
+): Promise<{ rem?: PluginRem; added: boolean }> {
+  const rich = quoteRichText(passage, lang);
+  for (const child of await parent.getChildrenRem()) {
+    const text = (child.text ?? []) as RichElement[];
+    const has = pinnedIds(text);
+    if (pins.length ? pins.every((id) => has.has(id)) : wordsOf(text) === wordsOf(rich)) return { rem: child, added: false };
+  }
+  const rem = await plugin.rem.createRem();
+  if (!rem) return { added: false };
+  await rem.setText([...rich, ...pins.flatMap((id) => [' ', { i: 'q' as const, _id: id, pin: true }])] as RichTextInterface);
+  await appendAsLastChild(plugin, rem, parent._id);
+  await rem.setIsQuote(true);
+  return { rem, added: true };
+}
+
 /**
  * One quote Rem under `header`: “quote” (cite, PDF p. N) and its pins, in the Quote
  * format; with `note`, the AI's reason for the passage under it, as an AI Note. Re-running
  * adds nothing twice: a quote already pinned to these highlights is reused, and gets its
  * note only if it has none.
+ *
+ * A passage of a work in two editions is written with its twin: the Bibliography's edition
+ * first, the other edition's own words as a quote Rem beneath it, each pinned to its own PDF
+ * (whichever of the two the search found).
  */
 async function addQuoteRem(
   plugin: ReactRNPlugin,
@@ -1111,23 +1224,21 @@ async function addQuoteRem(
   note: boolean,
   lang: 'pt' | 'en'
 ): Promise<{ quote: boolean; note: boolean }> {
-  let quoteRem: PluginRem | undefined;
-  for (const child of await header.getChildrenRem()) {
-    const has = pinnedIds((child.text ?? []) as RichElement[]);
-    if (pins.length && pins.every((id) => has.has(id))) quoteRem = child;
-  }
+  const twin = await twinOf(plugin, passage);
+  const first = twin?.primary
+    ? { passage: { ...twin.passage, role: passage.role, diverges: passage.diverges }, pins: twin.pins }
+    : { passage, pins };
+  const second = !twin
+    ? undefined
+    : twin.primary
+      ? { passage: { ...passage, role: 'source' as PassageRole, diverges: false }, pins }
+      : { passage: twin.passage, pins: twin.pins };
   const added = { quote: false, note: false };
-  if (!quoteRem) {
-    quoteRem = await plugin.rem.createRem();
-    if (!quoteRem) return added;
-    await quoteRem.setText([
-      ...quoteRichText(passage, lang),
-      ...pins.flatMap((id) => [' ', { i: 'q' as const, _id: id, pin: true }]),
-    ] as RichTextInterface);
-    await appendAsLastChild(plugin, quoteRem, header._id);
-    await quoteRem.setIsQuote(true);
-    added.quote = true;
-  }
+  const made = await quoteChild(plugin, header, first.passage, first.pins, lang);
+  const quoteRem = made.rem;
+  if (!quoteRem) return added;
+  added.quote = made.added;
+  if (second) await quoteChild(plugin, quoteRem, second.passage, second.pins, lang);
   if (!note || !passage.why?.trim()) return added;
   for (const child of await quoteRem.getChildrenRem()) {
     if (await child.hasPowerup(aiNotePowerupCode)) return added;
