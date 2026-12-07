@@ -508,8 +508,9 @@ def azure_line(line: Line) -> bool:
     return pt_terms(line) >= mixed_azure_terms()
 
 
-def build_calls(items, engine: str, gemini_engine: str = "vertex") -> list:
-    """Calls and pauses, in order.
+def build_calls(items, engine: str, gemini_engine: str = "vertex", call_chars: int | None = None) -> list:
+    """Calls and pauses, in order. `call_chars` overrides the engine's call length (CALL_CHARS): the Corpus
+    Reader's batch audio cuts shorter calls, as Gemini skips more of a long one (2026-12-07).
     Gemini, ElevenLabs: (engine, lang, text)  consecutive lines of one language, no pause between.
     Azure:  ("azure", [Line, ...])  consecutive lines, no pause between.
     Mixed: each line as Azure (azure_line) or as `gemini_engine`, so c[0] names the real engine.
@@ -524,7 +525,7 @@ def build_calls(items, engine: str, gemini_engine: str = "vertex") -> list:
         if engine == "mixed":
             eng = "azure" if azure_line(it) else gemini_engine
         if eng in BLOCK_ENGINES:
-            limit = CALL_CHARS.get(eng, MAX_CALL_CHARS)
+            limit = call_chars or CALL_CHARS.get(eng, MAX_CALL_CHARS)
             for txt in _pieces(respell(it.lang, plain(it.text)), limit):
                 last = calls[-1] if calls else None
                 # Gemini TTS tends to loop when one call repeats a passage (forum report,
@@ -906,15 +907,15 @@ def _norm_words(text: str, lang: str = "en") -> list[str]:
     return out
 
 
-def transcribe(wav: Path, lang: str) -> str | None:
+def transcribe(wav: Path, lang: str, vad: bool = True) -> str | None:
     w = _whisper()
     if not w:
         return None
     w16 = wav.with_name(wav.stem + "_16k.wav")
     _ffmpeg("-i", wav, "-ar", 16000, "-ac", 1, w16)
     try:
-        vad = Path(config().get("whisperVadModel") or WHISPER_VAD).expanduser()
-        extra = ["--vad", "-vm", str(vad)] if vad.exists() else []
+        vad_model = Path(config().get("whisperVadModel") or WHISPER_VAD).expanduser()
+        extra = ["--vad", "-vm", str(vad_model)] if vad and vad_model.exists() else []
         r = subprocess.run([w[0], "-m", str(w[1]), "-f", str(w16), "-l", lang, "-nt", "-np",
                             "-mc", "0", *extra],
                            capture_output=True, text=True, timeout=600)
@@ -925,9 +926,12 @@ def transcribe(wav: Path, lang: str) -> str | None:
     return r.stdout if r.returncode == 0 else None
 
 
-def verify_speech(text: str, wav: Path, lang: str, engine: str) -> dict:
+def verify_speech(text: str, wav: Path, lang: str, engine: str, vad: bool = True) -> dict:
     """Did the audio say the text? {seconds, expected, added, missing, problem}. `problem`
-    is None when it did. Words come from a local whisper transcript when available."""
+    is None when it did. Words come from a local whisper transcript when available.
+    vad=False transcribes without the VAD model: a second opinion on a take that failed
+    with it (the VAD sometimes drops a stretch the take did say, which reads as "N words in
+    a row missing"; seen on the Corpus Reader's batch audio, 2026-12-07)."""
     n = len(_norm_words(text, lang))
     secs = duration(wav)
     expected = n / WORDS_PER_MIN.get(engine, 143.0) * 60
@@ -937,7 +941,7 @@ def verify_speech(text: str, wav: Path, lang: str, engine: str) -> dict:
         problems.append(f"{secs:.0f} s for ~{expected:.0f} s of text")
     elif secs < expected * VERIFY_SHORT[0] - VERIFY_SHORT[1]:
         problems.append(f"only {secs:.0f} s for ~{expected:.0f} s of text")
-    heard = transcribe(wav, lang)
+    heard = transcribe(wav, lang, vad)
     if heard is not None:
         a, b = _norm_words(text, lang), _norm_words(heard, lang)
         sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
@@ -957,6 +961,21 @@ def verify_speech(text: str, wav: Path, lang: str, engine: str) -> dict:
             problems.append(f"{run_miss} words in a row missing")
     res["problem"] = "; ".join(problems) or None
     return res
+
+
+def check_take(text: str, wav: Path, lang: str, engine: str) -> tuple[dict, int]:
+    """A take's check and score (added + missing words, +1000 with a problem; lower is better): whisper with the
+    VAD model, and when that fails, a second opinion without it, the better of the two kept. The VAD sometimes
+    drops a stretch the take did say: about 6 in 10 of the "N words in a row missing" were that (2026-12-07); and
+    without the VAD whisper may invent words in a silence, so it is only the second opinion."""
+    def score(c: dict) -> int:
+        return c.get("added", 0) + c.get("missing", 0) + (1000 if c["problem"] else 0)
+    chk = verify_speech(text, wav, lang, engine)
+    if chk["problem"]:
+        second = verify_speech(text, wav, lang, engine, vad=False)
+        if score(second) < score(chk):
+            chk = second
+    return chk, score(chk)
 
 
 def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None = None,
@@ -1026,8 +1045,7 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
                                         f"({reason}); read by Azure")
                         best = (0, wa, {"problem": None})
                         break
-                    chk = verify_speech(text, wa, c[1], c[0])
-                    score = chk.get("added", 0) + chk.get("missing", 0) + (1000 if chk["problem"] else 0)
+                    chk, score = check_take(text, wa, c[1], c[0])
                     if best is None or score < best[0]:
                         best = (score, wa, chk)
                     if not chk["problem"]:
