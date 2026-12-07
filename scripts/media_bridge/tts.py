@@ -57,6 +57,8 @@ tts.json (optional): {"envFile": "...", "audioHome": "...", "geminiVoices": [...
 CLI:
   tts.py script.txt --plan              engine, calls, estimate; no API call
   tts.py script.txt [--out x.mp3] [--engine auto|gemini|azure] [--voice NAME]
+  tts.py script.txt --batch WORKDIR [--out x.mp3] [--voice NAME]   Gemini API Batch Mode: half price,
+                                       minutes to hours; run it again with the same WORKDIR to resume
 Standard library only (certifi is used when present, for python.org builds).
 """
 from __future__ import annotations
@@ -398,13 +400,14 @@ def mixed_azure_terms() -> int:
 
 
 def mixed_gemini(key_set: dict) -> str:
-    """The Gemini engine Mixed uses: Google Cloud when its key is set, else the Gemini API."""
-    return "vertex" if key_set.get("GOOGLE_CLOUD_API_KEY") else "gemini"
+    """The Gemini engine Mixed uses: the Gemini API when its key is set, else Google Cloud. (Google Cloud came
+    first while its free credits lasted; they ended 2026-12-07, and it is billed in full since.)"""
+    return "gemini" if key_set.get("GEMINI_API_KEY") or not key_set.get("GOOGLE_CLOUD_API_KEY") else "vertex"
 
 
 ENGINES = {
-    "vertex": {"label": "Gemini TTS (Google Cloud)", "needs": ("GOOGLE_CLOUD_API_KEY",), "mixes": False},
     "gemini": {"label": "Gemini TTS", "needs": ("GEMINI_API_KEY",), "mixes": False},
+    "vertex": {"label": "Gemini TTS (Google Cloud)", "needs": ("GOOGLE_CLOUD_API_KEY",), "mixes": False},
     "azure": {"label": "Azure multilingual", "needs": ("AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION"),
               "mixes": True},
     "mixed": {"label": "Gemini + Azure (mixed)",
@@ -460,9 +463,10 @@ def missing_keys(engine: str, key_set: dict) -> list[str]:
 def suggest_engine(n_pt_in_en: int, available: list[str]) -> str | None:
     """Many Portuguese terms inside English lines (only Azure switches mid-sentence, see
     azure_terms): Mixed, which gives only those lines to Azure, else Azure; otherwise
-    Gemini. Among the available."""
-    order = (["mixed", "azure", "vertex", "gemini"] if n_pt_in_en >= INLINE_LIMIT
-             else ["vertex", "gemini", "azure", "mixed"]) + ["elevenlabs"]
+    Gemini: the Gemini API before Google Cloud (Vertex), whose free credits ended 2026-12-07 (the
+    Gemini API also has Batch Mode, half price: synthesize_batch). Among the available."""
+    order = (["mixed", "azure", "gemini", "vertex"] if n_pt_in_en >= INLINE_LIMIT
+             else ["gemini", "vertex", "azure", "mixed"]) + ["elevenlabs"]
     return next((e for e in order if e in available), None)
 
 
@@ -658,6 +662,10 @@ def plan(script: str, engine: str = "auto", voice: str | None = None,
                 "missing": missing_keys(e, ks), "voices": engine_voices(e),
                 "note": engine_note(e, n_inline, n_azure_lines), **_estimate(items, lines, e, gem)}
                for e in ENGINES]
+    for e in engines:   # Batch Mode (synthesize_batch): the Gemini API only
+        e["batch"] = e["id"] in BATCH_ENGINES
+        if e["batch"]:
+            e["batchCostUsd"] = round(e["estCostUsd"] * batch_usd_per_m_tokens() / gemini_usd_per_m_tokens(), 3)
     eng = choose_engine(engine, n_azure, available)
     if eng is None:
         return {"ok": False, "engines": engines, "errors": [
@@ -674,6 +682,7 @@ def plan(script: str, engine: str = "auto", voice: str | None = None,
         "inlineTerms": n_inline, "title": plain(lines[0].text),
         **{k: chosen[k] for k in ("calls", "answerPauses", "characters", "billedCharacters",
                                   "wordsPerMinute", "estSeconds", "estCostUsd")},
+        "batch": chosen["batch"], **({"batchCostUsd": chosen["batchCostUsd"]} if chosen["batch"] else {}),
     }
 
 
@@ -1117,6 +1126,347 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
     return summary
 
 
+# --- Batch Mode (Gemini API) -------------------------------------------------------------
+#
+# Half the price of a call, but Google answers in minutes, sometimes hours (its target is 24 h; a batch not done in
+# 48 h expires). The same design as the Corpus Reader's bulk audio (PSCPP-Semantic-Search, reader/tts_batch.py),
+# for one script: its calls ("pieces", BATCH_CALL_CHARS long) go out in one batch; each take is checked by whisper
+# (check_take); a piece that fails gets one more round (BATCH_ROUNDS), as two halves when it can be cut; after that
+# its best take is used, its problem noted. Only a piece with no take at all is made call by call. Vertex AI's batch
+# prediction has no TTS model, so Batch Mode is the Gemini API's (GEMINI_API_KEY). Everything is kept in `work`
+# (state.json and the takes), so a run cut by a restart of the helper picks up where it was: nothing goes twice.
+
+BATCH_ENGINES = ("gemini",)
+BATCH_API = "https://generativelanguage.googleapis.com"
+BATCH_FACTOR = 0.5        # the Batch price is half the standard one (pricing page, gemini-3.8-flash-tts)
+BATCH_CALL_CHARS = 400    # a batch piece's length (call by call: 600): Gemini skips more of a long one
+BATCH_ROUNDS = 2          # batch tries for a piece whose take fails the check; then its best take is used
+BATCH_SPLIT_MIN_CHARS = 120   # a failed piece shorter than this is not cut in halves for its next round
+BATCH_POLL_S = 30
+BATCH_DONE = {"BATCH_STATE_SUCCEEDED", "JOB_STATE_SUCCEEDED"}
+BATCH_BAD = {"BATCH_STATE_FAILED", "BATCH_STATE_CANCELLED", "BATCH_STATE_EXPIRED",
+             "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED"}
+
+
+def batch_usd_per_m_tokens() -> float:
+    override = config().get("geminiBatchUsdPerMTokens")
+    return float(override) if override else gemini_usd_per_m_tokens() * BATCH_FACTOR
+
+
+def _batch_req(key: str, method: str, url: str, body: bytes | None = None, headers: dict | None = None,
+               timeout: int = 120):
+    h = {"x-goog-api-key": key, **(headers or {})}
+    error = ""
+    for attempt in range(1, 5):
+        req = urllib.request.Request(url, data=body, headers=h, method=method)
+        try:
+            return urllib.request.urlopen(req, timeout=timeout, context=_ssl_context())
+        except urllib.error.HTTPError as e:
+            error = f"HTTP {e.code}: {e.read()[:400].decode('utf-8', 'replace')}"
+            if e.code < 500 and e.code != 429:
+                break
+        except (urllib.error.URLError, OSError) as e:
+            error = str(e)
+        time.sleep(5 * attempt)
+    raise TTSError(f"batch: {method} {url.split('?')[0]}: {error}")
+
+
+def _batch_json(key: str, method: str, url: str, payload: dict | None = None) -> dict:
+    body = json.dumps(payload).encode() if payload is not None else None
+    with _batch_req(key, method, url, body, {"Content-Type": "application/json"} if body else None) as res:
+        return json.loads(res.read() or b"{}")
+
+
+def _batch_create(key: str, lines: list[dict], src: Path, display: str) -> dict:
+    """lines: [{"key", "request"}] → {"name": batches/…, "input": files/…}, through an uploaded JSONL file (the
+    answers then come back as a file too: base64 audio, ~2.6 MB per 40-second piece, too much to inline)."""
+    src.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines), encoding="utf-8")
+    size = src.stat().st_size
+    with _batch_req(key, "POST", f"{BATCH_API}/upload/v1beta/files",
+                    json.dumps({"file": {"display_name": display}}).encode(),
+                    {"X-Goog-Upload-Protocol": "resumable", "X-Goog-Upload-Command": "start",
+                     "X-Goog-Upload-Header-Content-Length": str(size),
+                     "X-Goog-Upload-Header-Content-Type": "application/jsonl",
+                     "Content-Type": "application/json"}) as res:
+        url = res.headers.get("X-Goog-Upload-URL") or res.headers.get("x-goog-upload-url")
+    if not url:
+        raise TTSError("batch: the Files API gave no upload URL")
+    with _batch_req(key, "POST", url, src.read_bytes(), {"X-Goog-Upload-Offset": "0",
+                                                         "X-Goog-Upload-Command": "upload, finalize",
+                                                         "Content-Length": str(size)}, timeout=600) as res:
+        name = json.loads(res.read())["file"]["name"]
+    src.unlink(missing_ok=True)
+    model = config().get("geminiModel") or GEMINI_MODEL
+    d = _batch_json(key, "POST", f"{BATCH_API}/v1beta/models/{model}:batchGenerateContent",
+                    {"batch": {"display_name": display, "input_config": {"file_name": name}}})
+    return {"name": d.get("name") or d.get("metadata", {}).get("name"), "input": name}
+
+
+def _batch_state(d: dict) -> str:
+    return d.get("metadata", {}).get("state") or d.get("state") or ""
+
+
+def _batch_answers(key: str, d: dict):
+    """(key, response or None, error text) for each answer of an ended batch, read as a stream."""
+    fname, inline = None, None
+    for part in (d.get("response") or {}, d.get("metadata", {}).get("output") or {}, d.get("output") or {},
+                 d.get("dest") or {}):
+        fname = part.get("responsesFile") or part.get("fileName")
+        if fname:
+            break
+        inl = part.get("inlinedResponses")
+        if inl:
+            inline = inl.get("inlinedResponses") if isinstance(inl, dict) else inl
+            break
+    if inline is not None:
+        for x in inline:
+            yield ((x.get("metadata") or {}).get("key") or x.get("key"), x.get("response"),
+                   json.dumps(x.get("error"))[:300] if x.get("error") else "")
+        return
+    if not fname:
+        raise TTSError(f"batch: no answers in {json.dumps(d)[:300]}")
+    with _batch_req(key, "GET", f"{BATCH_API}/download/v1beta/{fname}:download?alt=media", timeout=1800) as res:
+        for raw in res:
+            if raw.strip():
+                x = json.loads(raw)
+                err = x.get("error") or x.get("status")
+                yield x.get("key"), x.get("response"), json.dumps(err)[:300] if err and not x.get("response") else ""
+
+
+def _halves(text: str) -> tuple[str, str] | None:
+    """A piece cut in two near its middle: at a paragraph break, else a sentence end, else a comma, else a space."""
+    mid = len(text) / 2
+    for pat in (r"\n\n", r"(?<=[.!?;:])\s+", r",\s+", r"\s+"):
+        cuts = [m for m in re.finditer(pat, text) if len(text) * 0.25 < m.start() < len(text) * 0.75]
+        if cuts:
+            m = min(cuts, key=lambda m: abs(m.start() - mid))
+            a, b = text[:m.start()].strip(), text[m.end():].strip()
+            if a and b:
+                return a, b
+    return None
+
+
+def _join(parts: list, tmp: Path, out: Path) -> None:
+    """[("pause", s) | wav, ...] → the mp3, GAP_S between consecutive calls, as synthesize() makes it."""
+    files, prev = [], False
+    for i, x in enumerate(parts):
+        if isinstance(x, tuple):
+            files.append(silence(x[1], tmp / f"p_{i:03d}.wav"))
+            prev = False
+            continue
+        if prev:
+            files.append(silence(GAP_S, tmp / f"g_{i:03d}.wav"))
+        files.append(Path(x).resolve())
+        prev = True
+    listing = tmp / "list.txt"
+    listing.write_text("".join(f"file '{w}'\n" for w in files))
+    _ffmpeg("-f", "concat", "-safe", "0", "-i", listing, "-ar", RATE, "-ac", 1, "-b:a", "64k", out)
+
+
+def synthesize_batch(script: str, out: Path, work: Path, voice: str | None = None, key_set: dict | None = None,
+                     progress: Callable[[str], None] | None = None) -> dict:
+    """Script -> mp3 at `out` through the Gemini API's Batch Mode (see above). `work` keeps the run's state: call
+    again with the same `work` after a restart and it goes on. Returns synthesize()'s summary (+ "batch": True,
+    "batchRounds"); raises TTSError."""
+    log = progress or (lambda _msg: None)
+    ks = key_set if key_set is not None else keys()
+    key = ks.get("GEMINI_API_KEY")
+    if not key:
+        raise TTSError(f"Batch Mode needs GEMINI_API_KEY (environment, or the envFile in {CONFIG_FILE})")
+    work = Path(work).resolve()   # the takes' paths go into ffmpeg's concat list, read from elsewhere
+    work.mkdir(parents=True, exist_ok=True)
+    state_file = work / "state.json"
+    if state_file.exists():
+        st = json.loads(state_file.read_text(encoding="utf-8"))
+    else:
+        p = plan(script, "gemini", voice, key_set=ks)
+        if not p["ok"]:
+            raise TTSError("script problems:\n  " + "\n  ".join(p["errors"]))
+        voices = p["voices"]
+        layout, pieces = [], {}
+        for i, c in enumerate(build_calls(parse(script), "gemini", call_chars=BATCH_CALL_CHARS)):
+            if c[0] == "pause":
+                layout.append({"pause": c[1]})
+            else:
+                layout.append({"piece": str(i)})
+                pieces[str(i)] = {"lang": c[1], "text": c[2], "round": 0, "state": "todo", "split": False,
+                                  "wav": None, "score": None, "problem": None, "tokens": 0, "syncTokens": 0,
+                                  "keptUsd": 0.0}
+        st = {"voice": voice if voice in voices else random.choice(voices), "layout": layout, "pieces": pieces,
+              "next": len(layout), "batch": None, "rounds": 0, "azureChars": 0, "refusals": 0,
+              "plan": {k: p[k] for k in ("characters", "inlineTerms", "answerPauses", "title")}}
+
+    def save() -> None:
+        tmp = state_file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(state_file)
+
+    def take(pid: str, wav: Path, tokens: int, sync: bool) -> bool:
+        """Check a take; keep it when it is the best so far. True when it passed."""
+        pc = st["pieces"][pid]
+        chk, score = check_take(pc["text"], wav, pc["lang"], "gemini")
+        pc["syncTokens" if sync else "tokens"] += tokens
+        if pc["score"] is None or score < pc["score"]:
+            if pc["wav"] and Path(pc["wav"]) != wav:
+                Path(pc["wav"]).unlink(missing_ok=True)
+            pc.update(wav=str(wav), score=score, problem=chk["problem"],
+                      keptUsd=tokens * (gemini_usd_per_m_tokens() if sync else batch_usd_per_m_tokens()) / 1e6)
+        elif Path(pc["wav"] or "") != wav:
+            wav.unlink(missing_ok=True)
+        return not chk["problem"]
+
+    def next_round(pid: str) -> None:
+        """A failed batch try: the next round, else the best take, else call by call."""
+        pc = st["pieces"][pid]
+        pc["round"] += 1
+        pc["state"] = ("todo" if pc["round"] < BATCH_ROUNDS
+                       else "ok" if pc["wav"] and Path(pc["wav"]).exists() else "sync")
+
+    voice = st["voice"]
+    save()
+    while True:
+        b = st["batch"]
+        if b:   # a batch out: wait for it
+            try:
+                d = _batch_json(key, "GET", f"{BATCH_API}/v1beta/{b['name']}")
+            except TTSError as e:   # offline, asleep, a server error: the batch is still out (and billed)
+                if time.time() - b["at"] > 50 * 3600:
+                    raise
+                log(f"batch round {b['round']}: no answer from Google ({str(e)[:100]}); trying again")
+                time.sleep(BATCH_POLL_S * 4)
+                continue
+            state = _batch_state(d)
+            if state not in BATCH_DONE | BATCH_BAD:
+                waited = (time.time() - b["at"]) / 60
+                log(f"batch round {b['round']}: {len(b['pieces'])} pieces at Google, "
+                    f"{state.replace('BATCH_STATE_', '').lower() or 'queued'}, {waited:.0f} min")
+                time.sleep(BATCH_POLL_S)
+                continue
+            log(f"batch round {b['round']}: reading the answers")
+            seen = set()
+            if state in BATCH_DONE:
+                for k, resp, err in _batch_answers(key, d):
+                    pid = str(k or "").split(".")[0]
+                    pc = st["pieces"].get(pid)
+                    if not pc or pc["state"] != "sent" or pid not in b["pieces"] or pid in seen:
+                        continue
+                    seen.add(pid)
+                    wav = work / f"{int(pid):03d}_b{pc['round']}.wav"
+                    try:
+                        if not resp:
+                            raise NoAudio(err or "no answer")
+                        tokens = _gemini_audio(resp, wav)
+                    except TTSError as e:
+                        st["refusals"] += 1
+                        log(f"piece {pid}: no audio ({str(e)[:120]})")
+                        next_round(pid)
+                        continue
+                    if take(pid, wav, tokens, sync=False):
+                        pc.update(state="ok", problem=None)
+                    else:
+                        log(f"piece {pid}: {pc['problem']}")
+                        next_round(pid)
+            else:
+                log(f"batch round {b['round']}: {state}")
+            for pid in b["pieces"]:   # unanswered (or the batch failed): the next round
+                if pid not in seen and st["pieces"].get(pid, {}).get("state") == "sent":
+                    next_round(pid)
+            st["batch"] = None
+            save()
+            continue
+        # a piece failed a round: its next one as two halves, when it can be cut
+        for pid, pc in list(st["pieces"].items()):
+            if pc["state"] == "todo" and pc["round"] >= 1 and not pc["split"] \
+                    and len(pc["text"]) >= BATCH_SPLIT_MIN_CHARS:
+                halves = _halves(pc["text"])
+                if not halves:
+                    continue
+                a, b2 = str(st["next"]), str(st["next"] + 1)
+                st["next"] += 2
+                at = next(i for i, x in enumerate(st["layout"]) if x.get("piece") == pid)
+                st["layout"][at:at + 1] = [{"piece": a}, {"piece": b2}]
+                for n, (new, text) in enumerate(((a, halves[0]), (b2, halves[1]))):
+                    st["pieces"][new] = {**pc, "text": text, "split": True, "wav": None, "score": None,
+                                         "problem": None, "keptUsd": 0.0,
+                                         "tokens": pc["tokens"] if n == 0 else 0,
+                                         "syncTokens": pc["syncTokens"] if n == 0 else 0}
+                if pc["wav"]:
+                    Path(pc["wav"]).unlink(missing_ok=True)
+                del st["pieces"][pid]
+                log(f"piece {pid} sent again as two halves ({len(halves[0])} + {len(halves[1])} characters)")
+        todo = [pid for pid, pc in st["pieces"].items() if pc["state"] == "todo"]
+        if todo:
+            st["rounds"] += 1
+            lines = [{"key": f"{pid}.{st['pieces'][pid]['round']}", "request": {
+                "contents": [{"parts": [{"text": st["pieces"][pid]["text"]}]}],
+                "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
+                    "languageCode": LOCALE[st["pieces"][pid]["lang"]],
+                    "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}} for pid in todo]
+            log(f"batch round {st['rounds']}: sending {len(todo)} pieces")
+            made = _batch_create(key, lines, work / "input.jsonl", f"read-aloud-{work.name}-{st['rounds']}")
+            for pid in todo:
+                st["pieces"][pid]["state"] = "sent"
+            st["batch"] = {"name": made["name"], "input": made["input"], "round": st["rounds"], "pieces": todo,
+                           "at": time.time()}
+            save()
+            continue
+        break
+    # no take at all after the rounds: call by call (2 takes, 3 tries for refusals), Azure for one refused each time
+    for pid, pc in st["pieces"].items():
+        if pc["state"] != "sync":
+            continue
+        log(f"piece {pid}: no batch take; call by call")
+        takes = 0
+        for attempt in range(1, NOAUDIO_ATTEMPTS + 1):
+            wav = work / f"{int(pid):03d}_s{attempt}.wav"
+            try:
+                tokens = gemini(pc["lang"], unblocked(pc["text"], attempt), wav, key, voice, log)
+            except NoAudio:
+                st["refusals"] += 1
+                continue
+            takes += 1
+            if take(pid, wav, tokens, sync=True) or takes >= VERIFY_ATTEMPTS:
+                break
+        if not pc["wav"]:
+            if missing_keys("azure", ks):
+                raise NoAudio(f"piece {pid} ({pc['text'][:80]!r}) gave no audio in batch or call by call, "
+                              "and no Azure key to read it instead")
+            wav = work / f"{int(pid):03d}_azure.wav"
+            azure([Line(pc["lang"], unblocked(pc["text"], NOAUDIO_ATTEMPTS))], wav, ks["AZURE_SPEECH_KEY"],
+                  ks["AZURE_SPEECH_REGION"], engine_voices("azure")[0], log)
+            st["azureChars"] += len(pc["text"])
+            pc.update(wav=str(wav), problem="read by Azure: Gemini gave no audio",
+                      keptUsd=len(pc["text"]) * usd_per_m_chars("azure") / 1e6)
+        pc["state"] = "ok"
+        save()
+
+    log("joining")
+    out = Path(out).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="tts-", dir=out.parent))
+    try:
+        _join([("pause", x["pause"]) if "pause" in x else st["pieces"][x["piece"]]["wav"] for x in st["layout"]],
+              tmp, out)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    pieces = [st["pieces"][x["piece"]] for x in st["layout"] if "piece" in x]
+    tokens = sum(pc["tokens"] for pc in pieces)
+    sync_tokens = sum(pc["syncTokens"] for pc in pieces)
+    azure_usd = st["azureChars"] * usd_per_m_chars("azure") / 1e6
+    billed = tokens * batch_usd_per_m_tokens() / 1e6 + sync_tokens * gemini_usd_per_m_tokens() / 1e6 + azure_usd
+    expected = sum(pc["keptUsd"] for pc in pieces)
+    warnings = [f"piece {i + 1} ({pc['text'][:50]}…): {pc['problem']}" for i, pc in enumerate(pieces) if pc["problem"]]
+    note = overrun_note(billed, expected)
+    if note:
+        warnings.append(note)
+    retries = sum(pc["round"] for pc in pieces) + st["refusals"]
+    return {"file": str(out), "engine": "gemini", "voice": voice, "voiceLabel": voice_label(voice),
+            "seconds": round(duration(out), 1), **{k: st["plan"][k] for k in ("characters", "inlineTerms", "title")},
+            "answerPauses": len(st["plan"]["answerPauses"]), "retries": retries, "warnings": warnings,
+            "audioTokens": tokens + sync_tokens, "costUsd": round(billed, 3), "expectedUsd": round(expected, 3),
+            "batch": True, "batchRounds": st["rounds"]}
+
+
 # --- keeping a copy --------------------------------------------------------------------
 
 def short_subject(text: str, limit: int = 40) -> str:
@@ -1153,14 +1503,19 @@ def main() -> None:
     ap.add_argument("--voice")
     ap.add_argument("--out", type=Path, help="mp3 (default: next to the script)")
     ap.add_argument("--plan", action="store_true", help="engine, calls and estimate; no API call")
+    ap.add_argument("--batch", type=Path, metavar="WORKDIR",
+                    help="Gemini API Batch Mode (half price; minutes to hours); WORKDIR keeps its state")
     a = ap.parse_args()
     text = a.script.read_text(encoding="utf-8")
     if a.plan:
         print(json.dumps(plan(text, a.engine, a.voice), ensure_ascii=False, indent=2))
         return
+    say = lambda m: print(m, file=sys.stderr, flush=True)  # noqa: E731
     try:
-        res = synthesize(text, a.out or a.script.with_suffix(".mp3"), a.engine, a.voice,
-                         progress=lambda m: print(m, file=sys.stderr, flush=True))
+        if a.batch:
+            res = synthesize_batch(text, a.out or a.script.with_suffix(".mp3"), a.batch, a.voice, progress=say)
+        else:
+            res = synthesize(text, a.out or a.script.with_suffix(".mp3"), a.engine, a.voice, progress=say)
     except TTSError as e:
         sys.exit(str(e))
     print(json.dumps(res, ensure_ascii=False, indent=2))

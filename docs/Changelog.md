@@ -2,6 +2,20 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.300 - December 7th, 2026
+
+### 🚀 New
+
+**Read Aloud: Batch**: Added a **Batch (half price, slower)** checkbox beside Gemini TTS, ticked by default. The audio goes through the Gemini API's Batch Mode at half the price, and comes back in minutes, sometimes hours (at most 24 h); a notice says when it is in. The wait survives a restart of RemNote or of the helper (version 27). Untick it to have the audio at once.
+
+📖 [Read Aloud → Batch](Read-Aloud.md#batch)
+
+### ✨ Improved
+
+**Read Aloud: engine**: Gemini TTS (the Gemini API) is suggested again before Gemini TTS (Google Cloud), and Gemini + Azure uses it for its Gemini lines when its key is set.
+
+📖 [Read Aloud → Engines and costs](Read-Aloud.md#engines)
+
 ## v1.0.296 - December 5th, 2026
 
 ### 🐛 Fixed

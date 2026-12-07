@@ -63,9 +63,11 @@ Endpoints (127.0.0.1:3460, CORS open, for the plugin iframe):
                                (available = its keys are set, voices, note, estimate), the
                                suggested one, and for the planned engine: voices, calls,
                                characters, estSeconds, estCostUsd. No API call.
-  POST /tts {script, engine?, voice?, remId?, subject?, purpose?} → {taskId}; purpose
+  POST /tts {script, engine?, voice?, remId?, subject?, purpose?, batch?} → {taskId}; purpose
                                "pronunciation" keeps the copy in tts.py's pronunciationHome   (plugin → helper: the
-                               "Read aloud" command; runs tts.py: Gemini or Azure TTS, mp3)
+                               "Read aloud" command; runs tts.py: Gemini or Azure TTS, mp3). batch: true (engine
+                               gemini) goes through the Gemini API's Batch Mode: half price, minutes to hours; such a
+                               task is kept on disk (<home>/tts-batch/<id>) and resumed when the helper restarts
   POST /tts/write {mode: adapted|summary, source, lang, title?, targetWords?, instructions?, simplifyLongFormulas?}
                                → {taskId}: an LLM writes the spoken script from the plugin's
                                outline (spoken_script.py: Antigravity for adapted, then `claude -p`, then the Anthropic API);
@@ -106,7 +108,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = 26  # 26: figure-rem (the figure Rems of corpus figures, jobs only; plugin 18), 25: create items take powerups (codes); card-rate works (plugin 17), 24: card-rate (a rating on one card, jobs only), 23: simplifyLongFormulas also says long tables by what they give, 22: open-rem, open-pdf, priority-get, priority-set (jobs only, POST /jobs), 21: create (bulk rems with Quote/Extra Card Detail/tags, placed), 3: /upscale, 4: /clipboard, 5: pin, pin-quote, card, 6: tag, 7: audio, 8: /tts, 9: /tts/plan lists engines, 10: /tts/write, ElevenLabs, 11: /tts/play, 12: /tts purpose, 13: POST /files, restore-audio, 14: notice, 15: set-text, remove, 16: heading, 17: portal, 18: ask + /answers, outline, 19: strip-priority, card --practice, 20: /tts/write simplifyLongFormulas
+VERSION = 27  # 27: /tts batch (Gemini API Batch Mode, resumed across restarts), 26: figure-rem (the figure Rems of corpus figures, jobs only; plugin 18), 25: create items take powerups (codes); card-rate works (plugin 17), 24: card-rate (a rating on one card, jobs only), 23: simplifyLongFormulas also says long tables by what they give, 22: open-rem, open-pdf, priority-get, priority-set (jobs only, POST /jobs), 21: create (bulk rems with Quote/Extra Card Detail/tags, placed), 3: /upscale, 4: /clipboard, 5: pin, pin-quote, card, 6: tag, 7: audio, 8: /tts, 9: /tts/plan lists engines, 10: /tts/write, ElevenLabs, 11: /tts/play, 12: /tts purpose, 13: POST /files, restore-audio, 14: notice, 15: set-text, remove, 16: heading, 17: portal, 18: ask + /answers, outline, 19: strip-priority, card --practice, 20: /tts/write simplifyLongFormulas
 # The jobs a plugin build understands, by the protocol version it polls with.
 OPS_BY_PLUGIN_VERSION = {
     1: {"localize"},
@@ -156,6 +158,8 @@ HOME = Path(os.environ.get("REMNOTE_MEDIA_BRIDGE_HOME", Path.home() / ".remnote-
 STORE = HOME / "files"
 LOG_FILE = HOME / "bridge.log"
 OUT_DIR = HOME / "out"
+TTS_BATCH_DIR = HOME / "tts-batch"   # batch Read aloud tasks: task.json + tts.py's state and takes
+TTS_BATCH_KEEP_S = 7 * 24 * 3600     # a finished one is kept this long, so a RemNote that was closed still gets it
 REMNOTE_DATA = Path(os.environ.get("REMNOTE_DATA_DIR", Path.home() / "remnote"))
 MAX_AGE_S = 30 * 24 * 3600
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
@@ -283,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
             task = _tts_tasks.get(url.path[len("/tts/"):])
             if not task:
                 return self._json(404, {"error": "no such task (helper restarted?)"})
-            out = {k: task.get(k) for k in ("id", "remId", "status", "stage", "result")}
+            out = {k: task.get(k) for k in ("id", "remId", "status", "stage", "result", "batch")}
             out["elapsed"] = round(time.time() - task["createdAt"])
             return self._json(200, out)
         if url.path.startswith("/jobs/"):
@@ -430,13 +434,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": f"unknown engine {engine!r}"})
             if url.path == "/tts/plan":
                 return self._json(200, tts.plan(script, engine, body.get("voice")))
+            batch = body.get("batch") is True
+            if batch and engine not in tts.BATCH_ENGINES:
+                return self._json(400, {"error": f"Batch Mode is for {', '.join(tts.BATCH_ENGINES)} only, not {engine!r}"})
             task = {
                 "id": uuid.uuid4().hex[:12], "remId": str(body.get("remId") or ""), "script": script,
                 "engine": engine, "voice": body.get("voice") or None, "subject": body.get("subject") or "",
                 "purpose": "pronunciation" if body.get("purpose") == "pronunciation" else "read-aloud",
-                "status": "running", "stage": "starting", "result": None, "createdAt": time.time(),
+                "batch": batch, "status": "running", "stage": "starting", "result": None, "createdAt": time.time(),
             }
             _tts_tasks[task["id"]] = task
+            if batch:
+                _save_batch_task(task)
             threading.Thread(target=_run_tts, args=(task,), daemon=True).start()
             return self._json(200, {"taskId": task["id"]})
         if url.path == "/clipboard":
@@ -592,18 +601,55 @@ def _run_write(task: dict) -> None:
               file=sys.stderr, flush=True)
 
 
+def _save_batch_task(task: dict) -> None:
+    d = TTS_BATCH_DIR / task["id"]
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / "task.tmp"
+    tmp.write_text(json.dumps(task, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(d / "task.json")
+
+
+def _resume_batch_tasks() -> None:
+    """Batch Read aloud tasks kept on disk: the finished ones answer GET /tts/<id> again (RemNote may have been
+    closed when they ended), the running ones go on where they were; old finished ones are dropped."""
+    if not TTS_BATCH_DIR.is_dir():
+        return
+    for f in sorted(TTS_BATCH_DIR.glob("*/task.json")):
+        try:
+            task = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if task.get("status") == "done":
+            if time.time() - (task.get("finishedAt") or task["createdAt"]) > TTS_BATCH_KEEP_S:
+                shutil.rmtree(f.parent, ignore_errors=True)
+                continue
+            _tts_tasks[task["id"]] = task
+            continue
+        task["stage"] = "resuming after a restart of the helper"
+        _tts_tasks[task["id"]] = task
+        threading.Thread(target=_run_tts, args=(task,), daemon=True).start()
+        print(f"{time.strftime('%H:%M:%S')} tts {task['id']} {task.get('remId')}: batch resumed",
+              file=sys.stderr, flush=True)
+
+
 def _run_tts(task: dict) -> None:
     tid = task["id"]
     try:
         tts = _tts_module()
         pron = task.get("purpose") == "pronunciation"
-        lock = _pron_lock if pron else _tts_lock
-        task["stage"] = (f"waiting for another {'pronunciation' if pron else 'audio'}"
-                         if lock.locked() else "starting")
-        with lock:
-            out = OUT_DIR / f"tts-{tid}.mp3"
-            res = tts.synthesize(task["script"], out, task["engine"], task["voice"],
-                                 progress=lambda msg: task.__setitem__("stage", msg))
+        out = OUT_DIR / f"tts-{tid}.mp3"
+        if task.get("batch"):
+            # no lock: a batch makes no calls of its own while Google works (a piece with no take is made call by
+            # call at the end; a 429 is waited out in tts._post)
+            res = tts.synthesize_batch(task["script"], out, TTS_BATCH_DIR / tid / "work", task["voice"],
+                                       progress=lambda msg: task.__setitem__("stage", msg))
+        else:
+            lock = _pron_lock if pron else _tts_lock
+            task["stage"] = (f"waiting for another {'pronunciation' if pron else 'audio'}"
+                             if lock.locked() else "starting")
+            with lock:
+                res = tts.synthesize(task["script"], out, task["engine"], task["voice"],
+                                     progress=lambda msg: task.__setitem__("stage", msg))
         task["stage"] = "saving"
         subject = task["subject"] or res.get("title") or "audio"
         folder = tts.pronunciation_home() if task.get("purpose") == "pronunciation" else None
@@ -618,6 +664,10 @@ def _run_tts(task: dict) -> None:
     finally:
         task["status"] = "done"
         task["stage"] = "done"
+        if task.get("batch"):
+            task["finishedAt"] = time.time()
+            shutil.rmtree(TTS_BATCH_DIR / tid / "work", ignore_errors=True)
+            _save_batch_task(task)
         r = task["result"] or {}
         print(f"{time.strftime('%H:%M:%S')} tts {tid} {task['remId']}: "
               f"{'ok ' + str(r.get('seconds')) + ' s ' + str(r.get('voice')) if r.get('ok') else r.get('message')}",
@@ -634,6 +684,7 @@ def _prune_store() -> None:
 def serve() -> None:
     STORE.mkdir(parents=True, exist_ok=True)
     _prune_store()
+    _resume_batch_tasks()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     httpd.daemon_threads = True
     print(f"RemNote media bridge v{VERSION} on {BASE}, store {STORE}", file=sys.stderr, flush=True)

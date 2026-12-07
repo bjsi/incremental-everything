@@ -14,7 +14,7 @@ import { shouldUseLightMode } from '../lib/mobileUtils';
 import { runReviewJob, ReviewJob, IncRemCacheChanges } from '../lib/incremental_rem/review_jobs';
 import { runIncRemTransferTail, IncRemTransferTailJob } from '../lib/incremental_rem/transfer';
 import { showNotice } from '../lib/notice';
-import { ReadAloudJob, runReadAloudJob } from '../lib/read_aloud';
+import { pendingBatchJobs, ReadAloudJob, runReadAloudJob } from '../lib/read_aloud';
 import { runUpscaleJob, UpscaleJob } from '../lib/upscale_image';
 import { ImageScanJob, runImageScanJob } from '../lib/image_scan';
 import { FindSourcesJob, FindSourcesWrite, runFindSourcesJob, runFindSourcesWrite } from '../lib/find_sources';
@@ -787,6 +787,18 @@ export function registerIncrementalRemTracker(plugin: ReactRNPlugin, opts?: { su
   // by side, not in a drain loop, and WITHOUT plugin_operation_active: the user keeps
   // editing meanwhile, and the audio rem is an ordinary insert.
   const startedReadAloudJobs = new Set<string>();
+  // Batch Mode jobs (half price, minutes to hours) outlive a reload of RemNote: those still
+  // waiting on this device are picked up again at start.
+  void pendingBatchJobs(plugin)
+    .then((jobs) => {
+      for (const job of jobs) {
+        if (startedReadAloudJobs.has(job.id)) continue;
+        startedReadAloudJobs.add(job.id);
+        console.log('[Tracker] readAloud batch job resumed for remId:', job.target.remId);
+        void runReadAloudJob(plugin, job);
+      }
+    })
+    .catch((err) => console.error('[Tracker] readAloud batch jobs not resumed:', err));
   plugin.track(async (rp) => {
     const queued = await rp.storage.getSession<ReadAloudJob[]>(pendingReadAloudJobsKey);
     if (!queued || queued.length === 0) return;

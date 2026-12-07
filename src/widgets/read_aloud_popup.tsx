@@ -47,6 +47,8 @@ const MODES: [ReadAloudMode, string, string][] = [
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const SAVE_DEBOUNCE_MS = 800;
+/** The Batch checkbox, remembered on this device (plugin local storage); ticked when never set. */
+const BATCH_PREF_KEY = 'read-aloud-batch';
 const DEFAULT_SHARE = 50;
 /** Words per minute when the helper has not said yet (Gemini measures ~143). */
 const FALLBACK_WPM = 140;
@@ -170,6 +172,8 @@ export function ReadAloudPopup() {
   const [insertText, setInsertText] = useState(true);
   const [simplifyLongFormulas, setSimplifyLongFormulas] = useState(true);
   const [engine, setEngine] = useState('auto');
+  // Gemini TTS through the Gemini API's Batch Mode: half price, minutes to hours.
+  const [batch, setBatch] = useState(true);
   const [voice, setVoice] = useState('');
   const [plan, setPlan] = useState<TtsPlan | null>(null);
   // The helper's engine list, kept while the script has errors (those plans list none).
@@ -202,6 +206,8 @@ export function ReadAloudPopup() {
         if (draft.simplifyLongFormulas !== undefined) setSimplifyLongFormulas(draft.simplifyLongFormulas);
         if (draft.mode && (draft.mode === 'literal' || draft[draft.mode])) setMode(draft.mode);
       }
+      const batchPref = await plugin.storage.getLocal<boolean>(BATCH_PREF_KEY);
+      if (batchPref === false) setBatch(false);
       setRestored(true);
     })();
     return () => {
@@ -321,6 +327,7 @@ export function ReadAloudPopup() {
     if (!context || !plan?.ok || !plan.ready || !plan.engine) return;
     const mine = ++run.current;
     setPhase({ kind: 'starting' });
+    const inBatch = useBatch;
     try {
       // The engine the estimate was made for (the suggestion, when left on automatic).
       const taskId = await startTts(
@@ -328,7 +335,9 @@ export function ReadAloudPopup() {
         plan.engine,
         voice || null,
         context.remId,
-        context.title
+        context.title,
+        'read-aloud',
+        inBatch
       );
       const withText = mode === 'summary' && insertText;
       await enqueueReadAloudJob(plugin, {
@@ -338,11 +347,15 @@ export function ReadAloudPopup() {
         mode,
         ...(withText ? { summaryText: script, summaryModel: written.summary?.model } : {}),
         queuedAt: Date.now(),
+        ...(inBatch ? { batch: true } : {}),
       });
       if (mine !== run.current) return;
       await plugin.app.toast(
-        `🔊 Making the audio in the background (about ${minutes(plan.estSeconds ?? 0)} of speech) — ` +
-          'a message will say when it is in.'
+        inBatch
+          ? `🔊 Sent to Google in batch (about ${minutes(plan.estSeconds ?? 0)} of speech): ready in minutes ` +
+              'or hours, at most 24 h — a notice will say when it is in.'
+          : `🔊 Making the audio in the background (about ${minutes(plan.estSeconds ?? 0)} of speech) — ` +
+              'a message will say when it is in.'
       );
       close();
     } catch (err) {
@@ -369,6 +382,13 @@ export function ReadAloudPopup() {
   const voices = plan?.ok ? (plan.voices ?? []) : [];
   const planned = engines.find((e) => e.id === plan?.engine);
   const canGenerate = !busy && !!plan?.ok && !!plan.ready;
+  // Batch is offered for the engines that have it (Gemini TTS, through the Gemini API).
+  const batchable = !!plan?.ok && !!plan.batch;
+  const useBatch = batchable && batch;
+  const toggleBatch = (on: boolean) => {
+    setBatch(on);
+    plugin.storage.setLocal(BATCH_PREF_KEY, on).catch(() => {});
+  };
 
   return (
     <div
@@ -563,6 +583,20 @@ export function ReadAloudPopup() {
             ))}
           </select>
         </label>
+        {batchable && (
+          <label
+            className="flex items-center gap-1"
+            title="Google's Batch Mode: half the price of the same audio made now, but it comes back in minutes, sometimes hours (at most 24 h). Untick to have the audio now, at the full price."
+          >
+            <input
+              type="checkbox"
+              checked={batch}
+              disabled={busy}
+              onChange={(e) => toggleBatch(e.target.checked)}
+            />
+            Batch (half price, slower)
+          </label>
+        )}
         {voices.length > 1 && (
           <label className="flex items-center gap-1">
             Voice
@@ -586,13 +620,21 @@ export function ReadAloudPopup() {
           <span style={muted}>
             {voices.length === 1 ? `${voiceLabel(voices[0])} · ` : ''}
             {plan.words} words · about {minutes(plan.estSeconds ?? 0)} · ~US$
-            {(plan.estCostUsd ?? 0).toFixed(2)}
+            {((useBatch ? plan.batchCostUsd : plan.estCostUsd) ?? 0).toFixed(2)}
             {mode !== 'summary' && (plan.estSeconds ?? 0) > 12 * 60
               ? ' · long: consider a summary'
               : ''}
           </span>
         )}
       </div>
+
+      {useBatch && plan?.ready && (
+        <div className="text-xs" style={{ flexShrink: 0, color: '#B45309' }}>
+          Batch takes time: Google usually answers in minutes, but it can take hours (at most 24 h). The
+          audio is added to the rem when it is ready, even after a restart of RemNote; keep the media-bridge
+          helper running. Untick Batch to have it now, at the full price.
+        </div>
+      )}
 
       {plan?.ok && (plan.note || !plan.ready) && (
         <div className="text-xs" style={{ ...muted, flexShrink: 0 }}>
@@ -646,7 +688,11 @@ export function ReadAloudPopup() {
           label={phase.kind === 'error' ? 'Try again' : 'Generate'}
           primary
           disabled={!canGenerate}
-          title="⌘↵ — runs in the background; a message says when the audio is in"
+          title={
+            useBatch
+              ? '⌘↵ — sent to Google in batch; a notice says when the audio is in (minutes to hours)'
+              : '⌘↵ — runs in the background; a message says when the audio is in'
+          }
           onClick={() => void generate()}
         />
       </div>

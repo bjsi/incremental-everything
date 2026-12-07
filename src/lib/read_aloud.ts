@@ -47,6 +47,8 @@ const MIN_HELPER_VERSION = 12;
 /** The helper version whose Adapted simplifyLongFormulas also covers long tables (older ones ignore
  * the flag or simplify formulas only). */
 const LONG_FORMULAS_HELPER_VERSION = 23;
+/** The helper version with /tts batch (the Gemini API's Batch Mode, resumed across restarts). */
+const BATCH_HELPER_VERSION = 27;
 export interface ReadAloudContext {
   remId: string;
   title: string;
@@ -94,6 +96,9 @@ export interface TtsEngine {
   estCostUsd: number;
   /** Measured speech rate of this engine, pauses excluded. */
   wordsPerMinute?: number;
+  /** The engine can go through Batch Mode (half price, minutes to hours); helper 27+. */
+  batch?: boolean;
+  batchCostUsd?: number;
 }
 
 export interface TtsPlan {
@@ -116,6 +121,9 @@ export interface TtsPlan {
   answerPauses?: number[];
   estSeconds?: number;
   estCostUsd?: number;
+  /** The planned engine can go through Batch Mode, at this cost. */
+  batch?: boolean;
+  batchCostUsd?: number;
   title?: string;
 }
 
@@ -131,6 +139,9 @@ export interface TtsResult {
   costUsd?: number;
   url?: string;
   saved?: string;
+  /** Made through Batch Mode; warnings = pieces whose best take still had a problem. */
+  batch?: boolean;
+  warnings?: string[];
 }
 
 export interface TtsTask<R = TtsResult> {
@@ -187,8 +198,14 @@ export async function startTts(
   remId: string,
   subject: string,
   /** 'pronunciation' keeps the helper's copy in its own folder. */
-  purpose: 'read-aloud' | 'pronunciation' = 'read-aloud'
+  purpose: 'read-aloud' | 'pronunciation' = 'read-aloud',
+  /** Through the Gemini API's Batch Mode: half price, but minutes to hours. */
+  batch = false
 ): Promise<string> {
+  if (batch) {
+    const problem = await helperProblem(BATCH_HELPER_VERSION, 'Batch audio');
+    if (problem) throw new Error(problem);
+  }
   const body = await postJSON<{ taskId?: string }>('/tts', {
     script,
     engine,
@@ -196,6 +213,7 @@ export async function startTts(
     remId,
     subject,
     purpose,
+    ...(batch ? { batch: true } : {}),
   });
   if (!body.taskId) throw new Error('the helper started no task');
   return body.taskId;
@@ -407,35 +425,76 @@ export interface ReadAloudJob {
   summaryText?: string;
   summaryModel?: string;
   queuedAt: number;
+  /** Batch Mode: kept in local storage (BATCH_JOBS_KEY) until it ends, so a reload of RemNote waits on. */
+  batch?: boolean;
+  /** Picked up again after a reload (no "queued" notice). */
+  resumed?: boolean;
 }
 
 /** Waiting stops after this long, or after this many failed polls in a row. */
 const JOB_TIMEOUT_MS = 60 * 60_000;
 const JOB_MAX_POLL_FAILURES = 10;
 const JOB_POLL_MS = 2000;
+/** Batch Mode: Google's target is 24 h and a batch expires at 48 h (the helper then tries once more). The helper
+ * keeps the task on disk across restarts, so it may be down (asleep, restarting) for a while. */
+const BATCH_TIMEOUT_MS = 100 * 3600_000;
+const BATCH_POLL_MS = 30_000;
+const BATCH_MAX_OFFLINE_MS = 12 * 3600_000;
+/** Batch jobs still waiting, on this device (plugin local storage, kept across reloads). */
+const BATCH_JOBS_KEY = 'read-aloud-batch-jobs';
 
 export async function enqueueReadAloudJob(plugin: RNPlugin, job: ReadAloudJob): Promise<void> {
+  if (job.batch) {
+    const kept = (await plugin.storage.getLocal<ReadAloudJob[]>(BATCH_JOBS_KEY)) || [];
+    await plugin.storage.setLocal(BATCH_JOBS_KEY, [...kept.filter((j) => j.id !== job.id), job]);
+  }
   const queue = (await plugin.storage.getSession<ReadAloudJob[]>(pendingReadAloudJobsKey)) || [];
   await plugin.storage.setSession(pendingReadAloudJobsKey, [...queue, job]);
 }
 
-async function waitForJob(taskId: string): Promise<TtsResult> {
-  const until = Date.now() + JOB_TIMEOUT_MS;
+/** The batch jobs a closed or reloaded RemNote left waiting: the tracker runs them again at start. */
+export async function pendingBatchJobs(plugin: RNPlugin): Promise<ReadAloudJob[]> {
+  return ((await plugin.storage.getLocal<ReadAloudJob[]>(BATCH_JOBS_KEY)) || []).map((j) => ({
+    ...j,
+    resumed: true,
+  }));
+}
+
+/** Take a batch job off the waiting list; false when it was not there (another window took it). */
+async function claimBatchJob(plugin: RNPlugin, id: string): Promise<boolean> {
+  const kept = (await plugin.storage.getLocal<ReadAloudJob[]>(BATCH_JOBS_KEY)) || [];
+  if (!kept.some((j) => j.id === id)) return false;
+  await plugin.storage.setLocal(
+    BATCH_JOBS_KEY,
+    kept.filter((j) => j.id !== id)
+  );
+  return true;
+}
+
+async function waitForJob(taskId: string, batch = false): Promise<TtsResult> {
+  const until = Date.now() + (batch ? BATCH_TIMEOUT_MS : JOB_TIMEOUT_MS);
   let failures = 0;
+  let lastContact = Date.now();
   while (Date.now() < until) {
-    await new Promise((r) => setTimeout(r, JOB_POLL_MS));
+    await new Promise((r) => setTimeout(r, batch ? BATCH_POLL_MS : JOB_POLL_MS));
     try {
       const task = await getTtsTask(taskId);
       failures = 0;
+      lastContact = Date.now();
       if (task.status === 'done') return task.result ?? { ok: false, message: 'no result' };
     } catch (err) {
       // A helper restart forgets its tasks: that answer repeats, a network blip does not.
-      if (++failures >= JOB_MAX_POLL_FAILURES) {
+      // A batch task is kept on disk by the helper, so only a long silence ends the wait.
+      const lost = batch
+        ? Date.now() - lastContact > BATCH_MAX_OFFLINE_MS
+        : ++failures >= JOB_MAX_POLL_FAILURES;
+      if (lost) {
         return { ok: false, message: `lost contact with the helper (${String(err)})` };
       }
     }
   }
-  return { ok: false, message: `the helper took more than ${JOB_TIMEOUT_MS / 60_000} minutes` };
+  const limit = batch ? `${BATCH_TIMEOUT_MS / 3600_000} hours` : `${JOB_TIMEOUT_MS / 60_000} minutes`;
+  return { ok: false, message: `the helper took more than ${limit}` };
 }
 
 /** Wait for the helper's audio, insert it (and the summary text), and say how it went. */
@@ -450,13 +509,25 @@ export async function runReadAloudJob(plugin: RNPlugin, job: ReadAloudJob): Prom
       tone: 'error',
     });
   try {
-    const result = await waitForJob(job.taskId);
+    if (job.batch && !job.resumed) {
+      await showNotice(plugin, {
+        title: 'Read aloud: sent to Google in batch',
+        message:
+          `“${name}”: half price, but Google answers in minutes or hours (at most 24 h). ` +
+          'The audio is added as the first child of the rem when it is ready; keep the media-bridge helper running.',
+        tone: 'info',
+      });
+    }
+    const result = await waitForJob(job.taskId, job.batch);
+    // A batch job is listed on this device until it ends: only one window inserts it.
+    if (job.batch && !(await claimBatchJob(plugin, job.id))) return;
     if (!result.ok) {
       await fail(result.message ?? 'the helper failed');
       return;
     }
     const { remId, warning } = await insertAudio(plugin, job.target, result, job.mode);
     const notes = warning ? [warning] : [];
+    if (result.batch && result.warnings?.length) notes.push(...result.warnings);
     if (job.summaryText && remId) {
       try {
         await insertSummaryText(plugin, remId, job.target, job.summaryText, job.summaryModel);
@@ -464,7 +535,10 @@ export async function runReadAloudJob(plugin: RNPlugin, job: ReadAloudJob): Prom
         notes.push(`summary text not inserted (${String(err)})`);
       }
     }
-    const cost = result.costUsd != null ? `, ~US$${result.costUsd.toFixed(2)}` : '';
+    const cost =
+      result.costUsd != null
+        ? `, ~US$${result.costUsd.toFixed(2)}${result.batch ? ' (batch)' : ''}`
+        : '';
     await showNotice(plugin, {
       title: job.mode === 'summary' ? 'Audio summary added' : 'Audio added',
       message:
@@ -477,6 +551,7 @@ export async function runReadAloudJob(plugin: RNPlugin, job: ReadAloudJob): Prom
     });
   } catch (err) {
     console.error('[ReadAloud] background job failed', err);
+    if (job.batch) await claimBatchJob(plugin, job.id).catch(() => false);
     await fail(String(err));
   }
 }
