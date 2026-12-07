@@ -100,15 +100,34 @@ MAX_CALL_CHARS = 1500     # characters per API call (~2 min of speech): Azure, E
 # and every Gemini call is checked by transcription (verify_speech) and redone if needed.
 GEMINI_CALL_CHARS = 600
 CALL_CHARS = {"vertex": GEMINI_CALL_CHARS, "gemini": GEMINI_CALL_CHARS}
-VERIFY_ATTEMPTS = 3       # tries per Gemini call when the transcript does not match
+# Every take is billed, a rejected one too, so the check stops only what spoils listening
+# (the user's choice, 2026-12-07: small slips are tolerated, re-takes were the largest avoidable
+# cost of the audio, at least 65% over one take per call on a book).
+VERIFY_ATTEMPTS = 2       # takes per Gemini call when the transcript does not match (1 re-take)
+NOAUDIO_ATTEMPTS = 3      # tries for a call Gemini refuses (no audio: little or nothing billed);
+#                           the 2nd and 3rd unblock the text (unblocked), then Azure reads it
 # A call fails the check when more words than max(VERIFY_MIN_WORDS, VERIFY_SHARE x words)
-# are added or missing in its transcript (names and acronyms alone cost a few: whisper
-# hears "Nayak" as "NIAC"), or when it lasts far longer or shorter than the text warrants.
-VERIFY_SHARE = 0.15
+# are added or missing in its transcript (a quarter of it hollowed out or invented), or when it
+# lasts far longer or shorter than the text warrants (a loop, a stall, a cut).
+VERIFY_SHARE = 0.25
 VERIFY_MIN_WORDS = 6
-# ...or when 5+ consecutive words are added (invented text, a loop) or missing (a dropped
-# clause): a misheard name or number costs 1-3, a real slip more.
-VERIFY_RUN = 5
+# ...or when VERIFY_RUN_ADDED consecutive words are added (invented text, a loop: it says what the
+# text does not) or VERIFY_RUN_MISSING are missing (a whole sentence dropped; a lost clause is let
+# through). Was 5 for both until 2026-12-07.
+VERIFY_RUN_ADDED = 10
+VERIFY_RUN_MISSING = 15
+VERIFY_RUN = VERIFY_RUN_ADDED      # the old name, for callers that read it
+# Billed this much over one take per call (re-takes, refusals), the audio says so: a warning on it,
+# and the Corpus Reader sends a notice (the user's request, 2026-12-07: such costs must not pass unnoticed).
+COST_OVERRUN = 0.10
+
+
+def overrun_note(billed: float, expected: float) -> str | None:
+    """'cost +N% over one take per call (US$billed for US$expected)' when billed >= expected x (1 + COST_OVERRUN)."""
+    if expected <= 0 or billed < expected * (1 + COST_OVERRUN) - 1e-9:
+        return None
+    return (f"cost +{(billed / expected - 1) * 100:.0f}% over one take per call "
+            f"(US${billed:.3f} for US${expected:.3f}): re-takes")
 VERIFY_LONG = (1.4, 3.0)   # fails when seconds > expected x 1.4 + 3
 VERIFY_SHORT = (0.6, 2.0)  # fails when seconds < expected x 0.6 - 2
 WHISPER_MODEL = Path.home() / ".incremental-remnote" / "ai-ocr" / "whisper" / "ggml-large-v3-turbo-q5_0.bin"
@@ -955,9 +974,9 @@ def verify_speech(text: str, wav: Path, lang: str, engine: str, vad: bool = True
             problems.append(f"{added} words added")
         if missing > allowed:
             problems.append(f"{missing} of {len(a)} words missing")
-        if run_add >= VERIFY_RUN and added <= allowed:
+        if run_add >= VERIFY_RUN_ADDED and added <= allowed:
             problems.append(f"{run_add} words in a row added")
-        if run_miss >= VERIFY_RUN and missing <= allowed:
+        if run_miss >= VERIFY_RUN_MISSING and missing <= allowed:
             problems.append(f"{run_miss} words in a row missing")
     res["problem"] = "; ".join(problems) or None
     return res
@@ -1003,6 +1022,7 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="tts-", dir=out.parent))
     tokens, done, prev_speech, parts = 0, 0, False, []
+    kept_tokens = 0       # the tokens of the takes used: what one take per call would have cost
     retries, warnings, azure_chars = 0, [], 0
     try:
         for i, c in enumerate(calls):
@@ -1016,43 +1036,48 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
             log(f"{ENGINES[c[0]]['label']} {done}/{total}")
             w = tmp / f"s_{i:03d}.wav"
             if c[0] in TOKEN_ENGINES:
-                best = None
-                for attempt in range(1, VERIFY_ATTEMPTS + 1):
+                best, takes = None, 0
+                for attempt in range(1, NOAUDIO_ATTEMPTS + 1):
                     wa = tmp / f"s_{i:03d}_{attempt}.wav"
                     text = unblocked(c[2], attempt)
                     try:
                         if c[0] == "vertex":
-                            tokens += vertex(c[1], text, wa, ks["GOOGLE_CLOUD_API_KEY"], voice, log)
+                            got = vertex(c[1], text, wa, ks["GOOGLE_CLOUD_API_KEY"], voice, log)
                         else:
-                            tokens += gemini(c[1], text, wa, ks["GEMINI_API_KEY"], voice, log)
+                            got = gemini(c[1], text, wa, ks["GEMINI_API_KEY"], voice, log)
+                        tokens += got
                     except NoAudio as e:
                         retries += 1
                         reason = (re.search(r'"finishReason": "(\w+)"', str(e)) or [None, "empty answer"])[1]
-                        if attempt < VERIFY_ATTEMPTS:
-                            log(f"call {done}: no audio ({reason}); trying again ({attempt + 1}/{VERIFY_ATTEMPTS})")
+                        if attempt < NOAUDIO_ATTEMPTS:
+                            log(f"call {done}: no audio ({reason}); trying again ({attempt + 1}/{NOAUDIO_ATTEMPTS})")
                             continue
                         if best is not None:
                             log(f"call {done}: no audio ({reason}); keeping the best take")
                             break
                         if missing_keys("azure", ks):
                             raise NoAudio(f"call {done}/{total} ({c[1]}: {c[2][:120]!r}) blocked "
-                                          f"{VERIFY_ATTEMPTS} times, and no Azure key to read it instead. {e}") from e
-                        log(f"call {done}: no audio ({reason}) {VERIFY_ATTEMPTS} times; reading it with Azure")
-                        azure([Line(c[1], unblocked(c[2], VERIFY_ATTEMPTS))], wa, ks["AZURE_SPEECH_KEY"],
+                                          f"{NOAUDIO_ATTEMPTS} times, and no Azure key to read it instead. {e}") from e
+                        log(f"call {done}: no audio ({reason}) {NOAUDIO_ATTEMPTS} times; reading it with Azure")
+                        azure([Line(c[1], unblocked(c[2], NOAUDIO_ATTEMPTS))], wa, ks["AZURE_SPEECH_KEY"],
                               ks["AZURE_SPEECH_REGION"], engine_voices("azure")[0], log)
                         azure_chars += len(c[2])
-                        warnings.append(f"call {done} ({c[2][:50]}…): Gemini refused it {VERIFY_ATTEMPTS} times "
+                        warnings.append(f"call {done} ({c[2][:50]}…): Gemini refused it {NOAUDIO_ATTEMPTS} times "
                                         f"({reason}); read by Azure")
-                        best = (0, wa, {"problem": None})
+                        best = (0, wa, {"problem": None}, 0)
                         break
                     chk, score = check_take(text, wa, c[1], c[0])
                     if best is None or score < best[0]:
-                        best = (score, wa, chk)
+                        best = (score, wa, chk, got)
+                    takes += 1
                     if not chk["problem"]:
                         break
+                    if takes >= VERIFY_ATTEMPTS or attempt >= NOAUDIO_ATTEMPTS:
+                        log(f"call {done}: {chk['problem']}; keeping the best take")
+                        break
                     retries += 1
-                    log(f"call {done}: {chk['problem']}; " + (f"trying again ({attempt + 1}/{VERIFY_ATTEMPTS})"
-                                                              if attempt < VERIFY_ATTEMPTS else "keeping the best take"))
+                    log(f"call {done}: {chk['problem']}; trying again ({takes + 1}/{VERIFY_ATTEMPTS})")
+                kept_tokens += best[3]
                 shutil.move(best[1], w)
                 if best[2]["problem"]:
                     warnings.append(f"call {done} ({c[2][:50]}…): {best[2]['problem']}")
@@ -1081,8 +1106,12 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
                "retries": retries, "warnings": warnings}
     if eng in TOKEN_ENGINES or eng == "mixed":
         summary["audioTokens"] = tokens
-        summary["costUsd"] = round(tokens * gemini_usd_per_m_tokens() / 1e6
-                                   + azure_chars * usd_per_m_chars("azure") / 1e6, 3)
+        azure_usd = azure_chars * usd_per_m_chars("azure") / 1e6
+        summary["costUsd"] = round(tokens * gemini_usd_per_m_tokens() / 1e6 + azure_usd, 3)
+        summary["expectedUsd"] = round(kept_tokens * gemini_usd_per_m_tokens() / 1e6 + azure_usd, 3)
+        note = overrun_note(tokens * gemini_usd_per_m_tokens() / 1e6 + azure_usd, summary["expectedUsd"])
+        if note:
+            warnings.append(note)
     else:
         summary["costUsd"] = round(p["billedCharacters"] * usd_per_m_chars(eng) / 1e6, 3)
     return summary
