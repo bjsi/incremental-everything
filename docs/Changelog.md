@@ -2,7 +2,7 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
-## v1.0.301 - December 8th, 2026
+## v1.0.302 - December 8th, 2026
 
 ### 🐛 Fixed
 
