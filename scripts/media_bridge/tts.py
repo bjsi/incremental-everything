@@ -188,6 +188,14 @@ def respell(lang: str, text: str) -> str:
 
 
 INLINE = re.compile(r"<(pt|en)>(.*?)</\1>", re.S)
+# A stress mark: **a few words** inside a line, the one markdown a script may hold. Gemini TTS takes no instruction
+# (a system instruction is refused, one in the text is read aloud), but it does not read these asterisks aloud and
+# may lean on the words (the Corpus Reader's cloze answers, 2026-12-07). Azure and ElevenLabs get the bare words.
+STRESS = re.compile(r"\*\*([^*\n]{1,80}?)\*\*")
+
+
+def unstressed(text: str) -> str:
+    return STRESS.sub(r"\1", text)
 
 # Portuguese phrases an English line says in English instead of reading them in a
 # Portuguese voice. The PSCPP index labels a passage the exam does not ask for "fora do
@@ -313,7 +321,7 @@ class Pause:
 
 
 def plain(text: str) -> str:
-    return INLINE.sub(lambda m: m.group(2), text)
+    return unstressed(INLINE.sub(lambda m: m.group(2), text))
 
 
 def parse(script: str) -> list[Line | Pause]:
@@ -366,7 +374,7 @@ def check(script: str) -> list[str]:
         body = line.strip()
         if PAUSE.match(body):
             continue
-        body = LANG_PREFIX.sub("", body)
+        body = unstressed(LANG_PREFIX.sub("", body))
         for pattern, why in FORBIDDEN:
             if pattern.search(body):
                 errors.append(f"line {n}: {why}: {body[:70]}")
@@ -791,7 +799,7 @@ def ssml(lines: list[Line], voice: str) -> str:
     for ln in lines:
         rs = runs(ln.lang, ln.text)
         for i, (g, t) in enumerate(rs):
-            piece = escape(respell(g, t)) + (LINE_BREAK if i == len(rs) - 1 else "")
+            piece = escape(respell(g, unstressed(t))) + (LINE_BREAK if i == len(rs) - 1 else "")
             if merged and merged[-1][0] == g:
                 merged[-1][1] += piece
             else:
@@ -815,7 +823,7 @@ def azure(lines: list[Line], dest: Path, key: str, region: str, voice: str, log)
 def elevenlabs(lang: str, text: str, dest: Path, key: str, voice: str, log) -> None:
     model = config().get("elevenModel") or ELEVEN_MODEL
     voice_id = eleven_voices(key).get(voice, voice)
-    body = {"text": text, "model_id": model}
+    body = {"text": unstressed(text), "model_id": model}
     if model in ELEVEN_LANGUAGE_MODELS:
         body["language_code"] = lang
     pcm = dest.with_suffix(".pcm")
