@@ -979,7 +979,6 @@ async function addInterference(
 
 /** Rems read under each Rem pinned to the highlight: the cards often sit one or two levels down. */
 const NOTE_DEPTH = 2;
-const NOTE_MAX_CANDIDATES = 60;
 
 /**
  * The user's own Rem that already states an excerpt: among the Rems pinned to the highlights
@@ -997,16 +996,16 @@ async function userNoteFor(
   const seen = new Set<string>(exclude);
   const candidates: { rem: PluginRem; text: string }[] = [];
   const visit = async (r: PluginRem, depth: number) => {
-    if (seen.has(r._id) || candidates.length >= NOTE_MAX_CANDIDATES) return;
+    if (seen.has(r._id)) return;
     seen.add(r._id);
     const text = await statementText(plugin, r).catch(() => '');
     if (text) candidates.push({ rem: r, text });
     if (depth > 0) for (const c of (await r.getChildrenRem().catch(() => [])) ?? []) await visit(c, depth - 1);
   };
-  for (const id of highlightIds.slice(0, 4)) {
+  for (const id of highlightIds) {
     const highlight = await plugin.rem.findOne(id);
     const refs = (await highlight?.remsReferencingThis().catch(() => [])) ?? [];
-    for (const r of refs.slice(0, 20)) await visit(r, NOTE_DEPTH);
+    for (const r of refs) await visit(r, NOTE_DEPTH);
   }
   // Best first; the first one that is the user's own note wins.
   const ranked = candidates
@@ -1016,7 +1015,7 @@ async function userNoteFor(
   for (const c of ranked) {
     if ((await c.rem.isQuote().catch(() => false)) || (await c.rem.hasPowerup(aiNotePowerupCode).catch(() => false))) continue;
     if (await isUnder(c.rem, noteId)) continue;
-    return { id: c.rem._id, text: c.text.length > 140 ? `${c.text.slice(0, 139)}\u2026` : c.text };
+    return { id: c.rem._id, text: c.text };
   }
   return undefined;
 }

@@ -14,7 +14,6 @@ import { corpusRequest } from './index';
  */
 export const FOLLOW_QUEUE = 'follow-queue';
 
-const MAX_TEXT = 300;
 const TIMEOUT_MS = 10_000;
 
 let on = false;
@@ -34,7 +33,7 @@ async function send(plugin: ReactRNPlugin, cardId: string, revealed: boolean) {
   const rem = card ? await plugin.rem.findOne(card.remId) : undefined;
   // The queue may have moved on during the reads.
   if (!on || !rem || cardId !== currentCardId) return;
-  const text = (await safeRemTextToString(plugin, rem.text)).replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
+  const text = (await safeRemTextToString(plugin, rem.text)).replace(/\s+/g, ' ').trim();
   await tell(plugin, { remId: rem._id, cardId, ancestors: await ancestorIds(rem), text, revealed });
 }
 

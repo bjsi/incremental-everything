@@ -24,7 +24,6 @@ import { toRemRichText } from './latex';
 export const FIND_FIGURES = 'find-figures';
 export const ADD_FIGURE = 'add-figure';
 
-const MAX_TEXT = 1200;
 const FIND_TIMEOUT_MS = 60_000;
 const IMAGE_TIMEOUT_MS = 60_000;
 const ADD_TIMEOUT_MS = 110_000;
@@ -119,14 +118,14 @@ async function figureRequest(plugin: ReactRNPlugin, rem: PluginRem): Promise<Fig
     [await safeRemTextToString(plugin, rem.text), rem.backText ? await safeRemTextToString(plugin, rem.backText) : '']
       .filter(Boolean)
       .join(' ')
-  ).slice(0, MAX_TEXT);
+  );
   const request: FigureRequest = { remId: rem._id, ancestors: await ancestorIds(rem), text };
   const parent = await rem.getParentRem();
-  if (parent) request.parentText = flat(await safeRemTextToString(plugin, parent.text)).slice(0, MAX_TEXT);
+  if (parent) request.parentText = flat(await safeRemTextToString(plugin, parent.text));
   try {
     const sel = await plugin.editor.getSelectedText();
     const selected = sel?.richText?.length ? await resolveRemTextAsTitle(plugin, sel.richText) : 'Untitled';
-    if (selected !== 'Untitled') request.selection = flat(selected).slice(0, MAX_TEXT);
+    if (selected !== 'Untitled') request.selection = flat(selected);
   } catch {
     /* no selection */
   }

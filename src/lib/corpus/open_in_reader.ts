@@ -11,7 +11,6 @@ import { CorpusUnavailableError, corpusRequest, getCorpusStatus } from './index'
  */
 export const OPEN_IN_READER = 'open-in-reader';
 
-const MAX_TEXT = 300;
 const TIMEOUT_MS = 20_000;
 
 interface OpenInReaderAnswer {
@@ -41,7 +40,7 @@ export async function openInCorpusReader(plugin: ReactRNPlugin) {
     await plugin.app.toast('Open in Corpus Reader: put the cursor in a Rem first.');
     return;
   }
-  const text = (await safeRemTextToString(plugin, rem.text)).replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
+  const text = (await safeRemTextToString(plugin, rem.text)).replace(/\s+/g, ' ').trim();
   const payload: Record<string, unknown> = { remId: rem._id, ancestors: await ancestorIds(rem), text };
   if (await rem.hasPowerup(BuiltInPowerupCodes.PDFHighlight)) {
     const { pdfRemId, pageIndex } = await getPdfInfoFromHighlight(plugin, rem);
