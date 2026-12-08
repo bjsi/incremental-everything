@@ -43,9 +43,11 @@ const asAlias = (a: any): RemAlias | undefined => {
 /** A Rem's aliases with their ids; an alias with no recoverable id is left out. */
 export async function aliasesWithIds(rem: PluginRem | undefined): Promise<RemAlias[]> {
   if (!rem) return [];
-  const sdk: any[] = (await rem.getAliases().catch(() => undefined)) ?? [];
-  const sdkAliases = sdk.map(asAlias).filter((a): a is RemAlias => !!a);
-  if (sdkAliases.length === sdk.length) return sdkAliases; // 1.30.12+: every id came through
+  // A client (or a test's stand-in Rem) without the SDK call, or one that failed: the bridge call below.
+  const sdk: any[] | undefined =
+    typeof (rem as any).getAliases === 'function' ? await rem.getAliases().catch(() => undefined) : undefined;
+  const sdkAliases = (sdk ?? []).map(asAlias).filter((a): a is RemAlias => !!a);
+  if (sdk && sdkAliases.length === sdk.length) return sdkAliases; // 1.30.12+: every id came through
   // Older client: the SDK dropped the ids. Ask the bridge directly.
   const raw = await rawCall(rem, 'getAliases');
   return Array.isArray(raw) ? raw.map(asAlias).filter((a): a is RemAlias => !!a) : sdkAliases;

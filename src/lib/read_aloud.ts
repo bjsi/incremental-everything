@@ -139,8 +139,10 @@ export interface TtsResult {
   costUsd?: number;
   url?: string;
   saved?: string;
-  /** Made through Batch Mode; warnings = pieces whose best take still had a problem. */
+  /** Made through Batch Mode. */
   batch?: boolean;
+  /** The helper's warnings, batch or not: calls Gemini refused (read by Azure), best takes that still had a
+   * problem, re-takes that cost 10%+ over one take per call. */
   warnings?: string[];
 }
 
@@ -527,7 +529,9 @@ export async function runReadAloudJob(plugin: RNPlugin, job: ReadAloudJob): Prom
     }
     const { remId, warning } = await insertAudio(plugin, job.target, result, job.mode);
     const notes = warning ? [warning] : [];
-    if (result.batch && result.warnings?.length) notes.push(...result.warnings);
+    // The helper's warnings (a call Gemini refused, a best take that still failed the speech check, re-takes that
+    // cost 10%+ over one take per call): shown for every job, not only batch ones, so none passes unnoticed.
+    if (result.warnings?.length) notes.push(...result.warnings);
     if (job.summaryText && remId) {
       try {
         await insertSummaryText(plugin, remId, job.target, job.summaryText, job.summaryModel);
@@ -732,6 +736,7 @@ export async function addPronunciation(plugin: ReactRNPlugin) {
       if (rems.length === 1 && source !== 'queue') void playAudio(result.url);
       const placed = await placeAudio(plugin, rem._id, result.url, '🔊', true);
       if (placed.warning) warnings.push(placed.warning);
+      for (const w of result.warnings ?? []) warnings.push(`“${label}”: ${w}`);
       costUsd += result.costUsd ?? 0;
       done++;
     } catch (err) {
