@@ -130,9 +130,10 @@ Gemini TTS is a generative model, and now and then it does not just read: it goe
 
 - sends Gemini **short calls** (about 600 characters), and never two copies of the same passage in one call;
 - **transcribes each call** on your Mac with a local [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`brew install whisper-cpp`, and the speech model that [Incremental Video](Incremental-Video.md#setup) transcripts use, in `~/.incremental-remnote/ai-ocr/whisper/`), and compares it with the script, numbers (written in digits or in words, in English or Portuguese) and British or American spellings counted as the same;
-- **makes the call again**, up to 3 times, when 5 or more words in a row are added or missing, or about 15 % of the words in all, and keeps the best take. What still does not match is reported.
+- **makes the call once more** (two takes in all) only for what spoils listening: 10 or more words in a row added (text of its own, a loop), 15 or more in a row missing (a whole sentence dropped), about a quarter of the words added or missing in all, or a length far off the text's. A misheard name or a lost word passes: every take is paid, a rejected one too. A take that fails is first transcribed a second time without whisper's voice-activity model, which sometimes drops a stretch the take did say, and the better of the two readings counts. The best take is kept;
+- **says so on the notice**: a call whose best take still had a problem, a call Gemini refused and Azure read instead, and re-takes that cost 10 % or more over one take per call. This holds for every audio and pronunciation, batch or not.
 
-Without whisper, only the length of each call is checked. A redone call is paid again, so a summary may cost a little more than estimated. Azure and ElevenLabs read the text as written and are not checked.
+Without whisper, only the length of each call is checked. A redone call is paid again, so an audio may cost a little more than estimated. Azure and ElevenLabs read the text as written and are not checked.
 
 ## Reading rules { #reading-rules }
 

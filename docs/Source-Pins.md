@@ -283,7 +283,7 @@ The last child of the note, dated, so running it again adds a new check:
 ```
 
 - **Quotes** hold only the words that carry the statement; the **pin** covers the whole sentence in the PDF, where it is found reliably and reads in context.
-- **In your notes** is a reference to your own Rem, so the two look-alikes are one click apart.
+- **In your notes** is a reference to your own Rem, so the two look-alikes are one click apart. It is looked for among every Rem pinned to the highlights the quote reuses, and their children two levels down, and the row shows it whole.
 - A Portuguese note gets *Verificação de interferências*, *Semelhantes, mas distintos*, *Divergências*, *Convergências* and *nas notas*.
 - **Styling:** when your knowledge base has top-level Rems named **Interf** and **Diverg**, the header and the ≠ group are tagged with them, so your Custom CSS can style them (`[data-rem-container-tags~="interf" i] .rem-text { … }`).
 

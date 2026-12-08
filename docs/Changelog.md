@@ -2,6 +2,30 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.301 - December 8th, 2026
+
+### 🐛 Fixed
+
+**Read Aloud: warnings on the notice**: Fixed the notice of an audio made at once (not in batch), and of a pronunciation, leaving out the helper's warnings: a call Gemini refused and Azure read, a call whose best take still failed the check, and re-takes that cost 10 % or more over one take per call. They were shown for batch audio only.
+
+📖 [Read Aloud → Gemini's audio is checked](Read-Aloud.md#checked)
+
+**Corpus Provider: the whole Rem is sent**: **Open in Corpus Reader** and **Follow the Queue in the Corpus Reader** sent only the first 300 characters of the Rem, and **Find Figure in Corpus** the first 1,200 (and of its parent and selection). They now send the whole text, so a long note is matched by all of it.
+
+📖 [Corpus Provider → `open-in-reader`](Corpus-Provider.md#op-open-in-reader)
+
+**Find Interference: In your notes**: The note of yours that already states a look-alike was looked for among the Rems pinned to only the first 4 highlights, 20 Rems each, 60 at most, and shown cut at 140 characters. Every pinned Rem is now read, and the note is shown whole.
+
+📖 [Source Pins → Find Interference](Source-Pins.md#find-interference)
+
+**Aliases**: A Rem whose client has no SDK alias call now falls back to the bridge call instead of failing (the Read Aloud tests pass again).
+
+### ✨ Improved
+
+**Read Aloud: the check of Gemini's audio** (helper): Two takes at most, and a take is redone only when it spoils listening: 10 words in a row added, 15 in a row missing, or a quarter of the words off. A failing take gets a second reading without the voice-activity model before it counts as failed.
+
+📖 [Read Aloud → Gemini's audio is checked](Read-Aloud.md#checked)
+
 ## v1.0.300 - December 7th, 2026
 
 ### 🚀 New

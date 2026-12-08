@@ -153,7 +153,7 @@ For a provider that has a reader of its own: a page in the browser showing the b
 
 ```json
 { "op": "open-in-reader", "remId": "FocusedRem", "ancestors": ["parent id", "grandparent id"],
-  "text": "The focused Rem's text, up to 300 characters",
+  "text": "The focused Rem's text, whole",
   "sourceRemId": "PdfRem", "page": 51 }
 ```
 
@@ -176,7 +176,7 @@ For a provider whose reader can follow RemNote's flashcard queue. The command **
 
 ```json
 { "op": "follow-queue", "remId": "CardRem", "cardId": "Card", "ancestors": ["parent id", "grandparent id"],
-  "text": "the Rem's text, up to 300 characters", "revealed": false }
+  "text": "the Rem's text, whole", "revealed": false }
 ```
 
 and `{ "op": "follow-queue", "stop": true }` when the queue is left or the switch is turned off. The answer is not used (an `ok` is enough). What the reader does with it is its own business: typically it opens the passage the card comes from once `revealed` is true, so the passage does not give the answer away. The queue never waits for the provider.
@@ -189,7 +189,7 @@ For a provider that keeps the figures and tables of the books, each with one or 
 
 ```json
 { "op": "find-figures", "remId": "FocusedRem", "ancestors": ["parent id", "grandparent id"],
-  "text": "The Rem's text (front and back), up to 1200 characters",
+  "text": "The Rem's text (front and back), whole",
   "parentText": "The parent's text", "selection": "the selected text, if any",
   "sourceRemId": "PdfRem", "page": 51, "openSourceRemId": "PdfRem",
   "query": "what the user typed in the popup's box, if anything" }
