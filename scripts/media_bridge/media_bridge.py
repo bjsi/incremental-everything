@@ -108,7 +108,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = 27  # 27: /tts batch (Gemini API Batch Mode, resumed across restarts), 26: figure-rem (the figure Rems of corpus figures, jobs only; plugin 18), 25: create items take powerups (codes); card-rate works (plugin 17), 24: card-rate (a rating on one card, jobs only), 23: simplifyLongFormulas also says long tables by what they give, 22: open-rem, open-pdf, priority-get, priority-set (jobs only, POST /jobs), 21: create (bulk rems with Quote/Extra Card Detail/tags, placed), 3: /upscale, 4: /clipboard, 5: pin, pin-quote, card, 6: tag, 7: audio, 8: /tts, 9: /tts/plan lists engines, 10: /tts/write, ElevenLabs, 11: /tts/play, 12: /tts purpose, 13: POST /files, restore-audio, 14: notice, 15: set-text, remove, 16: heading, 17: portal, 18: ask + /answers, outline, 19: strip-priority, card --practice, 20: /tts/write simplifyLongFormulas
+VERSION = 28  # 28: notice --items (boxes of lines; notice needs helper 14 only, the helper passes the fields on), 27: /tts batch (Gemini API Batch Mode, resumed across restarts), 26: figure-rem (the figure Rems of corpus figures, jobs only; plugin 18), 25: create items take powerups (codes); card-rate works (plugin 17), 24: card-rate (a rating on one card, jobs only), 23: simplifyLongFormulas also says long tables by what they give, 22: open-rem, open-pdf, priority-get, priority-set (jobs only, POST /jobs), 21: create (bulk rems with Quote/Extra Card Detail/tags, placed), 3: /upscale, 4: /clipboard, 5: pin, pin-quote, card, 6: tag, 7: audio, 8: /tts, 9: /tts/plan lists engines, 10: /tts/write, ElevenLabs, 11: /tts/play, 12: /tts purpose, 13: POST /files, restore-audio, 14: notice, 15: set-text, remove, 16: heading, 17: portal, 18: ask + /answers, outline, 19: strip-priority, card --practice, 20: /tts/write simplifyLongFormulas
 # The jobs a plugin build understands, by the protocol version it polls with.
 OPS_BY_PLUGIN_VERSION = {
     1: {"localize"},
@@ -1141,12 +1141,9 @@ def notice(title: str, message: str, detail: str | None, rem: str | None, tone: 
     Never fails the caller: when RemNote is closed or the plugin has not polled yet, the
     job stays queued in the helper and shows as soon as a RemNote window polls.
     """
-    h = ensure_running()
-    if h.get("version", 1) < VERSION:
-        sys.exit(
-            f"the running helper is an older version ({h.get('version')}); restart it so it knows 'notice': "
-            f"`{Path(__file__).name} stop` (or `launchctl kickstart -k gui/$(id -u)/com.incrementalremnote.media-bridge`)"
-        )
+    # only the helper that knows the op: one started before a later script version still shows the card (it
+    # passes the fields on, --items too); asking for the script's own version blocked every notice until a restart
+    _need_version("notice", 14)
     args = {"title": title, "message": message, "tone": tone}
     if detail:
         args["detail"] = detail

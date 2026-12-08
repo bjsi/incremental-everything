@@ -2,6 +2,18 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.303 - December 8th, 2026
+
+### ✨ Improved
+
+**Local Media Bridge: lists in a notice**: `media_bridge.py notice` takes `--items`, boxes of lines under the message with one line each, as `ask` already did. A tool with many things to report sends one notice with a list. Before, it had to send one notice each, and since the card keeps only the 10 newest, the oldest were pushed out (helper version 28).
+
+📖 [Local Media Bridge → Notices from outside tools](Local-Media-Bridge.md#notice)
+
+### 🐛 Fixed
+
+**Local Media Bridge: notices after an update**: A helper started before the script was updated refused every `notice` until it was restarted, because the command asked for the script's own version. It now asks only for a helper that knows notices (version 14).
+
 ## v1.0.302 - December 8th, 2026
 
 ### 🐛 Fixed

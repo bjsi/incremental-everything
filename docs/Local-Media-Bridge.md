@@ -234,7 +234,15 @@ RemNote shows no toast for these unless one fails. `GET /health` answers `plugin
 python3 media_bridge.py notice --title "Paralelos: Regra 13" --message "4 books, 1 divergence" --rem AbC123
 ```
 
-`--tone` is `success` (default), `info` or `error`; `--detail` adds a smaller line. The card never takes the focus or closes a popup you are working in, and it stays until you dismiss it. If it covers something, drag it anywhere but its buttons to move it out of the way; a new card always opens at the top right again. The command never fails its caller: when RemNote is closed it prints `"status": "queued"`, and the notice shows as soon as a RemNote window connects to the helper.
+`--tone` is `success` (default), `info` or `error`; `--detail` adds a smaller line. `--items` adds boxes of lines under the message, one line each, for a list that `--detail` would run together: a JSON list `[{"title": "…", "lines": ["…", "…"]}]`, written inline or in a file (helper version 28):
+
+```bash
+python3 media_bridge.py notice --title "Corpus Reader: audio NOT patched (sh4m)" \
+  --message "2 of the 20 re-records ordered go whole" --tone info \
+  --items '[{"title": "Recorded whole", "lines": ["3b4fa521: the change touches 20 of 30 lines", "9684be5c: a cut is not clean"]}]'
+```
+
+The card keeps the 10 newest notices, and a question waiting for its answer stays longest. A tool that has many things to report sends one notice with a list, not one notice each: the eleventh pushes the oldest out. The card never takes the focus or closes a popup you are working in, and it stays until you dismiss it. If it covers something, drag it anywhere but its buttons to move it out of the way; a new card always opens at the top right again. The command never fails its caller: when RemNote is closed it prints `"status": "queued"`, and the notice shows as soon as a RemNote window connects to the helper.
 
 ### Questions with buttons { #ask }
 
@@ -249,4 +257,4 @@ python3 media_bridge.py answer 3ac21c70f41a,138ff0c45f91 --any --wait 3600
 The answer is the label pressed, or `dismissed` when the card was closed without one (**Dismiss all**, Esc). Answers are kept in `~/.remnote-media-bridge/answers.json`, so they survive a restart of the helper; a question not yet answered disappears with the RemNote window that shows it (reloading RemNote), and the tool can ask again. Ask one thing per card: put several changes in one card only when a single answer fits them all.
 
 !!! note "Plugin and helper versions"
-    These operations need this plugin version and the matching `media_bridge.py`; **Upscale image with ChatGPT** needs helper version 3, [Read aloud](Read-Aloud.md) version 12, [Copy Rem ID](Utilities-Finding-and-Navigating.md#copy-rem-id) copies silently only with version 4, `pin`, `pin-quote` and `card` need version 5, `tag` needs version 6, `restore-audio` needs version 13, `notice` version 14, `set-text` and `remove` version 15, `heading` version 16, `portal` version 17, `ask`, `answer` and `outline` version 18, `strip-priority` and `card --practice` version 19, `create` version 21, and the [jobs for other programs](#jobs) version 22 (`media_bridge.py status` shows the version). An older plugin still gets `localize` jobs; the others wait, and the command warns that the plugin does not know them yet. After updating the script, restart the helper (`media_bridge.py stop`, or `launchctl kickstart -k …` when it runs at login).
+    These operations need this plugin version and the matching `media_bridge.py`; **Upscale image with ChatGPT** needs helper version 3, [Read aloud](Read-Aloud.md) version 12, [Copy Rem ID](Utilities-Finding-and-Navigating.md#copy-rem-id) copies silently only with version 4, `pin`, `pin-quote` and `card` need version 5, `tag` needs version 6, `restore-audio` needs version 13, `notice` version 14, `set-text` and `remove` version 15, `heading` version 16, `portal` version 17, `ask`, `answer` and `outline` version 18, `strip-priority` and `card --practice` version 19, `create` version 21, the [jobs for other programs](#jobs) version 22, and `notice --items` version 28 (any helper of version 14 or later shows it) (`media_bridge.py status` shows the version). An older plugin still gets `localize` jobs; the others wait, and the command warns that the plugin does not know them yet. After updating the script, restart the helper (`media_bridge.py stop`, or `launchctl kickstart -k …` when it runs at login).
