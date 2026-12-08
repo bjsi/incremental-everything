@@ -1129,7 +1129,13 @@ def remove(path: str, chunk: int, timeout: float) -> None:
                  lambda part: (part, {"expect": {i: expect[i] for i in part}}))
 
 
-def notice(title: str, message: str, detail: str | None, rem: str | None, tone: str, wait: float) -> None:
+def _items(value: str) -> list:
+    """--items: a JSON list [{title, lines: [..]}], inline or in a file."""
+    return json.loads(value if value.lstrip().startswith("[") else Path(value).read_text())
+
+
+def notice(title: str, message: str, detail: str | None, rem: str | None, tone: str, wait: float,
+           items: str | None = None) -> None:
     """Show a notice in RemNote (the plugin's floating card, with Open Rem when a rem is given).
 
     Never fails the caller: when RemNote is closed or the plugin has not polled yet, the
@@ -1144,6 +1150,8 @@ def notice(title: str, message: str, detail: str | None, rem: str | None, tone: 
     args = {"title": title, "message": message, "tone": tone}
     if detail:
         args["detail"] = detail
+    if items:
+        args["items"] = _items(items)      # one box per entry, each line on its own (detail runs its lines together)
     job_id = _request("POST", "/jobs", {"op": "notice", "remIds": [rem] if rem else [], **args})["jobId"]
     deadline = time.time() + wait
     while time.time() < deadline:
@@ -1181,7 +1189,7 @@ def ask(title: str, message: str, detail: str | None, items_file: str | None, re
     if detail:
         args["detail"] = detail
     if items_file:
-        args["items"] = json.loads(Path(items_file).read_text())
+        args["items"] = _items(items_file)
     job_id = _request("POST", "/jobs", {"op": "ask", "remIds": [rem] if rem else [], **args})["jobId"]
     deadline = time.time() + wait
     status = "queued"
@@ -1414,6 +1422,7 @@ def main() -> None:
     p_no.add_argument("--title", required=True)
     p_no.add_argument("--message", default="", help="one or two lines under the title")
     p_no.add_argument("--detail", help="smaller text under the message")
+    p_no.add_argument("--items", help="JSON [{title, lines: [..]}], inline or a file: boxes of lines under the message")
     p_no.add_argument("--rem", help="rem id the Open Rem button opens")
     p_no.add_argument("--tone", choices=["success", "info", "error"], default="success")
     p_no.add_argument("--wait", type=float, default=10,
@@ -1486,7 +1495,7 @@ def main() -> None:
     elif a.cmd == "remove":
         remove(a.expect, max(1, a.chunk), a.timeout)
     elif a.cmd == "notice":
-        notice(a.title, a.message, a.detail, a.rem, a.tone, a.wait)
+        notice(a.title, a.message, a.detail, a.rem, a.tone, a.wait, a.items)
     elif a.cmd == "outline":
         outline(a.plan, max(1, a.chunk), a.timeout, a.dry_run)
     elif a.cmd == "create":
