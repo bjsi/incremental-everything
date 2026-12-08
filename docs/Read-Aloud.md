@@ -135,6 +135,18 @@ Gemini TTS is a generative model, and now and then it does not just read: it goe
 
 Without whisper, only the length of each call is checked. A redone call is paid again, so an audio may cost a little more than estimated. Azure and ElevenLabs read the text as written and are not checked.
 
+### Each audio knows how it was made { #join-map }
+
+An audio is made in calls, each a few lines of the script, joined with a short silence between them. Since helper version 29, every mp3 carries a **join map** in its own tags. The map holds the script it says and, for each call, the script lines it says and where it starts and ends in the mp3. Because the map is inside the file, it travels with it into RemNote, into the copy in `audioHome`, and into any copy you make. Players ignore it.
+
+The map is groundwork. A later version can make an audio current after its note changed by speaking anew only the calls the change touches, and keeping the rest of the recording. A boundary between two calls is a clean place to cut: no guessing, no word cut in half. A [corpus provider](Corpus-Provider.md)'s reader that uses this script for its book audio can already patch it this way. Audio made before version 29 has no map. Editing an mp3 elsewhere (encoding it again) drops it.
+
+To see an audio's map:
+
+```bash
+python3 tts.py joins note.mp3
+```
+
 ## Reading rules { #reading-rules }
 
 | In the notes | Read aloud as |
@@ -211,6 +223,7 @@ The engine is `scripts/media_bridge/tts.py`, which also works on its own with a 
 python3 tts.py script.txt --plan                       # engines, estimate; no cost
 python3 tts.py script.txt --engine azure --out note.mp3
 python3 tts.py script.txt --batch work/ --out note.mp3  # Batch Mode; run again with work/ to resume
+python3 tts.py joins note.mp3                          # the audio's join map: its script, where each call sits
 python3 spoken_script.py outline.md --mode summary --lang pt --words 350
 ```
 

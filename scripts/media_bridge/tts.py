@@ -59,6 +59,8 @@ CLI:
   tts.py script.txt [--out x.mp3] [--engine auto|gemini|azure] [--voice NAME]
   tts.py script.txt --batch WORKDIR [--out x.mp3] [--voice NAME]   Gemini API Batch Mode: half price,
                                        minutes to hours; run it again with the same WORKDIR to resume
+  tts.py joins x.mp3                   the join map the mp3 carries: its script and where each call sits
+                                       (see JOIN_TAG; every mp3 made since 2026-12-08)
 Standard library only (certifi is used when present, for python.org builds).
 """
 from __future__ import annotations
@@ -66,6 +68,7 @@ from __future__ import annotations
 import argparse
 import base64
 import difflib
+import hashlib
 import json
 import os
 import random
@@ -79,6 +82,7 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -539,17 +543,22 @@ def azure_line(line: Line) -> bool:
     return pt_terms(line) >= mixed_azure_terms()
 
 
-def build_calls(items, engine: str, gemini_engine: str = "vertex", call_chars: int | None = None) -> list:
+def build_calls(items, engine: str, gemini_engine: str = "vertex", call_chars: int | None = None,
+                spans: list | None = None) -> list:
     """Calls and pauses, in order. `call_chars` overrides the engine's call length (CALL_CHARS): the Corpus
     Reader's batch audio cuts shorter calls, as Gemini skips more of a long one (2026-12-07).
     Gemini, ElevenLabs: (engine, lang, text)  consecutive lines of one language, no pause between.
     Azure:  ("azure", [Line, ...])  consecutive lines, no pause between.
     Mixed: each line as Azure (azure_line) or as `gemini_engine`, so c[0] names the real engine.
-    GAP_S goes between consecutive calls; a [pause] takes its place."""
+    GAP_S goes between consecutive calls; a [pause] takes its place.
+    `spans`, when given, gets one entry per call: {"lines": [first, past last]} in the script's lines (parse()'s
+    items, one per non-empty line), with "split": True for a call that holds only part of one line (the join map)."""
     calls: list = []
-    for it in items:
+    sp: list = []
+    for n, it in enumerate(items):
         if isinstance(it, Pause):
             calls.append(("pause", it.seconds))
+            sp.append({"lines": [n, n + 1]})
             continue
         last = calls[-1] if calls else None
         eng = engine
@@ -557,7 +566,8 @@ def build_calls(items, engine: str, gemini_engine: str = "vertex", call_chars: i
             eng = "azure" if azure_line(it) else gemini_engine
         if eng in BLOCK_ENGINES:
             limit = call_chars or CALL_CHARS.get(eng, MAX_CALL_CHARS)
-            for txt in _pieces(respell(it.lang, plain(it.text)), limit):
+            parts = _pieces(respell(it.lang, plain(it.text)), limit)
+            for txt in parts:
                 last = calls[-1] if calls else None
                 # Gemini TTS tends to loop when one call repeats a passage (forum report,
                 # gemini-3.8-flash-tts): a line already in the call starts a new one
@@ -566,13 +576,21 @@ def build_calls(items, engine: str, gemini_engine: str = "vertex", call_chars: i
                 if (last and last[0] == eng and last[1] == it.lang and not repeat
                         and len(last[2]) + len(txt) <= limit):
                     calls[-1] = (eng, it.lang, last[2] + "\n\n" + txt)
+                    sp[-1]["lines"][1] = n + 1
+                    if len(parts) > 1:
+                        sp[-1]["split"] = True
                 else:
                     calls.append((eng, it.lang, txt))
+                    sp.append({"lines": [n, n + 1], **({"split": True} if len(parts) > 1 else {})})
         else:
             if last and last[0] == "azure" and sum(len(f.text) for f in last[1]) + len(it.text) <= MAX_CALL_CHARS:
                 last[1].append(it)
+                sp[-1]["lines"][1] = n + 1
             else:
                 calls.append(("azure", [it]))
+                sp.append({"lines": [n, n + 1]})
+    if spans is not None:
+        spans.extend(sp)
     return calls
 
 
@@ -847,6 +865,75 @@ def duration(path: Path) -> float:
         return 0.0
 
 
+# --- the join map: how an mp3 was put together -----------------------------------------
+# Every mp3 this script joins carries, in its own tags (ID3 TXXX "ie_joins", so it travels with the file into
+# RemNote, iCloud, a copy), the script it says and where each call of it sits: {"v", "script", "linesSha1",
+# "lines", "voice", "seconds", "calls": [{"from", "to", "lines": [first, past last], "split"?, "engine"?, "lang"?,
+# "pause"?, "kept"?}]}, times in seconds, lines counted from 0 among the script's non-empty lines. A boundary
+# between two calls is a clean cut that needs no guessing: the gap of silence between them. An audio can then be
+# made current after its text changed by speaking anew only the calls the change touches (the Corpus Reader's
+# patch, 2026-12-08; Read Aloud's own re-record is to come). Decoding and encoding again drops the tags: whatever
+# joins audio writes a new map (join_parts).
+JOIN_TAG = "ie_joins"
+JOIN_MAP_VERSION = 1
+
+
+def script_lines(script: str) -> list[str]:
+    """The script's lines as the join map counts them: non-empty, stripped (parse()'s items)."""
+    return [l.strip() for l in script.splitlines() if l.strip()]
+
+
+def lines_sha1(lines: list[str]) -> str:
+    return hashlib.sha1("\n".join(lines).encode("utf-8")).hexdigest()
+
+
+def wav_seconds(path: Path) -> float:
+    try:
+        with wave.open(str(path), "rb") as w:
+            return w.getnframes() / float(w.getframerate())
+    except (wave.Error, EOFError, OSError):
+        return duration(path)
+
+
+def join_parts(parts: list, out: Path, script: str, voice: str | None = None) -> dict:
+    """[(wav, entry or None), …] in order → the mp3 at `out` (mono, RATE, 64 kbps) with its join map in its tags.
+    `entry` is the call's {"lines": [a, b], …} (None: silence between calls), or a list of them, each with "at":
+    [from, to] in seconds within that wav (a stretch of an older recording that holds several calls). Returns
+    the map."""
+    t, calls = 0.0, []
+    for wav, entry in parts:
+        secs = wav_seconds(Path(wav))
+        for e in (entry if isinstance(entry, list) else [entry] if entry is not None else []):
+            a, b = e.get("at") or (0.0, secs)
+            calls.append({**{k: v for k, v in e.items() if k != "at"}, "from": round(t + max(0.0, a), 3),
+                          "to": round(t + min(secs, b), 3)})
+        t += secs
+    lines = script_lines(script)
+    jm = {"v": JOIN_MAP_VERSION, "script": "\n".join(lines), "linesSha1": lines_sha1(lines), "lines": len(lines),
+          "voice": voice, "seconds": round(t, 3), "calls": calls}
+    out = Path(out)
+    listing = out.with_name(out.stem + ".list.txt")
+    listing.write_text("".join(f"file '{Path(w).resolve()}'\n" for w, _ in parts))
+    try:
+        _ffmpeg("-f", "concat", "-safe", "0", "-i", listing, "-ar", RATE, "-ac", 1, "-b:a", "64k",
+                "-metadata", f"{JOIN_TAG}={json.dumps(jm, ensure_ascii=False, separators=(',', ':'))}", out)
+    finally:
+        listing.unlink(missing_ok=True)
+    return jm
+
+
+def read_joins(mp3: Path) -> dict | None:
+    """The join map an mp3 carries (join_parts), or None: an mp3 made before 2026-12-08, or encoded again since."""
+    r = subprocess.run([_tool("ffprobe"), "-v", "error", "-show_entries", f"format_tags={JOIN_TAG}", "-of", "json",
+                        str(mp3)], capture_output=True, text=True)
+    try:
+        raw = (json.loads(r.stdout).get("format") or {}).get("tags", {}).get(JOIN_TAG)
+        jm = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return jm if isinstance(jm, dict) and jm.get("v") == JOIN_MAP_VERSION and isinstance(jm.get("calls"), list) else None
+
+
 # --- checking what a generative engine said ------------------------------------------
 
 def _whisper() -> tuple[str, Path] | None:
@@ -1032,7 +1119,8 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
     # Mixed: `voice` is the Gemini one; Azure reads its lines with its first voice.
     azure_voice = engine_voices("azure")[0] if eng == "mixed" else voice
 
-    calls = build_calls(parse(script), eng, mixed_gemini(ks))
+    spans: list = []
+    calls = build_calls(parse(script), eng, mixed_gemini(ks), spans=spans)
     total = sum(1 for c in calls if c[0] != "pause")
     used = {c[0] for c in calls if c[0] != "pause"}
     out = Path(out).resolve()
@@ -1044,11 +1132,11 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
     try:
         for i, c in enumerate(calls):
             if c[0] == "pause":
-                parts.append(silence(c[1], tmp / f"p_{i:03d}.wav"))
+                parts.append((silence(c[1], tmp / f"p_{i:03d}.wav"), {**spans[i], "pause": c[1]}))
                 prev_speech = False
                 continue
             if prev_speech:
-                parts.append(silence(GAP_S, tmp / f"g_{i:03d}.wav"))
+                parts.append((silence(GAP_S, tmp / f"g_{i:03d}.wav"), None))
             done += 1
             log(f"{ENGINES[c[0]]['label']} {done}/{total}")
             w = tmp / f"s_{i:03d}.wav"
@@ -1102,12 +1190,10 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
                 elevenlabs(c[1], c[2], w, ks["ELEVENLABS_API_KEY"], voice, log)
             else:
                 azure(c[1], w, ks["AZURE_SPEECH_KEY"], ks["AZURE_SPEECH_REGION"], azure_voice, log)
-            parts.append(w)
+            parts.append((w, {**spans[i], "engine": c[0], **({"lang": c[1]} if isinstance(c[1], str) else {})}))
             prev_speech = True
         log("joining")
-        listing = tmp / "list.txt"
-        listing.write_text("".join(f"file '{w}'\n" for w in parts))
-        _ffmpeg("-f", "concat", "-safe", "0", "-i", listing, "-ar", RATE, "-ac", 1, "-b:a", "64k", out)
+        joins = join_parts(parts, out, script, voice)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1120,7 +1206,7 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
     summary = {"file": str(out), "engine": eng, "voice": voice, "voiceLabel": label,
                "seconds": secs, "characters": p["characters"], "inlineTerms": p["inlineTerms"],
                "answerPauses": len(p["answerPauses"]), "title": p["title"],
-               "retries": retries, "warnings": warnings}
+               "retries": retries, "warnings": warnings, "joinCalls": len(joins["calls"])}
     if eng in TOKEN_ENGINES or eng == "mixed":
         summary["audioTokens"] = tokens
         azure_usd = azure_chars * usd_per_m_chars("azure") / 1e6
@@ -1254,21 +1340,22 @@ def _halves(text: str) -> tuple[str, str] | None:
     return None
 
 
-def _join(parts: list, tmp: Path, out: Path) -> None:
-    """[("pause", s) | wav, ...] → the mp3, GAP_S between consecutive calls, as synthesize() makes it."""
+def _join(layout: list, wavs: dict, tmp: Path, out: Path, script: str, voice: str | None) -> dict:
+    """The batch's layout ({"pause": s} | {"piece": id}, with their "lines") → the mp3, GAP_S between consecutive
+    calls, as synthesize() makes it, with its join map (a layout from before the map has no "lines": its calls
+    go without them). Returns the map."""
     files, prev = [], False
-    for i, x in enumerate(parts):
-        if isinstance(x, tuple):
-            files.append(silence(x[1], tmp / f"p_{i:03d}.wav"))
+    for i, x in enumerate(layout):
+        entry = {k: v for k, v in x.items() if k in ("lines", "split")}
+        if "pause" in x:
+            files.append((silence(x["pause"], tmp / f"p_{i:03d}.wav"), {**entry, "pause": x["pause"]}))
             prev = False
             continue
         if prev:
-            files.append(silence(GAP_S, tmp / f"g_{i:03d}.wav"))
-        files.append(Path(x).resolve())
+            files.append((silence(GAP_S, tmp / f"g_{i:03d}.wav"), None))
+        files.append((Path(wavs[x["piece"]]).resolve(), {**entry, "engine": "gemini"}))
         prev = True
-    listing = tmp / "list.txt"
-    listing.write_text("".join(f"file '{w}'\n" for w in files))
-    _ffmpeg("-f", "concat", "-safe", "0", "-i", listing, "-ar", RATE, "-ac", 1, "-b:a", "64k", out)
+    return join_parts(files, out, script, voice)
 
 
 def synthesize_batch(script: str, out: Path, work: Path, voice: str | None = None, key_set: dict | None = None,
@@ -1291,12 +1378,12 @@ def synthesize_batch(script: str, out: Path, work: Path, voice: str | None = Non
         if not p["ok"]:
             raise TTSError("script problems:\n  " + "\n  ".join(p["errors"]))
         voices = p["voices"]
-        layout, pieces = [], {}
-        for i, c in enumerate(build_calls(parse(script), "gemini", call_chars=BATCH_CALL_CHARS)):
+        layout, pieces, spans = [], {}, []
+        for i, c in enumerate(build_calls(parse(script), "gemini", call_chars=BATCH_CALL_CHARS, spans=spans)):
             if c[0] == "pause":
-                layout.append({"pause": c[1]})
+                layout.append({"pause": c[1], **spans[i]})
             else:
-                layout.append({"piece": str(i)})
+                layout.append({"piece": str(i), **spans[i]})
                 pieces[str(i)] = {"lang": c[1], "text": c[2], "round": 0, "state": "todo", "split": False,
                                   "wav": None, "score": None, "problem": None, "tokens": 0, "syncTokens": 0,
                                   "keptUsd": 0.0}
@@ -1392,7 +1479,8 @@ def synthesize_batch(script: str, out: Path, work: Path, voice: str | None = Non
                 a, b2 = str(st["next"]), str(st["next"] + 1)
                 st["next"] += 2
                 at = next(i for i, x in enumerate(st["layout"]) if x.get("piece") == pid)
-                st["layout"][at:at + 1] = [{"piece": a}, {"piece": b2}]
+                half = {k: v for k, v in st["layout"][at].items() if k in ("lines",)}    # the join map: both
+                st["layout"][at:at + 1] = [{"piece": a, **half, "split": True}, {"piece": b2, **half, "split": True}]
                 for n, (new, text) in enumerate(((a, halves[0]), (b2, halves[1]))):
                     st["pieces"][new] = {**pc, "text": text, "split": True, "wav": None, "score": None,
                                          "problem": None, "keptUsd": 0.0,
@@ -1453,8 +1541,7 @@ def synthesize_batch(script: str, out: Path, work: Path, voice: str | None = Non
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="tts-", dir=out.parent))
     try:
-        _join([("pause", x["pause"]) if "pause" in x else st["pieces"][x["piece"]]["wav"] for x in st["layout"]],
-              tmp, out)
+        joins = _join(st["layout"], {pid: pc["wav"] for pid, pc in st["pieces"].items()}, tmp, out, script, voice)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     pieces = [st["pieces"][x["piece"]] for x in st["layout"] if "piece" in x]
@@ -1472,7 +1559,7 @@ def synthesize_batch(script: str, out: Path, work: Path, voice: str | None = Non
             "seconds": round(duration(out), 1), **{k: st["plan"][k] for k in ("characters", "inlineTerms", "title")},
             "answerPauses": len(st["plan"]["answerPauses"]), "retries": retries, "warnings": warnings,
             "audioTokens": tokens + sync_tokens, "costUsd": round(billed, 3), "expectedUsd": round(expected, 3),
-            "batch": True, "batchRounds": st["rounds"]}
+            "batch": True, "batchRounds": st["rounds"], "joinCalls": len(joins["calls"])}
 
 
 # --- keeping a copy --------------------------------------------------------------------
@@ -1505,6 +1592,14 @@ def keep_copy(script: str, mp3: Path, rem_id: str, subject: str, folder: Path | 
 # --- CLI -------------------------------------------------------------------------------
 
 def main() -> None:
+    if sys.argv[1:2] == ["joins"]:                 # tts.py joins <mp3>: the join map the mp3 carries
+        if len(sys.argv) < 3:
+            sys.exit("usage: tts.py joins <mp3>")
+        jm = read_joins(Path(sys.argv[2]))
+        if jm is None:
+            sys.exit(f"{sys.argv[2]}: no join map (made before 2026-12-08, or encoded again since)")
+        print(json.dumps(jm, ensure_ascii=False, indent=1))
+        return
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("script", type=Path)
     ap.add_argument("--engine", choices=["auto", *ENGINES], default="auto")

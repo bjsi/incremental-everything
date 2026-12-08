@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.304 - December 8th, 2026
+
+### ✨ Improved
+
+**Read Aloud: each audio knows how it was made** (helper version 29): Every mp3 the helper makes, call by call or in batch, now carries a join map in its own tags: the script it says, and the lines and the start and end of each call. The map travels with the file into RemNote and into the `audioHome` copy, and `tts.py joins <mp3>` shows it. It is groundwork for making an audio current after its note changed by speaking anew only the calls the change touches. A corpus provider's reader that uses `tts.py` can already patch its audio this way.
+
+📖 [Read Aloud → Each audio knows how it was made](Read-Aloud.md#join-map)
+
 ## v1.0.303 - December 8th, 2026
 
 ### ✨ Improved
