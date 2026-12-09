@@ -1083,17 +1083,19 @@ def outline(path: str, chunk: int, timeout: float, dry_run: bool) -> None:
 # Inline markdown → RemNote rich text, for `create`. Handles what the quote/explanation
 # rems use: ***bold italic***, **bold**, *italic* / _italic_, `code`, \(inline LaTeX\),
 # ![](image url) and [[label]](/doc/ID) / [label](/doc/ID) rem references. Anything else
-# stays literal text. A trailing " #[[Extra Card Detail]]" is NOT parsed here: use "ecd".
+# stays literal text. A backslash before * _ or ` makes that character plain text (\*not italic\*).
+# A trailing " #[[Extra Card Detail]]" is NOT parsed here: use "ecd".
 _MD_TOKEN = re.compile(
     r"\\\((?P<tex>.+?)\\\)"
+    r"|\\(?P<esc>[*_`])"
     r"|!\[[^\]]*\]\((?P<img>[^)\s]+)\)"
     r"|\[\[(?P<rlab>[^\]]*)\]\]\(/doc/(?P<rid>[A-Za-z0-9]+)\)"
     r"|\[(?P<rlab2>[^\]]*)\]\(/doc/(?P<rid2>[A-Za-z0-9]+)\)"
     r"|`(?P<code>[^`]+)`"
-    r"|\*\*\*(?P<bi>.+?)\*\*\*"
-    r"|\*\*(?P<b>.+?)\*\*"
-    r"|(?<![\w*])\*(?P<i>[^*\s](?:[^*]*[^*\s])?)\*(?![\w*])"
-    r"|(?<![\w_])_(?P<i2>[^_\s](?:[^_]*[^_\s])?)_(?![\w_])"
+    r"|\*\*\*(?P<bi>.+?)(?<!\\)\*\*\*"
+    r"|\*\*(?P<b>.+?)(?<!\\)\*\*"
+    r"|(?<![\w*])\*(?P<i>[^*\s](?:[^*]*[^*\s\\])?)\*(?![\w*])"
+    r"|(?<![\w_])_(?P<i2>[^_\s](?:[^_]*[^_\s\\])?)_(?![\w_])"
 )
 
 
@@ -1118,6 +1120,8 @@ def md_to_rich(md: str, fmt: dict | None = None) -> list:
         g = m.groupdict()
         if g["tex"] is not None:
             out.append({"i": "x", "text": g["tex"]})
+        elif g["esc"] is not None:
+            text(g["esc"], fmt)
         elif g["img"] is not None:
             out.append({"i": "i", "url": g["img"]})
         elif g["rid"] or g["rid2"]:
