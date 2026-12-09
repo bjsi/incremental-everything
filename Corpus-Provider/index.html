@@ -1,0 +1,3001 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="The official User's Manual for the Incremental RemNote plugin.">
+      
+      
+        <meta name="author" content="bjsi">
+      
+      
+        <link rel="canonical" href="https://hugomarins.github.io/incremental-remnote/Corpus-Provider/">
+      
+      
+        <link rel="prev" href="../Source-Pins/">
+      
+      
+        <link rel="next" href="../Read-Aloud/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/logo.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Corpus Provider - Incremental RemNote — User's Manual</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="deep-purple">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#corpus-provider" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Incremental RemNote — User&#39;s Manual" class="md-header__button md-logo" aria-label="Incremental RemNote — User's Manual" data-md-component="logo">
+      
+  <img src="../assets/logo.png" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Incremental RemNote — User's Manual
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Corpus Provider
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="deep-purple"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="deep-purple"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+          <a href="javascript:void(0)" class="md-search__icon md-icon" title="Share" aria-label="Share" data-clipboard data-clipboard-text="" data-md-component="search-share" tabindex="-1">
+            
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.15c-.05.21-.08.43-.08.66 0 1.61 1.31 2.91 2.92 2.91s2.92-1.3 2.92-2.91A2.92 2.92 0 0 0 18 16.08"/></svg>
+          </a>
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+    
+  <div class="md-header__option">
+    <div class="md-select">
+      <button
+        class="md-header__button md-icon"
+        title="Contact & feedback"
+        aria-label="Contact & feedback"
+      >
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2m0 14H5.2L4 17.2V4h16zM12.2 5.5c-.9 0-1.6.2-2.1.5-.6.4-.9 1-.8 1.7h2q0-.45.3-.6c.2-.1.4-.2.7-.2s.6.1.8.3.3.4.3.7-.1.5-.2.7c-.2.2-.4.4-.6.5-.5.3-.9.6-1.1.8-.4.3-.5.6-.5 1.1h2c0-.3.1-.5.1-.7.1-.2.3-.3.5-.5.5-.2.8-.5 1.1-.9s.4-.8.4-1.2c0-.7-.3-1.3-.8-1.7-.4-.3-1.2-.5-2.1-.5M11 12v2h2v-2z"/></svg>
+      </button>
+      <div class="md-select__inner">
+        <ul class="md-select__list">
+          
+            <li class="md-select__item">
+              <a
+                href="https://github.com/bjsi/incremental-everything/issues"
+                class="md-select__link"
+                target="_blank"
+                rel="noopener"
+              >
+                Report an issue on GitHub
+              </a>
+            </li>
+          
+            <li class="md-select__item">
+              <a
+                href="https://discord.com/channels/689979930804617224/1201559830431809566"
+                class="md-select__link"
+                target="_blank"
+                rel="noopener"
+              >
+                Ask on RemNote's Discord
+              </a>
+            </li>
+          
+        </ul>
+      </div>
+    </div>
+  </div>
+
+    
+      <div class="md-header__source">
+        <a href="https://github.com/bjsi/incremental-everything" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    bjsi/incremental-everything
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Incremental RemNote — User&#39;s Manual" class="md-nav__button md-logo" aria-label="Incremental RemNote — User's Manual" data-md-component="logo">
+      
+  <img src="../assets/logo.png" alt="logo">
+
+    </a>
+    Incremental RemNote — User's Manual
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/bjsi/incremental-everything" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    bjsi/incremental-everything
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User's Manual
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User's Manual
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Getting-Started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1. Getting Started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../What-is-Incrementalism%3F/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2. What is Incrementalism?
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    3. The Core Loop
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    3. The Core Loop
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../IR-Flow--Reading-Extracting-and-Clozing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IR Flow — Reading, Extracting & Clozing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Reviewing-Items-in-the-Queue/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewing Items in the Queue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Reviewing-Items-in-the-Editor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reviewing Items in the Editor
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Prioritization-%26-Sorting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    4. Prioritization & Sorting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Priorities-for-Flashcards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    4a. Priorities for Flashcards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Priority-Review-Document/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    4b. Priority Queue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_7" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3_7" id="__nav_3_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    5. Advanced Workflows
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    5. Advanced Workflows
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../PDF-Incremental-Reading-Workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PDF Incremental Reading Workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Create-Incremental-Rem-from-PDF-Highlights/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Create Incremental Rem from PDF Highlights
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../AI-Transcription-of-PDF-Highlights/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    AI Transcription of PDF Highlights
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Source-Pins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Source Pins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Corpus Provider
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Corpus Provider
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#capabilities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it is used for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setting one up
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protocol" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The protocol
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The protocol">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#op-status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        status
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-find-source" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        find-source
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-suggest-parent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        suggest-parent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-find-passages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        find-passages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-twin-quote" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        twin-quote
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-open-in-reader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        open-in-reader
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-follow-queue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        follow-queue
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-find-figures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        find-figures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-figure-mentions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        figure-mentions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-add-figure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        add-figure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unknown-op" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unknown operations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-the-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the plugin
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#developers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        For developers
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Read-Aloud/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Read Aloud
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Audio-Playlist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Audio Playlist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Incremental-Video/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Incremental Video
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../IncRem-List-and-Main-View/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IncRem List & Main View
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../History-Queue-Dashboard-and-Mastery-Drill/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    History & Queue Dashboard
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Mastery-Drill/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mastery Drill
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Repetition-History-and-Statistics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repetition History & Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Study-Dashboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Study Dashboard
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_8" id="__nav_3_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    6. Integrations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    6. Integrations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Desktop-Helpers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Desktop Helpers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Chrome-Companion-Extension/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome Companion Extension
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Companion-Privacy-Policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Companion Privacy Policy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Logos-Bible-Software-Integration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Logos Bible Software
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Local-Media-Bridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Local Media Bridge
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Priority-Bridge-for-Other-Plugins/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Priority Bridge for Other Plugins
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7. Utilities
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    7. Utilities
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Utilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Utilities-Text-and-Lists/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Text & Lists
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Utilities-Outline-and-Headings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Outline & Headings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Utilities-Finding-and-Navigating/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finding & Navigating
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Search-Engine/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Search Engine
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Utilities-Queue-Display/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Queue Display
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Utilities-True-or-False-Cards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    True or False Cards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Utilities-Multiple-Choice-Cards/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multiple-Choice Cards
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Utilities-Cleaning-Up/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cleaning Up
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Utilities-Under-the-Hood/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Under the Hood
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_10" id="__nav_3_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    8. Essential References
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    8. Essential References
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Plugin-Widgets-Reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Widgets Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Plugin-Commands-Reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Commands Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Plugin-Settings-Reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Settings Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../IncRem-Scheduler/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    IncRem Scheduler
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Keyboard-Shortcuts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Keyboard Shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../RemNote-Native-Shortcuts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RemNote Native Shortcuts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Colour-Coding-Reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Colour Coding Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Full-Mode-x-Light-Mode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Full Mode vs Light Mode
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_3_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_11" id="__nav_3_11_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    9. FAQ & Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    9. FAQ & Troubleshooting
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Does-the-plugin-prioritize-items-that-are-due-today-over-older-items%3F/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Does the plugin prioritize due-today items?
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../How-the-Incremental-Queue-takes-priority-and-due-date-in-consideration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How priority and due date interact
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../How-to-hide-card-priorities%3F/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to hide card priorities?
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../Contributing-to-the-Wiki/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    10. Contributing to the Wiki
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#capabilities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it is used for
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setting one up
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protocol" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The protocol
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The protocol">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#op-status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        status
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-find-source" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        find-source
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-suggest-parent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        suggest-parent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-find-passages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        find-passages
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-twin-quote" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        twin-quote
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-open-in-reader" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        open-in-reader
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-follow-queue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        follow-queue
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-find-figures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        find-figures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-figure-mentions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        figure-mentions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#op-add-figure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        add-figure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#unknown-op" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Unknown operations
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-the-plugin" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        In the plugin
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#developers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        For developers
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="corpus-provider">Corpus Provider<a class="headerlink" href="#corpus-provider" title="Permanent link">&para;</a></h1>
+<p>A <strong>corpus provider</strong> is a program on your computer that knows your library: which books you have, where each passage sits in each book's outline, which RemNote PDF holds each book, and where your own notes for each section live. When one is set up, several features of the plugin use it. Without one, they behave exactly as before.</p>
+<p>It generalises the <a href="../Source-Pins/#no-source-open">source finder</a>: a source finder is a corpus provider that offers one capability, <code>find-source</code>.</p>
+<p>The plugin never sees your library. It asks the <a href="../Desktop-Helpers/#ai-helper">AI helper</a> a question, and the helper runs your provider and passes the answer back. Everything stays on your computer, unless your provider itself calls an online service.</p>
+<h2 id="capabilities">What it is used for<a class="headerlink" href="#capabilities" title="Permanent link">&para;</a></h2>
+<p>Each feature checks for its own <strong>capability</strong>. A provider offers only the capabilities it implements, and the others stay off.</p>
+<table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Used by</th>
+<th>What the provider does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>find-source</code></td>
+<td><a href="../Source-Pins/#no-source-open">Pin Source Quote</a> with no source open</td>
+<td>Names the book a quote comes from and the PDF Rems to try</td>
+</tr>
+<tr>
+<td><code>quote-literal</code></td>
+<td>Pin Source Quote, same path</td>
+<td>Also gives, per book, the exact text to search for when the Rem's text was corrected and no longer matches the PDF letter for letter</td>
+</tr>
+<tr>
+<td><code>suggest-parent</code></td>
+<td>The <a href="../Create-Incremental-Rem-from-PDF-Highlights/#corpus-suggestion">parent selector</a></td>
+<td>Names the Rem in your notes for the section the highlight comes from, so the selector can suggest it</td>
+</tr>
+<tr>
+<td><code>semantic-search</code></td>
+<td><a href="../Source-Pins/#find-sources">Find Sources</a></td>
+<td>Finds the passages that say what a Rem says, by meaning: operation <code>find-passages</code></td>
+</tr>
+<tr>
+<td><code>twin-quote</code></td>
+<td>Find Sources and its kin, when they write a quote</td>
+<td>For a quote of a work the library holds in two editions (a translation and its original), gives the other edition's own words: operation <a href="#op-twin-quote"><code>twin-quote</code></a></td>
+</tr>
+<tr>
+<td><code>open-in-reader</code></td>
+<td><a href="#op-open-in-reader">Open in Corpus Reader</a></td>
+<td>Gives the address of the passage a Rem comes from, in the provider's own reader</td>
+</tr>
+<tr>
+<td><code>follow-queue</code></td>
+<td><a href="#op-follow-queue">Follow the Queue in the Corpus Reader</a></td>
+<td>Is told each flashcard the queue shows, so the provider's reader can open its passage</td>
+</tr>
+<tr>
+<td><code>find-figures</code></td>
+<td><a href="#op-find-figures">Find Figure in Corpus</a></td>
+<td>Answers the figures and tables of the library a Rem names or speaks of, with their images</td>
+</tr>
+<tr>
+<td><code>figure-mentions</code></td>
+<td><a href="#op-figure-mentions">Link Figure Mentions</a></td>
+<td>Says which figures the Rems of a document name ("Fig. 7"), so each can be pinned after its mention</td>
+</tr>
+<tr>
+<td><code>add-figure</code></td>
+<td><a href="#op-add-figure">Send Image to Corpus</a></td>
+<td>Takes an image of a Rem into its own image index, with a role and the figure it belongs to</td>
+</tr>
+</tbody>
+</table>
+<h2 id="setup">Setting one up<a class="headerlink" href="#setup" title="Permanent link">&para;</a></h2>
+<p>Name the provider's command in <code>~/.incremental-remnote/ai-ocr/corpus-provider.json</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"/usr/local/bin/python3"</span><span class="p">,</span><span class="w"> </span><span class="s2">"~/my-library-index/provider.py"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>or set the helper's <code>IR_CORPUS_PROVIDER</code> environment variable. The file is read on every request, so no restart is needed. A command ending in a <code>.py</code> file runs from that file's folder.</p>
+<p>When there is no <code>corpus-provider.json</code>, the helper uses <code>source-finder.json</code> (or <code>IR_SOURCE_FINDER</code>) as a provider with the single capability <code>find-source</code>, sending it the request in the old form, without <code>op</code>. Source finders written before corpus providers existed keep working unchanged.</p>
+<h2 id="protocol">The protocol<a class="headerlink" href="#protocol" title="Permanent link">&para;</a></h2>
+<p>For each request, the helper starts the program, writes one JSON object to its standard input, and reads one JSON object from its standard output. Exit code 0 means success; anything else is reported as a failure, with the end of the program's error output. Every request carries <code>op</code>, the operation asked for.</p>
+<h3 id="op-status"><code>status</code><a class="headerlink" href="#op-status" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"status"</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"My library index"</span><span class="p">,</span><span class="w"> </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026.11"</span><span class="p">,</span><span class="w"> </span><span class="nt">"capabilities"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"find-source"</span><span class="p">,</span><span class="w"> </span><span class="s2">"quote-literal"</span><span class="p">,</span><span class="w"> </span><span class="s2">"suggest-parent"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>The plugin asks for this once, keeps the answer for a minute, and turns features on or off from it. Answer quickly: do not open large files or call online services for <code>status</code>.</p>
+<h3 id="op-find-source"><code>find-source</code><a class="headerlink" href="#op-find-source" title="Permanent link">&para;</a></h3>
+<p>The request and answer are those of <a href="../Source-Pins/#writing-a-source-finder">Writing a source finder</a>, plus <code>"op": "find-source"</code>. With the <code>quote-literal</code> capability, a book may also carry:</p>
+<ul>
+<li><code>quote</code> (optional): the text to look for in that book's PDFs instead of the Rem's own. Use it when you know the Rem's text no longer matches the PDF word for word, for instance because a garbled word was corrected in the quote. The pin still goes on the Rem; only the search uses <code>quote</code>.</li>
+</ul>
+<h3 id="op-suggest-parent"><code>suggest-parent</code><a class="headerlink" href="#op-suggest-parent" title="Permanent link">&para;</a></h3>
+<p>Asked when the parent selector opens for a highlight (Create Incremental Rem or Extract). One item per highlight:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"suggest-parent"</span><span class="p">,</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"HighlightRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"sourceRemId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PdfRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"page"</span><span class="p">:</span><span class="w"> </span><span class="mi">51</span><span class="p">,</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">               </span><span class="nt">"texts"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"At high speeds, an additional resistance component can arise…"</span><span class="p">],</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">               </span><span class="nt">"ancestors"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"parent id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"grandparent id"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>sourceRemId</code>: the PDF or article the highlight is in.</li>
+<li><code>page</code> (optional): the highlight's 1-based page in that PDF.</li>
+<li><code>texts</code>: the highlight's text.</li>
+</ul>
+<p>Answer, best first:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"HighlightRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"parents"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"SectionRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"path"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"Ship Resistance and Flow"</span><span class="p">,</span><span class="w"> </span><span class="s2">"5 Inviscid Flow…"</span><span class="p">,</span><span class="w"> </span><span class="s2">"5.6 Wave Breaking and Spray"</span><span class="p">],</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">      </span><span class="nt">"confidence"</span><span class="p">:</span><span class="w"> </span><span class="s2">"high"</span><span class="p">,</span><span class="w"> </span><span class="nt">"how"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the highlight's text is in this section (p. 51)"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>remId</code> (required): a Rem in the user's knowledge base.</li>
+<li><code>path</code> (optional): the breadcrumb, shown in the tooltip.</li>
+<li><code>confidence</code>: <code>high</code> (the passage is mapped to the section through the book's own outline) or <code>medium</code> (a weaker match). Only <code>high</code> and <code>medium</code> are shown, and <code>medium</code> is marked as less sure.</li>
+<li><code>how</code> (required): one line on how the provider knew, shown as is.</li>
+</ul>
+<p>An empty <code>parents</code> list means "no suggestion". The plugin checks that the Rem still exists before showing it.</p>
+<h3 id="op-find-passages"><code>find-passages</code><a class="headerlink" href="#op-find-passages" title="Permanent link">&para;</a></h3>
+<p>Asked by Find Sources, one Rem per request. It may take a while (the plugin waits up to three minutes, the helper two).</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"find-passages"</span><span class="p">,</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"R1"</span><span class="p">,</span><span class="w"> </span><span class="nt">"texts"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"concept or parent heading"</span><span class="p">,</span><span class="w"> </span><span class="s2">"the note"</span><span class="p">],</span><span class="w"> </span><span class="nt">"ancestors"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"parent id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"…"</span><span class="p">],</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">               </span><span class="nt">"openSourceRemId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PdfRem or null"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>texts</code>: the note as one statement (a list joined with its lead-in). Its concept (for a descriptor, with any descriptors in between) or the heading it sits under comes first, as one text (<a href="../Source-Pins/#find-sources-context">Descriptors and where the note sits</a>); for an Ask Your Sources follow-up, the follow-up comes last. Search them together, as one query.</li>
+<li><code>openSourceRemId</code>: the PDF or article open in a pane, if any. Search its book first, and the book whose notes <code>ancestors</code> belong to.</li>
+<li><code>mode</code> (optional): <code>"answer"</code> when the Rem is a question or a topic (<a href="../Source-Pins/#ask-your-sources">Ask Your Sources</a>). Rank passages by whether they answer it rather than say the same; <code>role</code> then comes from the score, and a passage that disagrees with another one in the list keeps its role with <code>"diverges": true</code>.</li>
+<li><code>mode</code> <code>"interference"</code> (<a href="../Source-Pins/#find-interference">Find Interference</a>): the Rem is one statement, and what is wanted is what a reader could confuse with it (the same frame with another value or referent), what contradicts it and what says the same. Search the Rem's own book too, and keep the passage the statement comes from (its other sentences count; the sentence that states the Rem does not). Cast a wider net than for a source, since Claude reads every passage in full and drops the noise: the PSCPP provider uses 60 candidates, 12 per book and a relevance floor of 4. <code>role</code> is only a hint here (<code>related</code>, or <code>diverges</code>); give each passage its full <code>context</code>.</li>
+</ul>
+<p>Answer, sources first:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"R1"</span><span class="p">,</span><span class="w"> </span><span class="nt">"passages"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span><span class="p">{</span><span class="w"> </span><span class="nt">"book"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pianc-121"</span><span class="p">,</span><span class="w"> </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PIANC 121"</span><span class="p">,</span><span class="w"> </span><span class="nt">"pdfRemIds"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"PdfRem"</span><span class="p">]</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="nt">"page"</span><span class="p">:</span><span class="w"> </span><span class="mi">29</span><span class="p">,</span><span class="w"> </span><span class="nt">"section"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.4.3 Probability Aspects…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"sectionNumber"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1.4.3"</span><span class="p">,</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span><span class="nt">"quote"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Probabilistic design methods are widely used […] significant savings …"</span><span class="p">,</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="nt">"excerpts"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"Probabilistic design methods are widely used"</span><span class="p">,</span><span class="w"> </span><span class="s2">"significant savings …"</span><span class="p">],</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">    </span><span class="nt">"emphasis"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"widely used"</span><span class="p">,</span><span class="w"> </span><span class="s2">"significant savings"</span><span class="p">],</span><span class="w"> </span><span class="nt">"key"</span><span class="p">:</span><span class="w"> </span><span class="s2">"savings"</span><span class="p">,</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="nt">"covers"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span><span class="w"> </span><span class="nt">"score"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span><span class="w"> </span><span class="nt">"why"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Métodos probabilísticos dão dimensões ótimas e economias."</span><span class="p">,</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">    </span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"source"</span><span class="p">,</span><span class="w"> </span><span class="nt">"diverges"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"syllabus"</span><span class="p">:</span><span class="w"> </span><span class="s2">"in"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>excerpts</code> (optional): the parts of the passage that bear on the Rem, each copied <strong>character for character</strong> from the source; each is located and pinned on its own. <code>quote</code> is them joined with <code>[…]</code>; without <code>excerpts</code>, <code>quote</code> is used as one.</li>
+<li><code>emphasis</code> (optional): short phrases inside the excerpts, shown in bold; <code>key</code> (optional): one word or figure inside them, shown in bold italics.</li>
+<li><code>covers</code>: the part of the Rem's own text this passage supports, copied from it; empty when it supports all of it. Drives where the pin goes.</li>
+<li><code>role</code>: <code>source</code> (says what the Rem says), <code>related</code> (same point, adds or explains) or <code>diverges</code> (contradicts it). <code>score</code>: 0–10.</li>
+<li><code>why</code>: one line, in the Rem's language, on what the passage says. Written under the quote as an AI Note when the user asks for it.</li>
+<li><code>page</code>: a page in your copy of the book; the plugin searches its RemNote PDF from there. <code>sectionNumber</code> and <code>syllabus</code> (<code>in</code>, <code>section-out</code> or <code>book-out</code>; anything but <code>in</code> reads <em>fora do edital</em>, or <em>out of the exam syllabus</em> in an English note) go into the attribution. The older field <code>edital</code> (<code>sim</code> / <code>secao-fora</code> / <code>obra-fora</code>) is still read when <code>syllabus</code> is absent.</li>
+<li><code>context</code> (optional): the whole passage the quote was cut from, a few thousand characters at most. Never quoted as is: Check Statement and Ask Your Sources give it to Claude, which picks its own excerpts from it (checked against it before use).</li>
+<li>
+<p>Each excerpt should make sense on its own: when it says "these values" or "it", keep the words it points back to.</p>
+</li>
+<li>
+<p><code>twin</code> (optional): the passage has a twin, the same passage in the other edition of a work the library holds in two editions (a translation and its original). The plugin only looks at whether it is there (and keeps <code>book.id</code>, <code>book.cite</code> and <code>pair</code>); it then asks <a href="#op-twin-quote"><code>twin-quote</code></a> for the words it finally quotes.</p>
+</li>
+</ul>
+<h3 id="op-twin-quote"><code>twin-quote</code><a class="headerlink" href="#op-twin-quote" title="Permanent link">&para;</a></h3>
+<p>Asked when a quote Rem is written for a passage that has a <code>twin</code>. A work in two editions is quoted as one unit: the quote and, as a child quote Rem, the other edition's own words, each pinned to its own PDF.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"twin-quote"</span><span class="p">,</span><span class="w"> </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"book"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stopford"</span><span class="p">,</span><span class="w"> </span><span class="nt">"excerpts"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"O mercado de derivativos de frete é usado para …"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"twin"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="nt">"book"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"stopford-en"</span><span class="p">,</span><span class="w"> </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Maritime Economics"</span><span class="p">,</span><span class="w"> </span><span class="nt">"pdfRemIds"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"PdfRem"</span><span class="p">]</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">  </span><span class="nt">"page"</span><span class="p">:</span><span class="w"> </span><span class="mi">218</span><span class="p">,</span><span class="w"> </span><span class="nt">"section"</span><span class="p">:</span><span class="w"> </span><span class="s2">"… &gt; 5.4 THE FREIGHT DERIVATIVES MARKET &gt; …"</span><span class="p">,</span><span class="w"> </span><span class="nt">"sectionNumber"</span><span class="p">:</span><span class="w"> </span><span class="s2">"5.4"</span><span class="p">,</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span><span class="nt">"quote"</span><span class="p">:</span><span class="w"> </span><span class="s2">"The freight derivatives market is used to arrange contracts …"</span><span class="p">,</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">  </span><span class="nt">"excerpts"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"The freight derivatives market is used to arrange contracts …"</span><span class="p">],</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">  </span><span class="nt">"syllabus"</span><span class="p">:</span><span class="w"> </span><span class="s2">"in"</span><span class="p">,</span><span class="w"> </span><span class="nt">"primary"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>excerpts</code> of the answer: the twin's words, each copied character for character from its text, located and pinned like any excerpt.</li>
+<li><code>primary</code>: the twin is the edition to write first (the one the user's exam cites); the quote asked about then goes beneath it.</li>
+<li><code>twin</code> is <code>null</code> when the book is of no such work or the words are not found; the quote is then written alone. So it is with a provider that does not offer <code>twin-quote</code>.</li>
+</ul>
+<h3 id="op-open-in-reader"><code>open-in-reader</code><a class="headerlink" href="#op-open-in-reader" title="Permanent link">&para;</a></h3>
+<p>For a provider that has a reader of its own: a page in the browser showing the books of your library. The command <strong>Open in Corpus Reader</strong> (<code>quick: oir</code>) asks where the focused Rem's passage is and opens the address in the browser. The command appears only when the provider lists the capability.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"open-in-reader"</span><span class="p">,</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"FocusedRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"ancestors"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"parent id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"grandparent id"</span><span class="p">],</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span><span class="nt">"text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"The focused Rem's text, whole"</span><span class="p">,</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span><span class="nt">"sourceRemId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PdfRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"page"</span><span class="p">:</span><span class="w"> </span><span class="mi">51</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>ancestors</code>: nearest first.</li>
+<li><code>sourceRemId</code> and <code>page</code> (optional): sent when the Rem is a PDF highlight (its PDF and 1-based page), <code>sourceRemId</code> alone when the Rem is the PDF itself.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"http://127.0.0.1:3470/#/b/pianc-121/c/1.4.3"</span><span class="p">,</span><span class="w"> </span><span class="nt">"how"</span><span class="p">:</span><span class="w"> </span><span class="s2">"by the notes"</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>url</code>: an <code>http</code> or <code>https</code> address. Anything else is not opened.</li>
+<li><code>how</code> (optional): a word or two on how the place was found, shown in the toast.</li>
+<li>When there is no place for the Rem: <code>{ "url": null, "reason": "this Rem is not under the notes of an indexed book" }</code>. The reason is shown as is.</li>
+</ul>
+<p>The reader can talk back to RemNote (open a Rem or a PDF, show and set priorities) through the <a href="../Local-Media-Bridge/#jobs">Local Media Bridge</a>.</p>
+<h3 id="op-follow-queue"><code>follow-queue</code><a class="headerlink" href="#op-follow-queue" title="Permanent link">&para;</a></h3>
+<p>For a provider whose reader can follow RemNote's flashcard queue. The command <strong>Follow the Queue in the Corpus Reader</strong> (<code>quick: fqr</code>) is a switch. While it is on, the plugin sends the card on screen each time the queue shows one, and again when its answer is revealed:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"follow-queue"</span><span class="p">,</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"CardRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cardId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Card"</span><span class="p">,</span><span class="w"> </span><span class="nt">"ancestors"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"parent id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"grandparent id"</span><span class="p">],</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="nt">"text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the Rem's text, whole"</span><span class="p">,</span><span class="w"> </span><span class="nt">"revealed"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>and <code>{ "op": "follow-queue", "stop": true }</code> when the queue is left or the switch is turned off. The answer is not used (an <code>ok</code> is enough). What the reader does with it is its own business: typically it opens the passage the card comes from once <code>revealed</code> is true, so the passage does not give the answer away. The queue never waits for the provider.</p>
+<p>While the switch is on, the command <strong>Play the Passage in the Corpus Reader</strong> (<code>quick: ppr</code>) sends <code>{ "op": "follow-queue", "play": true }</code>: the reader plays, or stops, the audio of the passage it found for the card. The answer may carry <code>found: false</code> (no passage) or <code>audio: false</code> (no audio), which the plugin says in a toast. Give the command a keyboard shortcut in RemNote's settings to use it without leaving the card.</p>
+<h3 id="op-find-figures"><code>find-figures</code><a class="headerlink" href="#op-find-figures" title="Permanent link">&para;</a></h3>
+<p>For a provider that keeps the figures and tables of the books, each with one or more images: the book's own, and whatever was made from or about it (an upscale, a redraw, an explanatory drawing, a mnemonic). The command <strong>Find Figure in Corpus</strong> (<code>quick: ffc</code>) opens a popup that asks for the figures the focused Rem speaks of:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"find-figures"</span><span class="p">,</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"FocusedRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"ancestors"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"parent id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"grandparent id"</span><span class="p">],</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">  </span><span class="nt">"text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"The Rem's text (front and back), whole"</span><span class="p">,</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">  </span><span class="nt">"parentText"</span><span class="p">:</span><span class="w"> </span><span class="s2">"The parent's text"</span><span class="p">,</span><span class="w"> </span><span class="nt">"selection"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the selected text, if any"</span><span class="p">,</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">  </span><span class="nt">"sourceRemId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PdfRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"page"</span><span class="p">:</span><span class="w"> </span><span class="mi">51</span><span class="p">,</span><span class="w"> </span><span class="nt">"openSourceRemId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PdfRem"</span><span class="p">,</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="w">  </span><span class="nt">"query"</span><span class="p">:</span><span class="w"> </span><span class="s2">"what the user typed in the popup's box, if anything"</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>sourceRemId</code> and <code>page</code>: sent when the Rem is a PDF highlight. <code>openSourceRemId</code>: the PDF or article open in a pane. With <code>ancestors</code>, they name the book to look in first.</li>
+<li>Without <code>query</code>, read the figures the text names ("Fig. 2.1", "Tabela 3") and answer those; when it names none, search by meaning. With <code>query</code>, answer for the query alone (a number or a description), keeping the Rem only to name the book.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"how"</span><span class="p">:</span><span class="w"> </span><span class="s2">"by the number"</span><span class="p">,</span><span class="w"> </span><span class="nt">"book"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pianc-121"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PIANC 121"</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">"note"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">  </span><span class="nt">"figures"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">    </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"731"</span><span class="p">,</span><span class="w"> </span><span class="nt">"label"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Figure 2.1"</span><span class="p">,</span><span class="w"> </span><span class="nt">"caption"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Overall design process"</span><span class="p">,</span><span class="w"> </span><span class="nt">"description"</span><span class="p">:</span><span class="w"> </span><span class="s2">"A flow chart…"</span><span class="p">,</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="w">    </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"figure"</span><span class="p">,</span><span class="w"> </span><span class="nt">"page"</span><span class="p">:</span><span class="w"> </span><span class="mi">37</span><span class="p">,</span><span class="w"> </span><span class="nt">"made"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">"how"</span><span class="p">:</span><span class="w"> </span><span class="s2">"named here"</span><span class="p">,</span><span class="w"> </span><span class="nt">"syllabus"</span><span class="p">:</span><span class="w"> </span><span class="s2">"in"</span><span class="p">,</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="w">    </span><span class="nt">"book"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pianc-121"</span><span class="p">,</span><span class="w"> </span><span class="nt">"title"</span><span class="p">:</span><span class="w"> </span><span class="s2">"…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PIANC 121"</span><span class="p">,</span><span class="w"> </span><span class="nt">"pdfRemIds"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"PdfRem"</span><span class="p">]</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="w">    </span><span class="nt">"readerUrl"</span><span class="p">:</span><span class="w"> </span><span class="s2">"http://127.0.0.1:3470/#/b/pianc-121/c/…"</span><span class="p">,</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="w">    </span><span class="nt">"images"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"6712"</span><span class="p">,</span><span class="w"> </span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"upscaled"</span><span class="p">,</span><span class="w"> </span><span class="nt">"roleLabel"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Upscaled"</span><span class="p">,</span><span class="w"> </span><span class="nt">"group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"source"</span><span class="p">,</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="w">                  </span><span class="nt">"preferred"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"width"</span><span class="p">:</span><span class="w"> </span><span class="mi">2400</span><span class="p">,</span><span class="w"> </span><span class="nt">"height"</span><span class="p">:</span><span class="w"> </span><span class="mi">1700</span><span class="p">,</span><span class="w"> </span><span class="nt">"thumb"</span><span class="p">:</span><span class="w"> </span><span class="s2">"data:image/jpeg;base64,…"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>figures</code>: best first. <code>id</code> and each image's <code>id</code> are the provider's own, sent back as they are.</li>
+<li><code>images</code>: the one to show first comes first. <code>group</code> drives the popup's three filters and the badge colour: <code>source</code> (the book's figure and sharper copies of it), <code>derived</code> (redraws and variants), <code>made</code> (not from the book). <code>roleLabel</code> is shown on the badge.</li>
+<li><code>thumb</code>: a small picture as a <code>data:</code> URL (a few tens of kilobytes). The plugin shows nothing else: it never fetches a file from the provider.</li>
+<li><code>readerUrl</code> (optional): an <code>http(s)</code> address of the figure in the provider's reader, for <strong>Open in reader</strong>. <code>book.pdfRemIds</code> with <code>page</code> give <strong>Open PDF at the page</strong>, which opens the first PDF in a new pane.</li>
+<li><code>how</code> (of the answer and of each figure) and <code>note</code> are shown as they are. <code>made: true</code> marks an image that is not a figure of the book; <code>syllabus</code> is read as in <a href="#op-find-passages"><code>find-passages</code></a>.</li>
+</ul>
+<p><strong>Insert</strong> asks for the image itself:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"figure-image"</span><span class="p">,</span><span class="w"> </span><span class="nt">"imageId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"6712"</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"ok"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"mime"</span><span class="p">:</span><span class="w"> </span><span class="s2">"image/png"</span><span class="p">,</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pianc-121-Figure-2.1.png"</span><span class="p">,</span><span class="w"> </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="s2">"&lt;base64&gt;"</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>With <code>"maxSide": 1600</code> the plugin asks for a preview instead: the same image, its longer side no larger than that many pixels (used under a figure Rem, where the 480 px thumbnail is too small; a provider may ignore it and send the whole image).</p>
+<p>Send pixels (JPEG or PNG; render an SVG) and keep the file under about 15 MB, since it crosses RemNote's plugin sandbox as text. The plugin stores it in RemNote and creates a Rem as the last child of the focused one: the caption in bold ("Figure 2.1 — caption"), a line break, then the image. The book and page ("(PIANC 121, p. 37)") follow the caption when the figure's <code>book.id</code> is not the answer's <code>book.id</code>, that is, when the Rem is not in that book's notes. The popup's <em>with its caption</em> box leaves the image alone. It then tells the provider where the image went, which a provider may ignore:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"figure-inserted"</span><span class="p">,</span><span class="w"> </span><span class="nt">"imageId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"6712"</span><span class="p">,</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"NewRem"</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p><code>figure-image</code> and <code>figure-inserted</code> belong to the capability <code>find-figures</code>. A failure answers <code>{ "ok": false, "reason": "…" }</code>.</p>
+<h3 id="op-figure-mentions"><code>figure-mentions</code><a class="headerlink" href="#op-figure-mentions" title="Permanent link">&para;</a></h3>
+<p>Notes and PDF highlights name figures in passing: "(see Fig. 7)". <strong>Link Figure Mentions</strong> (<code>quick: lfm</code>; <code>lfmd</code> for a Rem and everything under it) puts a pinned reference right after each such mention, leading to a <strong>figure Rem</strong>. The words of the note are not changed.</p>
+<p>The plugin first drops, by itself, every Rem whose text has no caption word followed by a number. The others are sent in batches of 150:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"figure-mentions"</span><span class="p">,</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="w">  </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"R1"</span><span class="p">,</span><span class="w"> </span><span class="nt">"ancestors"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"parent id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"…"</span><span class="p">],</span><span class="w"> </span><span class="nt">"sourceRemId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PdfRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"page"</span><span class="p">:</span><span class="w"> </span><span class="mi">17</span><span class="p">,</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">               </span><span class="nt">"text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the divergent waves become the more prominent (see Fig. 7)."</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>text</code>: the Rem's text elements, front then back, joined with " • ". Formulas, images and references are left out.</li>
+<li><code>sourceRemId</code> and <code>page</code>: for a PDF highlight. With <code>ancestors</code>, they name the Rem's book. Answer only figures of that book: a number alone names no book.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"R1"</span><span class="p">,</span><span class="w"> </span><span class="nt">"mentions"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"match"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Fig. 7"</span><span class="p">,</span><span class="w"> </span><span class="nt">"nth"</span><span class="p">:</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">      </span><span class="nt">"figure"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"812"</span><span class="p">,</span><span class="w"> </span><span class="nt">"ref"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pna-resist|fig:7"</span><span class="p">,</span><span class="w"> </span><span class="nt">"label"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Fig. 7"</span><span class="p">,</span><span class="w"> </span><span class="nt">"caption"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Kelvin wave pattern"</span><span class="p">,</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">                  </span><span class="nt">"book"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pna-resist"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PNA Resist"</span><span class="p">,</span><span class="w"> </span><span class="nt">"notesRemId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"BookNotesRoot"</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="w">                  </span><span class="nt">"images"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"9001"</span><span class="p">,</span><span class="w"> </span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"original"</span><span class="p">,</span><span class="w"> </span><span class="nt">"thumb"</span><span class="p">:</span><span class="w"> </span><span class="s2">"data:image/jpeg;base64,…"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>match</code>: the mention exactly as it stands in <code>text</code>; <code>nth</code>: which of its occurrences in that text, from 0. The plugin finds the place again by these two and skips a mention it cannot find inside a single text element.</li>
+<li><code>figure</code>: as in <a href="#op-find-figures"><code>find-figures</code></a>, plus:</li>
+<li><code>ref</code>: a name for the figure that lasts (the figure Rem keeps it; an <code>id</code> may change when an index is rebuilt). <code>find-figures</code> must answer <code>{ "figureRefs": ["pna-resist|fig:7"] }</code> with those figures and nothing else: that is what the hover asks.</li>
+<li><code>book.notesRemId</code> (optional): the root Rem of the user's notes on that book. The figure Rems go under a <strong>Figures</strong> Rem there; without it, under a top-level <strong>Corpus Figures</strong> document, one Rem per book.</li>
+</ul>
+<p>What the plugin writes:</p>
+<ul>
+<li><strong>The figure Rem</strong>: "<strong>Fig. 7</strong> Kelvin wave pattern", tagged with the <strong>CorpusFigure</strong> powerup, whose hidden slot holds <code>ref</code>. One per figure, made the first time a mention of it is linked and found again afterwards by its <code>ref</code>. It holds no image.</li>
+<li><strong>The pin</strong>: a pinned Rem Reference to the figure Rem, right after the mention. A mention already followed by such a pin is not offered again.</li>
+<li><strong>A click on a pin</strong> opens the figure in the floating viewer (<code>AppEvents.ClickRemReference</code>, keyed by the <code>corpusFigure</code> powerup: RemNote hands the click to the plugin and skips its own). Hovering still opens the reference popup.</li>
+<li><strong>A click on a pin in the queue</strong>: RemNote sends no click event there, so on <code>AppEvents.MouseOverLink</code> over a figure pin the plugin opens a 30 px floating widget (<code>figure_pin_hotspot</code>) at the mouse, which takes the click and opens the viewer.</li>
+<li><strong>Images added about a figure</strong>: a provider may list, after a figure's own <code>images</code>, images that are not from the book but about it, each with <code>"about": true</code>, <code>group: "made"</code> and its own <code>caption</code> and <code>description</code>. The plugin gives each a button and shows those texts under it in place of the figure's description.</li>
+<li><strong>Order and formulas</strong>: the figure Rems are kept in natural order under the Figures Rem; LaTeX the provider writes between <code>\(</code>…<code>\)</code> or <code>\[</code>…<code>\]</code> is stored as RemNote LaTeX in Rems and drawn in the plugin's panels (<code>lib/corpus/latex.tsx</code>).</li>
+<li><strong>No circular links</strong>: in a figure Rem, a mention of its own figure (its label, "Fig. 60 …") is never offered; other figures its caption names are. The Images Rems and the Figures Rem are not searched.</li>
+<li><strong>The Figures Rem</strong>: the first child of the book's notes, tagged with the <code>CorpusFiguresList</code> powerup, whose slug (<code>corpusfigureslist</code> in <code>data-rem-tags</code>) is the CSS hook of its look: the picture icon in the bullet's place, the name bold in an accent gradient, a dashed rule under it.</li>
+<li><strong>How a pin looks</strong>: a small picture icon, in the theme's accent colour, in place of the pushpin (CSS keyed on the powerup's slug in the reference's <code>data-rem-tags</code>; only the mask of RemNote's own pin icon is swapped, so the pin behaves like any other).</li>
+<li><strong>Hovering a pin</strong>: RemNote's reference popup opens, and a widget under the figure Rem's "Images" child (<code>figure_reference_popup</code>, location <code>UnderRemEditor</code>, with the <code>CorpusFigureImages</code> powerup as its <code>powerupFilter</code>; RemNote's tabbed reference popup has no plugin slot and renders none under the popup's root Rem, hence the child). The "Images" child also stores the figure's images in its text, as a fallback for when the provider cannot be reached: its line is hidden by CSS only while the provider answers (a session flag set by the widget; the CSS is injected by the plugin's main widget) asks <code>find-figures</code> for the Rem's <code>ref</code> and shows the images, one tab per image, with the description. It draws nothing for any other Rem.</li>
+</ul>
+<p><strong>The suggestions.</strong> Two of them, both under one switch: <strong>Suggest Figure Links when a document opens: on / off</strong> (<code>quick: sfl</code>, for <strong>s</strong>uggest <strong>f</strong>igure <strong>l</strong>inks; <code>lfm</code> is <strong>l</strong>ink <strong>f</strong>igure <strong>m</strong>entions, <code>lfmd</code> the same in <strong>d</strong>escendants). The commands themselves link at once, since running one is the acceptance.</p>
+<ul>
+<li><strong>On opening a document.</strong> When a Rem is opened as a document (zoomed into; a PDF too: its highlights are its descendants), the plugin looks through that Rem and <strong>all its descendants, at every depth</strong>, and, if the provider answers any mention, posts a notice. <strong>Review</strong> opens the list of mentions, each beside its figure; only the ticked ones are linked. Nothing is written before that. A document of more than 20,000 Rems is not looked through. A document opened again is looked through again, but the same mentions are not offered twice in a session.</li>
+<li><strong>While typing.</strong> When the text before the caret ends in a mention the provider knows ("… see Fig. 7"), a small panel under the caret shows the figure. <strong>Tab</strong> (or a click on the panel) pins the figure after the mention; <strong>Esc</strong> turns it down, and typing on closes it. Tab and Esc are taken from the editor only while the panel shows.</li>
+</ul>
+<h3 id="op-add-figure"><code>add-figure</code><a class="headerlink" href="#op-add-figure" title="Permanent link">&para;</a></h3>
+<p>The command <strong>Send Image to Corpus</strong> (<code>quick: sic</code>), run on a Rem that holds an image, adds that image to the provider's index. It runs in two steps. First a dry run, to learn where the image would go:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"op"</span><span class="p">:</span><span class="w"> </span><span class="s2">"add-figure"</span><span class="p">,</span><span class="w"> </span><span class="nt">"dryRun"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"remId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"FocusedRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"ancestors"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"parent id"</span><span class="p">,</span><span class="w"> </span><span class="s2">"…"</span><span class="p">],</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="w">  </span><span class="nt">"text"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the Rem's text"</span><span class="p">,</span><span class="w"> </span><span class="nt">"parentText"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the parent's text"</span><span class="p">,</span><span class="w"> </span><span class="nt">"sourceRemId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PdfRem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"page"</span><span class="p">:</span><span class="w"> </span><span class="mi">51</span><span class="p">,</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="w">  </span><span class="nt">"image"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"%LOCAL_FILE%abc123.png"</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="nt">"knowledgeBaseId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"5fac…"</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>image.url</code>: the image as RemNote addresses it. The plugin cannot read the file, so the provider does: <code>%LOCAL_FILE%&lt;name&gt;</code> is <code>&lt;name&gt;</code> in the <code>files</code> folder of that knowledge base on this computer (<code>~/remnote/remnote-&lt;knowledgeBaseId&gt;/files/</code>), also served at <code>https://remnote-user-data.s3.amazonaws.com/&lt;name&gt;</code>; any other value is an ordinary web address.</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"ok"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"preview"</span><span class="p">:</span><span class="w"> </span><span class="s2">"data:image/jpeg;base64,…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"size"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"width"</span><span class="p">:</span><span class="w"> </span><span class="mi">1458</span><span class="p">,</span><span class="w"> </span><span class="nt">"height"</span><span class="p">:</span><span class="w"> </span><span class="mi">825</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="w">  </span><span class="nt">"roles"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"upscaled"</span><span class="p">,</span><span class="w"> </span><span class="nt">"label"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Upscaled"</span><span class="p">,</span><span class="w"> </span><span class="nt">"help"</span><span class="p">:</span><span class="w"> </span><span class="s2">"the same figure, sharper"</span><span class="p">,</span><span class="w"> </span><span class="nt">"needsFigure"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="w">             </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"explanatory"</span><span class="p">,</span><span class="w"> </span><span class="nt">"label"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Explanatory"</span><span class="p">,</span><span class="w"> </span><span class="nt">"help"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a drawing that explains the passage"</span><span class="p">,</span><span class="w"> </span><span class="nt">"needsFigure"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="w">  </span><span class="nt">"book"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pianc-121"</span><span class="p">,</span><span class="w"> </span><span class="nt">"cite"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PIANC 121"</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="w">  </span><span class="nt">"place"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"book"</span><span class="p">:</span><span class="w"> </span><span class="s2">"pianc-121"</span><span class="p">,</span><span class="w"> </span><span class="nt">"chunk"</span><span class="p">:</span><span class="w"> </span><span class="s2">"…"</span><span class="p">,</span><span class="w"> </span><span class="nt">"how"</span><span class="p">:</span><span class="w"> </span><span class="s2">"by the notes"</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="w">  </span><span class="nt">"candidates"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"735"</span><span class="p">,</span><span class="w"> </span><span class="nt">"label"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Figure 2.4"</span><span class="p">,</span><span class="w"> </span><span class="nt">"why"</span><span class="p">:</span><span class="w"> </span><span class="s2">"named in the Rem"</span><span class="p">,</span><span class="w"> </span><span class="nt">"images"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="w"> </span><span class="err">…</span><span class="w"> </span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">],</span>
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="w">  </span><span class="nt">"suggested"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"figureId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"735"</span><span class="p">,</span><span class="w"> </span><span class="nt">"role"</span><span class="p">:</span><span class="w"> </span><span class="s2">"explanatory"</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="w">  </span><span class="nt">"known"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<ul>
+<li><code>roles</code>: what the image can be, in the provider's own words. A role with <code>needsFigure</code> is a copy of a figure of a book, and cannot be sent without one.</li>
+<li><code>candidates</code>: figures as in <code>find-figures</code>, each with <code>why</code> it is proposed (named in the Rem, on the highlight's page, looks like the image). <code>suggested</code> is preselected.</li>
+<li><code>place</code>: the passage the Rem belongs to, where an image with no figure is kept; <code>book</code> alone when there is no passage.</li>
+<li><code>known</code>: <code>{ imageId, role, figure }</code> when the very same file is already in the index.</li>
+</ul>
+<p>Then the same request without <code>dryRun</code>, with the user's choice: <code>"role": "variant"</code>, <code>"figureId": "735"</code> (or <code>null</code>) and <code>"caption": "…"</code> (asked only for a role without <code>needsFigure</code>). The answer is <code>{ "ok": true, "summary": "kept as variant: PIANC 121, Figure 2.4" }</code>, shown in a toast, or <code>{ "ok": false, "reason": "…" }</code>. A Rem with several images is asked about one image at a time.</p>
+<h3 id="unknown-op">Unknown operations<a class="headerlink" href="#unknown-op" title="Permanent link">&para;</a></h3>
+<p>A provider that gets an <code>op</code> it does not implement should answer <code>{"error": "unsupported op"}</code> (exit 0) or exit with an error. The plugin only sends the operations listed under <code>capabilities</code>, so this happens only with a mismatch.</p>
+<h2 id="in-the-plugin">In the plugin<a class="headerlink" href="#in-the-plugin" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Status:</strong> the plugin asks for <code>status</code> at most once a minute (every 15 seconds while the helper or the provider is missing), shares the answer between its widgets, and never waits on it before showing anything.</li>
+<li><strong>Parent selector:</strong> the provider's suggestion arrives after the list is shown.</li>
+<li><strong>Its row:</strong> a green tint and bar and a <strong>📚 Suggested</strong> label (<em>Suggested?</em> when the provider is less sure). The tooltip shows the breadcrumb and how the provider knew. The selected row always keeps the strongest look: its background, a blue bar and a blue frame.</li>
+<li><strong>Jumping to it:</strong> <strong>📚 Suggested section</strong> in the header, or <code>S</code>. A keyboard-key badge shows it, left of the row's arrow (right after the arrow on top-level rows, which have no room before it): <code>S</code> on the suggested row, <code>L</code> on the row <code>L</code> returns to.</li>
+<li><strong>What it never does:</strong> replace the remembered destination or the IncRem you are reviewing. It is selected only when the popup had nothing else to suggest and you have not moved the selection yet.</li>
+<li><strong>Outside the tree:</strong> when the suggested Rem is outside the tree the selector shows, it gets a row of its own at the top.</li>
+<li><strong>Pin Source Quote:</strong> when a book in the <code>find-source</code> answer carries <code>quote</code>, that text is searched first, then the Rem's own.</li>
+<li><strong>Find Sources:</strong> runs only when the provider lists <code>semantic-search</code>; its operation is <code>find-passages</code>.</li>
+<li><strong>Follow the Queue in the Corpus Reader:</strong> registered only when the provider lists <code>follow-queue</code>.</li>
+<li><strong>Open in Corpus Reader:</strong> registered only when the provider lists <code>open-in-reader</code>, whether or not it searches by meaning.</li>
+<li><strong>Link Figure Mentions:</strong> registered only when the provider lists <code>figure-mentions</code>. The client is <code>src/lib/corpus/figure_links.ts</code>; the review is <code>link_figures_popup</code>, the hover is <code>figure_reference_popup</code>.</li>
+<li><strong>Find Figure in Corpus</strong> and <strong>Send Image to Corpus:</strong> each registered only when the provider lists its capability (<code>find-figures</code>, <code>add-figure</code>). The client is <code>src/lib/corpus/figures.ts</code>; the popups are <code>find_figure_popup</code> and <code>send_image_popup</code>.</li>
+</ul>
+<h2 id="developers">For developers<a class="headerlink" href="#developers" title="Permanent link">&para;</a></h2>
+<p>The client is <code>src/lib/corpus/</code> (<code>getCorpusStatus</code>, <code>hasCorpusCapability</code>, <code>corpusRequest</code>, <code>suggestParentFromCorpus</code>). It reaches the helper's <code>POST /corpus</code> route through <code>src/lib/helper_client.ts</code>, the shared client for every helper route. <code>/corpus</code> takes <code>{ "op": "…", …payload }</code> and answers <code>{ "ok": true, "available": true, …provider answer }</code>, or <code>{ "ok": true, "available": false, "reason": "…" }</code> when there is no provider. New capabilities need no new helper route. Add the operation to this page, gate the feature on its capability, and call <code>corpusRequest(plugin, '&lt;op&gt;', payload)</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.instant.prefetch", "navigation.tracking", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "search.share", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>
