@@ -143,7 +143,12 @@ class PriorityReader {
     let name = this.names.get(rem._id);
     if (!name) {
       name = resolveRemTextForBreadcrumb(this.plugin, rem.text)
-        .then((text) => (text.length > 50 ? `${text.slice(0, 50)}...` : text))
+        // Cut by code points, not UTF-16 units: a cut inside an emoji leaves a lone
+        // surrogate, which strict UTF-8 readers (the corpus reader) refuse.
+        .then((text) => {
+          const chars = Array.from(text);
+          return chars.length > 50 ? `${chars.slice(0, 50).join('')}...` : text;
+        })
         .catch(() => '');
       this.names.set(rem._id, name);
     }

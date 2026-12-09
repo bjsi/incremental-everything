@@ -2,6 +2,12 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.306 - December 9th, 2026
+
+### 🐛 Fixed
+
+**Local Media Bridge: `priority-get` names cut inside an emoji**: The `from` name (the ancestor a priority is inherited from) is shortened to 50 characters. The cut counted UTF-16 units, so an emoji at the cut was split in half, and the broken character made strict UTF-8 readers fail (the Corpus Reader's priority badges answered an error for books whose title has an emoji). The name is now cut by whole characters.
+
 ## v1.0.305 - December 9th, 2026
 
 ### ✨ New
