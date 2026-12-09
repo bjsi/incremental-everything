@@ -63,18 +63,25 @@ Endpoints (127.0.0.1:3460, CORS open, for the plugin iframe):
                                (available = its keys are set, voices, note, estimate), the
                                suggested one, and for the planned engine: voices, calls,
                                characters, estSeconds, estCostUsd. No API call.
-  POST /tts {script, engine?, voice?, remId?, subject?, purpose?, batch?} → {taskId}; purpose
+  POST /tts {script, engine?, voice?, remId?, subject?, purpose?, batch?, source?} → {taskId}; source (the note's
+                               outline) goes into the mp3's join map, for a later update of an Adapted script; purpose
                                "pronunciation" keeps the copy in tts.py's pronunciationHome   (plugin → helper: the
                                "Read aloud" command; runs tts.py: Gemini or Azure TTS, mp3). batch: true (engine
                                gemini) goes through the Gemini API's Batch Mode: half price, minutes to hours; such a
                                task is kept on disk (<home>/tts-batch/<id>) and resumed when the helper restarts
-  POST /tts/write {mode: adapted|summary, source, lang, title?, targetWords?, instructions?, simplifyLongFormulas?}
+  POST /tts/write {mode: adapted|summary, source, lang, title?, targetWords?, instructions?, simplifyLongFormulas?,
+                   updateFrom?: {script, source?}} (adapted: revise the script an existing audio says, /tts/update)
                                → {taskId}: an LLM writes the spoken script from the plugin's
                                outline (spoken_script.py: Antigravity for adapted, then `claude -p`, then the Anthropic API);
                                result {script, errors, via, model, costUsd, fallbackReason?}
   POST /tts/play {url}         plays one of the helper's served audio files on this computer
                                (ffplay, or afplay on macOS): "Add pronunciation" when RemNote
                                refuses to autoplay in the plugin
+  POST /tts/update/plan {url, kbId?, script, engine?}  what updating the audio RemNote stores at `url` (a
+                               Read aloud mp3 with its join map) to `script` would do: the old calls kept, the lines
+                               spoken anew, their cost and the whole script's; oldScript, oldSource. No API call.
+  POST /tts/update {url, kbId?, script, engine?, remId?, subject?, source?} → {taskId}: that update made (tts.update);
+                               result as /tts's, plus keptCalls, spokenCalls
   GET  /tts/<id>               {status: running|done, stage, result?}; result.url serves the
                                mp3 for the `audio` op; a copy is kept in tts.py's audioHome
   GET  /next?wait=25&v=2       plugin long-poll → {id, op, remIds, …} or 204. A plugin
@@ -108,7 +115,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = 29  # 29: every mp3 tts.py makes carries its join map (tts.JOIN_TAG; tts.py joins), 28: notice --items (boxes of lines; notice needs helper 14 only, the helper passes the fields on), 27: /tts batch (Gemini API Batch Mode, resumed across restarts), 26: figure-rem (the figure Rems of corpus figures, jobs only; plugin 18), 25: create items take powerups (codes); card-rate works (plugin 17), 24: card-rate (a rating on one card, jobs only), 23: simplifyLongFormulas also says long tables by what they give, 22: open-rem, open-pdf, priority-get, priority-set (jobs only, POST /jobs), 21: create (bulk rems with Quote/Extra Card Detail/tags, placed), 3: /upscale, 4: /clipboard, 5: pin, pin-quote, card, 6: tag, 7: audio, 8: /tts, 9: /tts/plan lists engines, 10: /tts/write, ElevenLabs, 11: /tts/play, 12: /tts purpose, 13: POST /files, restore-audio, 14: notice, 15: set-text, remove, 16: heading, 17: portal, 18: ask + /answers, outline, 19: strip-priority, card --practice, 20: /tts/write simplifyLongFormulas
+VERSION = 30  # 30: /tts/update/plan, /tts/update (an audio made current: its unchanged calls kept, the rest spoken anew), /tts source (the note's outline, kept in the join map), 29: every mp3 tts.py makes carries its join map (tts.JOIN_TAG; tts.py joins), 28: notice --items (boxes of lines; notice needs helper 14 only, the helper passes the fields on), 27: /tts batch (Gemini API Batch Mode, resumed across restarts), 26: figure-rem (the figure Rems of corpus figures, jobs only; plugin 18), 25: create items take powerups (codes); card-rate works (plugin 17), 24: card-rate (a rating on one card, jobs only), 23: simplifyLongFormulas also says long tables by what they give, 22: open-rem, open-pdf, priority-get, priority-set (jobs only, POST /jobs), 21: create (bulk rems with Quote/Extra Card Detail/tags, placed), 3: /upscale, 4: /clipboard, 5: pin, pin-quote, card, 6: tag, 7: audio, 8: /tts, 9: /tts/plan lists engines, 10: /tts/write, ElevenLabs, 11: /tts/play, 12: /tts purpose, 13: POST /files, restore-audio, 14: notice, 15: set-text, remove, 16: heading, 17: portal, 18: ask + /answers, outline, 19: strip-priority, card --practice, 20: /tts/write simplifyLongFormulas
 # The jobs a plugin build understands, by the protocol version it polls with.
 OPS_BY_PLUGIN_VERSION = {
     1: {"localize"},
@@ -416,10 +423,38 @@ class Handler(BaseHTTPRequestHandler):
                 "title": str(body.get("title") or ""), "targetWords": target,
                 "instructions": str(body.get("instructions") or ""),
                 "simplifyLongFormulas": body.get("simplifyLongFormulas") is True,
+                "updateFrom": ({"script": body["updateFrom"].get("script") or "",
+                                "source": body["updateFrom"].get("source")}
+                               if mode == "adapted" and isinstance(body.get("updateFrom"), dict) else None),
                 "status": "running", "stage": "starting", "result": None, "createdAt": time.time(),
             }
             _tts_tasks[task["id"]] = task
             threading.Thread(target=_run_write, args=(task,), daemon=True).start()
+            return self._json(200, {"taskId": task["id"]})
+        if url.path in ("/tts/update", "/tts/update/plan"):
+            script = body.get("script")
+            if not isinstance(script, str) or (url.path == "/tts/update" and not script.strip()):
+                return self._json(400, {"error": "script required"})
+            try:
+                tts = _tts_module()
+                old = _old_audio(str(body.get("url") or ""), body.get("kbId"))
+            except (ValueError, FileNotFoundError, OSError, urllib.error.URLError) as err:
+                return self._json(400, {"error": f"the old audio could not be read: {err}"})
+            except Exception as err:
+                return self._json(500, {"error": f"tts.py did not load: {err}"})
+            engine = body.get("engine") or None
+            if engine not in (None, "auto", *tts.ENGINES):
+                return self._json(400, {"error": f"unknown engine {engine!r}"})
+            if url.path == "/tts/update/plan":
+                return self._json(200, tts.update_plan(old, script, engine))
+            task = {
+                "id": uuid.uuid4().hex[:12], "remId": str(body.get("remId") or ""), "script": script,
+                "engine": engine, "voice": None, "subject": body.get("subject") or "", "purpose": "read-aloud",
+                "update": str(old), "source": body.get("source") if isinstance(body.get("source"), str) else None,
+                "batch": False, "status": "running", "stage": "starting", "result": None, "createdAt": time.time(),
+            }
+            _tts_tasks[task["id"]] = task
+            threading.Thread(target=_run_tts, args=(task,), daemon=True).start()
             return self._json(200, {"taskId": task["id"]})
         if url.path in ("/tts", "/tts/plan"):
             script = body.get("script")
@@ -442,6 +477,7 @@ class Handler(BaseHTTPRequestHandler):
                 "engine": engine, "voice": body.get("voice") or None, "subject": body.get("subject") or "",
                 "purpose": "pronunciation" if body.get("purpose") == "pronunciation" else "read-aloud",
                 "batch": batch, "status": "running", "stage": "starting", "result": None, "createdAt": time.time(),
+                "source": body.get("source") if isinstance(body.get("source"), str) else None,
             }
             _tts_tasks[task["id"]] = task
             if batch:
@@ -588,7 +624,8 @@ def _run_write(task: dict) -> None:
         res = spoken.write(task["mode"], task["source"], task["lang"], task["title"],
                            task["targetWords"], task["instructions"],
                            simplify_long_formulas=task["simplifyLongFormulas"],
-                           progress=lambda msg: task.__setitem__("stage", msg))
+                           progress=lambda msg: task.__setitem__("stage", msg),
+                           update_from=task.get("updateFrom"))
         task["result"] = {"ok": True, **res}
     except Exception as err:  # reported to the plugin, which shows it
         task["result"] = {"ok": False, "message": str(err)}
@@ -632,24 +669,49 @@ def _resume_batch_tasks() -> None:
               file=sys.stderr, flush=True)
 
 
+OLD_AUDIO_DIR = OUT_DIR / "tts-update"
+OLD_AUDIO_KEEP = 12   # the old audios last fetched for an update (the popup's plan asks again as the script changes)
+
+
+def _old_audio(url: str, kb_id: str | None) -> Path:
+    """The audio RemNote stores at `url`, kept on this computer for the updates that ask for it."""
+    OLD_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    f = OLD_AUDIO_DIR / (hashlib.sha1(url.encode()).hexdigest()[:20] + ".mp3")
+    if not f.is_file():
+        data = _fetch_stored(url, kb_id)
+        tmp = f.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.replace(f)
+        for old in sorted(OLD_AUDIO_DIR.glob("*.mp3"), key=lambda x: x.stat().st_mtime)[:-OLD_AUDIO_KEEP]:
+            old.unlink(missing_ok=True)
+    f.touch()
+    return f
+
+
 def _run_tts(task: dict) -> None:
     tid = task["id"]
     try:
         tts = _tts_module()
         pron = task.get("purpose") == "pronunciation"
         out = OUT_DIR / f"tts-{tid}.mp3"
-        if task.get("batch"):
+        extra = {"source": task["source"]} if task.get("source") else None
+        if task.get("update"):
+            task["stage"] = "waiting for another audio" if _tts_lock.locked() else "starting"
+            with _tts_lock:
+                res = tts.update(Path(task["update"]), task["script"], out, task["engine"], extra=extra,
+                                 progress=lambda msg: task.__setitem__("stage", msg))
+        elif task.get("batch"):
             # no lock: a batch makes no calls of its own while Google works (a piece with no take is made call by
             # call at the end; a 429 is waited out in tts._post)
             res = tts.synthesize_batch(task["script"], out, TTS_BATCH_DIR / tid / "work", task["voice"],
-                                       progress=lambda msg: task.__setitem__("stage", msg))
+                                       progress=lambda msg: task.__setitem__("stage", msg), extra=extra)
         else:
             lock = _pron_lock if pron else _tts_lock
             task["stage"] = (f"waiting for another {'pronunciation' if pron else 'audio'}"
                              if lock.locked() else "starting")
             with lock:
                 res = tts.synthesize(task["script"], out, task["engine"], task["voice"],
-                                     progress=lambda msg: task.__setitem__("stage", msg))
+                                     progress=lambda msg: task.__setitem__("stage", msg), extra=extra)
         task["stage"] = "saving"
         subject = task["subject"] or res.get("title") or "audio"
         folder = tts.pronunciation_home() if task.get("purpose") == "pronunciation" else None

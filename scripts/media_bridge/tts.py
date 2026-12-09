@@ -895,11 +895,11 @@ def wav_seconds(path: Path) -> float:
         return duration(path)
 
 
-def join_parts(parts: list, out: Path, script: str, voice: str | None = None) -> dict:
+def join_parts(parts: list, out: Path, script: str, voice: str | None = None, extra: dict | None = None) -> dict:
     """[(wav, entry or None), …] in order → the mp3 at `out` (mono, RATE, 64 kbps) with its join map in its tags.
     `entry` is the call's {"lines": [a, b], …} (None: silence between calls), or a list of them, each with "at":
     [from, to] in seconds within that wav (a stretch of an older recording that holds several calls). Returns
-    the map."""
+    the map. `extra` adds fields to the map (Read Aloud: "source", the note's outline the script was written from)."""
     t, calls = 0.0, []
     for wav, entry in parts:
         secs = wav_seconds(Path(wav))
@@ -910,7 +910,7 @@ def join_parts(parts: list, out: Path, script: str, voice: str | None = None) ->
         t += secs
     lines = script_lines(script)
     jm = {"v": JOIN_MAP_VERSION, "script": "\n".join(lines), "linesSha1": lines_sha1(lines), "lines": len(lines),
-          "voice": voice, "seconds": round(t, 3), "calls": calls}
+          "voice": voice, "seconds": round(t, 3), "calls": calls, **(extra or {})}
     out = Path(out)
     listing = out.with_name(out.stem + ".list.txt")
     listing.write_text("".join(f"file '{Path(w).resolve()}'\n" for w, _ in parts))
@@ -1103,8 +1103,11 @@ def check_take(text: str, wav: Path, lang: str, engine: str) -> tuple[dict, int]
 
 def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None = None,
                key_set: dict | None = None,
-               progress: Callable[[str], None] | None = None) -> dict:
-    """Script -> mono 64 kbps mp3 at `out`. Returns a summary; raises TTSError."""
+               progress: Callable[[str], None] | None = None, extra: dict | None = None,
+               _update: dict | None = None) -> dict:
+    """Script -> mono 64 kbps mp3 at `out`. Returns a summary; raises TTSError. `extra`: more fields for the join
+    map. `_update` (update() only): {"calls", "spans", "wav"}: the layout update_layout made, whose ("kept", from,
+    to, entry) calls are cut from `wav`, the old audio decoded, instead of spoken."""
     log = progress or (lambda _msg: None)
     ks = key_set if key_set is not None else keys()
     if engine not in ("auto", *ENGINES):
@@ -1120,8 +1123,11 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
     azure_voice = engine_voices("azure")[0] if eng == "mixed" else voice
 
     spans: list = []
-    calls = build_calls(parse(script), eng, mixed_gemini(ks), spans=spans)
-    total = sum(1 for c in calls if c[0] != "pause")
+    if _update:
+        calls, spans = _update["calls"], _update["spans"]
+    else:
+        calls = build_calls(parse(script), eng, mixed_gemini(ks), spans=spans)
+    total = sum(1 for c in calls if c[0] not in ("pause", "kept"))
     used = {c[0] for c in calls if c[0] != "pause"}
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -1137,6 +1143,12 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
                 continue
             if prev_speech:
                 parts.append((silence(GAP_S, tmp / f"g_{i:03d}.wav"), None))
+            if c[0] == "kept":      # a call of the old audio, cut where it begins and ends (exact: the join map)
+                w = tmp / f"k_{i:03d}.wav"
+                _ffmpeg("-i", _update["wav"], "-ss", f"{c[1]:.3f}", "-to", f"{c[2]:.3f}", "-ar", RATE, "-ac", 1, w)
+                parts.append((w, {**c[3], **spans[i], "kept": True}))
+                prev_speech = True
+                continue
             done += 1
             log(f"{ENGINES[c[0]]['label']} {done}/{total}")
             w = tmp / f"s_{i:03d}.wav"
@@ -1193,7 +1205,7 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
             parts.append((w, {**spans[i], "engine": c[0], **({"lang": c[1]} if isinstance(c[1], str) else {})}))
             prev_speech = True
         log("joining")
-        joins = join_parts(parts, out, script, voice)
+        joins = join_parts(parts, out, script, voice, extra)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1207,6 +1219,9 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
                "seconds": secs, "characters": p["characters"], "inlineTerms": p["inlineTerms"],
                "answerPauses": len(p["answerPauses"]), "title": p["title"],
                "retries": retries, "warnings": warnings, "joinCalls": len(joins["calls"])}
+    if _update:
+        summary["keptCalls"] = sum(1 for c in calls if c[0] == "kept")
+        summary["spokenCalls"] = total
     if eng in TOKEN_ENGINES or eng == "mixed":
         summary["audioTokens"] = tokens
         azure_usd = azure_chars * usd_per_m_chars("azure") / 1e6
@@ -1215,9 +1230,172 @@ def synthesize(script: str, out: Path, engine: str = "auto", voice: str | None =
         note = overrun_note(tokens * gemini_usd_per_m_tokens() / 1e6 + azure_usd, summary["expectedUsd"])
         if note:
             warnings.append(note)
+    elif _update:            # only what was spoken is billed
+        billed = (azure_billed_chars(calls) if eng == "azure"
+                  else sum(len(c[2]) for c in calls if c[0] == "elevenlabs"))
+        summary["costUsd"] = round(billed * usd_per_m_chars(eng) / 1e6, 3)
     else:
         summary["costUsd"] = round(p["billedCharacters"] * usd_per_m_chars(eng) / 1e6, 3)
     return summary
+
+
+# --- Update: speak anew only what a changed script changed -------------------------------
+#
+# An audio that carries its join map (every one made since 2026-12-08) knows which script lines each of its calls
+# says, and where the call begins and ends. When the script changes (the note was edited), its lines are matched
+# against the map's script (difflib): an old call whose lines are all still there, word for word and in a row, is
+# kept, cut from the old audio where it begins and ends; the lines left over are spoken anew, in the old audio's
+# voice, as calls of their own; [pause] lines become silence again. The result is joined with a new map, so the
+# next update works the same way. Pieces of one long line split over several calls are kept only together.
+
+UPDATE_KEEP = ("engine", "lang", "split")   # what a kept call's entry carries over from the old map
+
+
+def update_engine(jm: dict, ks: dict, requested: str | None = None) -> str | None:
+    """The engine an update speaks in: the requested one, else the old audio's (Gemini's API when its Cloud
+    credits are gone), so the new lines sound like the old ones."""
+    available = [e for e in ENGINES if not missing_keys(e, ks)]
+    if requested and requested != "auto":
+        return requested
+    used = {c.get("engine") for c in jm.get("calls") or [] if c.get("engine")}
+    gem = used & set(TOKEN_ENGINES)
+    if gem and "azure" in used:
+        eng = "mixed"
+    elif gem:
+        eng = next(iter(gem))
+        if eng not in available:
+            eng = next((e for e in TOKEN_ENGINES if e in available), eng)
+    elif used:
+        eng = next(iter(used))
+    else:
+        return None
+    return eng
+
+
+def update_layout(jm: dict, script: str, eng: str, ks: dict) -> dict:
+    """The new script laid out over the old audio's calls: {"calls", "spans"} for synthesize(_update=…), with
+    ("kept", from, to, entry) for an old call it keeps, and counts for the plan."""
+    import difflib
+    old = (jm.get("script") or "").split("\n") if jm.get("script") else []
+    new = script_lines(script)
+    items = parse(script)
+    to_new: dict[int, int] = {}
+    for tag, a0, a1, b0, b1 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if tag == "equal":
+            to_new.update({a0 + k: b0 + k for k in range(a1 - a0)})
+    speech = [(j, c) for j, c in enumerate(jm.get("calls") or [])
+              if "pause" not in c and isinstance(c.get("lines"), list) and len(c["lines"]) == 2
+              and c["lines"][1] > c["lines"][0] and isinstance(c.get("from"), (int, float))]
+
+    def fits(c) -> bool:   # every line still there, in a row, and not a [pause] line
+        a, b = c["lines"]
+        if any(k not in to_new for k in range(a, b)):
+            return False
+        if to_new[b - 1] - to_new[a] != b - a - 1:
+            return False
+        return all(isinstance(items[to_new[k]], Line) for k in range(a, b))
+    kept = {j for j, c in speech if fits(c)}
+    # A line said by more than one call (a long one, split) is kept only if all of them are.
+    while True:
+        drop = set()
+        for j, c in speech:
+            if j in kept:
+                a, b = c["lines"]
+                for k in range(a, b):
+                    if any(j2 not in kept for j2, c2 in speech if c2["lines"][0] <= k < c2["lines"][1]):
+                        drop.add(j)
+        if not drop:
+            break
+        kept -= drop
+    covered = {to_new[k] for j, c in speech if j in kept for k in range(*c["lines"])}
+    units = []   # (new line, order, kind, payload)
+    for j, c in speech:
+        if j in kept:
+            a, b = c["lines"]
+            units.append((to_new[a], 0, j, ("kept", float(c["from"]), float(c["to"]),
+                                             {k: v for k, v in c.items() if k in UPDATE_KEEP}),
+                           {"lines": [to_new[a], to_new[b - 1] + 1]}))
+    run: list[int] = []
+
+    def flush():
+        if run:
+            sp: list = []
+            calls = build_calls([items[n] for n in run], eng, mixed_gemini(ks), spans=sp)
+            for k, (c, e) in enumerate(zip(calls, sp)):
+                units.append((run[0], 1, k, c, {**e, "lines": [e["lines"][0] + run[0], e["lines"][1] + run[0]]}))
+            run.clear()
+    for n, it in enumerate(items):
+        if n in covered:
+            flush()
+        elif isinstance(it, Pause):
+            flush()
+            units.append((n, 1, 0, ("pause", it.seconds), {"lines": [n, n + 1]}))
+        else:
+            run.append(n)
+    flush()
+    units.sort(key=lambda u: u[:3])
+    calls, spans = [u[3] for u in units], [u[4] for u in units]
+    spoken = [c for c in calls if c[0] not in ("pause", "kept")]
+    said = {n for c, e in zip(calls, spans) if c[0] not in ("pause", "kept") for n in range(*e["lines"])}
+    return {"calls": calls, "spans": spans, "keptCalls": len(kept), "oldCalls": len(speech),
+            "spokenCalls": len(spoken), "spokenLines": sorted(said), "lines": len(new),
+            "keptSeconds": round(sum(c[2] - c[1] for c in calls if c[0] == "kept"), 1)}
+
+
+def update_plan(old_mp3: Path, script: str, engine: str | None = None, key_set: dict | None = None,
+                jm: dict | None = None) -> dict:
+    """What an update of `old_mp3` to `script` would do and cost: no API call. {"ok", "hasMap", "voice", "engine",
+    "oldCalls", "keptCalls", "spokenCalls", "spokenLines" (the new script's line numbers, from 0), "lines",
+    "estCostUsd" (the update), "wholeCostUsd" (the whole script anew, same engine), "oldScript"}."""
+    jm = jm if jm is not None else read_joins(Path(old_mp3))
+    if jm is None:
+        return {"ok": False, "hasMap": False,
+                "errors": ["this audio carries no join map (made before 2026-12-08): generate it anew"]}
+    errors = check(script) if script.strip() else ["the script is empty"]
+    if errors:
+        return {"ok": False, "hasMap": True, "errors": errors, "oldScript": jm.get("script") or "",
+                "oldSource": jm.get("source")}
+    ks = keys() if key_set is None else key_set
+    eng = update_engine(jm, ks, engine)
+    if eng is None:
+        return {"ok": False, "hasMap": True, "errors": ["the old audio does not say which engine made it"],
+                "oldScript": jm.get("script") or "", "oldSource": jm.get("source")}
+    lay = update_layout(jm, script, eng, ks)
+    spoken = [c for c in lay["calls"] if c[0] not in ("pause", "kept")]
+    lines = [l for c in spoken for l in (c[1] if c[0] == "azure" else [Line(c[1], c[2])])]
+    est = _estimate(lines, lines, eng, mixed_gemini(ks)) if lines else {"estCostUsd": 0.0, "estSeconds": 0}
+    whole = plan(script, eng, jm.get("voice"), key_set=ks)
+    return {"ok": True, "hasMap": True, "engine": eng, "voice": jm.get("voice"),
+            "ready": not missing_keys(eng, ks), "missing": missing_keys(eng, ks),
+            **{k: lay[k] for k in ("oldCalls", "keptCalls", "spokenCalls", "spokenLines", "lines", "keptSeconds")},
+            "estCostUsd": est["estCostUsd"], "spokenSeconds": est["estSeconds"],
+            "wholeCostUsd": whole.get("estCostUsd") if whole.get("ok") else None,
+            "estSeconds": whole.get("estSeconds") if whole.get("ok") else None,
+            "oldScript": jm.get("script") or "", "oldSource": jm.get("source")}
+
+
+def update(old_mp3: Path, script: str, out: Path, engine: str | None = None, key_set: dict | None = None,
+           progress: Callable[[str], None] | None = None, extra: dict | None = None) -> dict:
+    """`old_mp3` made current for `script`: its calls whose lines did not change are kept, the rest spoken anew
+    (update_layout). Returns synthesize()'s summary with "keptCalls" and "spokenCalls"; raises TTSError."""
+    ks = key_set if key_set is not None else keys()
+    jm = read_joins(Path(old_mp3))
+    if jm is None:
+        raise TTSError("this audio carries no join map (made before 2026-12-08): generate it anew")
+    eng = update_engine(jm, ks, engine)
+    if eng is None:
+        raise TTSError("the old audio does not say which engine made it")
+    lay = update_layout(jm, script, eng, ks)
+    out = Path(out).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    wav = out.with_name(out.stem + ".old.wav")
+    try:
+        _ffmpeg("-i", Path(old_mp3), "-ar", RATE, "-ac", 1, wav)
+        res = synthesize(script, out, eng, jm.get("voice"), key_set=ks, progress=progress, extra=extra,
+                         _update={"calls": lay["calls"], "spans": lay["spans"], "wav": wav})
+    finally:
+        wav.unlink(missing_ok=True)
+    return {**res, "oldCalls": lay["oldCalls"], "spokenLines": len(lay["spokenLines"]), "lines": lay["lines"]}
 
 
 # --- Batch Mode (Gemini API) -------------------------------------------------------------
@@ -1340,7 +1518,8 @@ def _halves(text: str) -> tuple[str, str] | None:
     return None
 
 
-def _join(layout: list, wavs: dict, tmp: Path, out: Path, script: str, voice: str | None) -> dict:
+def _join(layout: list, wavs: dict, tmp: Path, out: Path, script: str, voice: str | None,
+          extra: dict | None = None) -> dict:
     """The batch's layout ({"pause": s} | {"piece": id}, with their "lines") → the mp3, GAP_S between consecutive
     calls, as synthesize() makes it, with its join map (a layout from before the map has no "lines": its calls
     go without them). Returns the map."""
@@ -1355,11 +1534,11 @@ def _join(layout: list, wavs: dict, tmp: Path, out: Path, script: str, voice: st
             files.append((silence(GAP_S, tmp / f"g_{i:03d}.wav"), None))
         files.append((Path(wavs[x["piece"]]).resolve(), {**entry, "engine": "gemini"}))
         prev = True
-    return join_parts(files, out, script, voice)
+    return join_parts(files, out, script, voice, extra)
 
 
 def synthesize_batch(script: str, out: Path, work: Path, voice: str | None = None, key_set: dict | None = None,
-                     progress: Callable[[str], None] | None = None) -> dict:
+                     progress: Callable[[str], None] | None = None, extra: dict | None = None) -> dict:
     """Script -> mp3 at `out` through the Gemini API's Batch Mode (see above). `work` keeps the run's state: call
     again with the same `work` after a restart and it goes on. Returns synthesize()'s summary (+ "batch": True,
     "batchRounds"); raises TTSError."""
@@ -1541,7 +1720,7 @@ def synthesize_batch(script: str, out: Path, work: Path, voice: str | None = Non
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="tts-", dir=out.parent))
     try:
-        joins = _join(st["layout"], {pid: pc["wav"] for pid, pc in st["pieces"].items()}, tmp, out, script, voice)
+        joins = _join(st["layout"], {pid: pc["wav"] for pid, pc in st["pieces"].items()}, tmp, out, script, voice, extra)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     pieces = [st["pieces"][x["piece"]] for x in st["layout"] if "piece" in x]

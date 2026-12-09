@@ -159,6 +159,30 @@ ships of 75 metres or less in four-metre waves. The other values are in the tabl
 
 
 
+UPDATE_TASK = """\
+An audio of an earlier version of this note already exists, made from the script in <old_script>. The note has
+changed since. Write the script for the note as it is now by revising that script, not by writing a new one:
+- every line whose content the note still says stays word for word as it is (same words, prefix, marks and
+  punctuation): its audio is reused, so a changed comma or a better word costs a new recording;
+- change only the lines the note's changes touch; add lines for what is new, where it goes in the note; drop the
+  lines of what the note no longer says;
+- follow the rules above in the lines you change or add, as the old script does.\
+"""
+
+
+def update_part(old_script: str, old_source: str | None, source: str) -> str:
+    """The update's part of the prompt: the old script, and what changed in the note when its old outline is
+    known (the join map's "source")."""
+    import difflib
+    part = f"{UPDATE_TASK}\n\n<old_script>\n{old_script}\n</old_script>"
+    if old_source and old_source.strip():
+        diff = "\n".join(difflib.unified_diff(old_source.splitlines(), source.splitlines(), "note before",
+                                               "note now", n=2, lineterm=""))
+        part += ("\n\nWhat changed in the note since that script (a unified diff of its outline: - removed, "
+                 f"+ added):\n<changes>\n{diff or '(no change)'}\n</changes>")
+    return part
+
+
 def task_text(mode: str) -> str:
     custom = _tts().BRIDGE_HOME / f"read-aloud-{mode}.md"
     try:
@@ -169,8 +193,9 @@ def task_text(mode: str) -> str:
 
 def build_prompt(mode: str, source: str, lang: str, title: str,
                  target_words: int | None = None, instructions: str = "",
-                 simplify_long_formulas: bool = False) -> tuple[str, str]:
-    """(system, user) for one run."""
+                 simplify_long_formulas: bool = False, update_from: dict | None = None) -> tuple[str, str]:
+    """(system, user) for one run. `update_from` (adapted): {"script", "source"?}, the script an existing audio was
+    made from, to be revised rather than written anew."""
     language = LANG_NAME.get(lang, "the note's language")
     system = (f"You write scripts that are turned into speech.\n\n{SCRIPT_RULES}\n\n"
               f"Write in {language}, the note's language; a line the note writes in the other "
@@ -184,6 +209,8 @@ def build_prompt(mode: str, source: str, lang: str, title: str,
                      "fit; do not just shorten every sentence.")
     if mode == "summary" and instructions.strip():
         parts.append("Additional instructions from the student:\n" + instructions.strip())
+    if mode == "adapted" and update_from and (update_from.get("script") or "").strip():
+        parts.append(update_part(update_from["script"], update_from.get("source"), source))
     parts.append(f"The note{f' ({title})' if title else ''}, as an outline (indentation = "
                  f"structure):\n<note>\n{source}\n</note>")
     return system, "\n\n".join(parts)
@@ -353,8 +380,10 @@ def agy_model_for(mode: str, config: dict) -> str | None:
 def write(mode: str, source: str, lang: str = "pt", title: str = "",
           target_words: int | None = None, instructions: str = "",
           key_set: dict | None = None, simplify_long_formulas: bool = False,
-          progress: Callable[[str], None] | None = None) -> dict:
-    """Outline -> {script, errors, via, model, costUsd, fallbackReason?, seconds}.
+          progress: Callable[[str], None] | None = None, update_from: dict | None = None) -> dict:
+    """Outline -> {script, errors, via, model, costUsd, fallbackReason?, seconds}; with `update_from` (adapted: the
+    old audio's script, and its note outline when known) the old script revised, plus "keptLines" (its lines
+    still there word for word) and "oldLines".
     Raises LLMError when neither the CLI nor the API answered."""
     if mode not in MODES:
         raise LLMError(f"unknown mode {mode!r}")
@@ -367,7 +396,7 @@ def write(mode: str, source: str, lang: str = "pt", title: str = "",
     agy_model = agy_model_for(mode, config)
     key = (tts.keys() if key_set is None else key_set).get("ANTHROPIC_API_KEY")
     system, user = build_prompt(mode, source, lang, title, target_words, instructions,
-                                simplify_long_formulas)
+                                simplify_long_formulas, update_from)
     started = time.time()
     cost = 0.0
     routes = (["antigravity"] if agy_model else []) + ["claude-cli"] + (["anthropic-api"] if key else [])
@@ -428,6 +457,10 @@ def write(mode: str, source: str, lang: str = "pt", title: str = "",
            "costUsd": round(cost, 3), "seconds": round(time.time() - started)}
     if fallback:
         out["fallbackReason"] = fallback
+    if mode == "adapted" and update_from and (update_from.get("script") or "").strip():
+        old = tts.script_lines(update_from["script"])
+        new = set(tts.script_lines(script))
+        out.update({"keptLines": sum(1 for l in old if l in new), "oldLines": len(old)})
     if res.get("truncated"):
         out["errors"] = out["errors"] + ["the answer was cut off at the length limit"]
     return out

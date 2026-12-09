@@ -20,6 +20,22 @@ The audio is added as the **first child** of the read Rem, captioned `🔊 Audio
 
 An audio Rem and everything under it is never read again, so running Read aloud twice on a document does not read its previous audio or summary.
 
+### Updating an audio after the note changed { #update }
+
+When the read Rem already has its Read aloud audio (a `🔊 Audio` / `🔊 Áudio` Rem among its first children), the popup offers **Update the audio under this Rem**, ticked by default. Generate (now labelled **Update audio**) then keeps every part of the old recording whose lines the script still says word for word, and speaks anew only the lines that changed or are new. The line under the checkbox says what it keeps, what it speaks and what that costs, next to the cost of speaking it all again:
+
+> **Update the audio under this Rem**: keeps 12 of its 14 parts (4 min 10 s), speaks 3 anew (3 lines) in its voice (Kore) · ~US$0.004, instead of ~US$0.07 for all of it
+
+- **Same voice, same engine.** The new lines are spoken with the voice and engine of the old audio, so the joins are not heard. The cuts are exact: each part ends where a call of the old recording ended (its [join map](#join-map)).
+- **Same Rem.** The new file replaces the old one in the same audio Rem, so its caption, tags, flashcards and children stay. The new file is stored in RemNote first; if that fails, the old audio is left as it was and the updated one is added as a new Rem above it. The old file stays in RemNote's storage, unreferenced.
+- **Made now**, not in batch: an update speaks a few lines, so Batch would save little and take long.
+- **Literal**: the script is built from the note as always. Lines of unchanged Rems come out the same, so their audio is kept.
+- **Adapted**: an AI script written anew would word every line a little differently, and nothing could be kept. Press **Update the script with AI** instead: the AI gets the script the audio says and what changed in the note since, and changes only the lines those changes need. The line next to the buttons says how many of the old lines it kept word for word. Edit the result freely before you update.
+- **Summary** audio is not updated: Generate makes a new one.
+- Untick the box to generate a new audio instead, as before. It goes above the old one, which you can then delete.
+
+Only audio made with helper version 29 or later carries the map an update needs. For an older audio the popup says so, and Generate adds a new one. Updating needs helper version 30.
+
 ### Modes { #modes }
 
 | Mode | What is spoken | AI |
@@ -139,7 +155,7 @@ Without whisper, only the length of each call is checked. A redone call is paid 
 
 An audio is made in calls, each a few lines of the script, joined with a short silence between them. Since helper version 29, every mp3 carries a **join map** in its own tags. The map holds the script it says and, for each call, the script lines it says and where it starts and ends in the mp3. Because the map is inside the file, it travels with it into RemNote, into the copy in `audioHome`, and into any copy you make. Players ignore it.
 
-The map is groundwork. A later version can make an audio current after its note changed by speaking anew only the calls the change touches, and keeping the rest of the recording. A boundary between two calls is a clean place to cut: no guessing, no word cut in half. A [corpus provider](Corpus-Provider.md)'s reader that uses this script for its book audio can already patch it this way. Audio made before version 29 has no map. Editing an mp3 elsewhere (encoding it again) drops it.
+The map is what lets [an update](#update) speak anew only the lines a change touches and keep the rest of the recording. A boundary between two calls is a clean place to cut: no guessing, no word cut in half. Since version 30 the map also keeps the note's outline the script was written from, so **Update the script with AI** can show the AI exactly what changed in the note. A [corpus provider](Corpus-Provider.md)'s reader that uses this script for its book audio patches its audio the same way. Audio made before version 29 has no map. Editing an mp3 elsewhere (encoding it again) drops it.
 
 To see an audio's map:
 

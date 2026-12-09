@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.305 - December 9th, 2026
+
+### ✨ New
+
+**Read Aloud: update an audio after the note changed** (helper version 30): When the read Rem already has its Read aloud audio, the popup offers **Update the audio under this Rem**. The parts of the old recording whose lines the script still says are kept, and only the changed and new lines are spoken, in the old audio's voice. The new file replaces the old one in the same audio Rem, so caption, tags and children stay. The popup shows what is kept, what is spoken, and the cost next to the cost of speaking it all again. For an Adapted script, **Update the script with AI** revises the script the audio says, changing only what the note's changes need, so the rest keeps its audio. Works for audio made with helper 29 or later, which carries its join map; Summary audio is not updated.
+
+📖 [Read Aloud → Updating an audio after the note changed](Read-Aloud.md#update)
+
 ## v1.0.304 - December 8th, 2026
 
 ### ✨ Improved
