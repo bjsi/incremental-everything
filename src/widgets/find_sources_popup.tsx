@@ -24,6 +24,7 @@ import {
   InterferenceKind,
   itemLine,
   KIND_LABELS,
+  synthesisTable,
 } from '../lib/find_sources/interference_items';
 
 /** Remembered per device: what to write besides the pins (an old boolean meant quotes or not). */
@@ -304,6 +305,7 @@ function FindSourcesPopup() {
         answer: r.answer,
         interference: r.interference,
         noteBook: r.interferenceNoteBook,
+        synthesis: r.interferenceSynthesis,
       }))
       .filter((r) => r.passages.length || r.check);
     // One hand-off write, awaited before closing (a popup's teardown cuts longer work short).
@@ -502,6 +504,35 @@ function FindSourcesPopup() {
               <div className="text-xs" style={muted}>
                 Written under the Rem as a dated Interference Check (≈ similar · ≠ divergences · = convergences); each quote is pinned
                 on its whole sentence in the PDF. {rem.interferenceModel ?? ''}
+              </div>
+            )}
+            {rem.interferenceSynthesis && rem.passages.length > 0 && (
+              <div className="text-sm flex flex-col gap-1" style={{ padding: '6px 8px', border: '1px solid var(--rn-clr-border-primary, #8884)', borderRadius: 6 }}>
+                {rem.interferenceSynthesis.gist && (
+                  <div>
+                    <b>Synthesis: </b>
+                    <Bold text={rem.interferenceSynthesis.gist} />
+                  </div>
+                )}
+                <table className="text-xs" style={{ borderCollapse: 'collapse', width: '100%' }}>
+                  <tbody>
+                    {synthesisTable(rem.interferenceSynthesis, rem.lang, rem.interferenceNoteBook).rows.map((cells, k) => (
+                      <tr key={k} style={{ borderTop: '1px solid var(--rn-clr-border-primary, #8884)' }}>
+                        <td style={{ padding: '2px 8px 2px 0', whiteSpace: 'nowrap', verticalAlign: 'top' }}>
+                          <Bold text={cells[0]} />
+                        </td>
+                        <td style={{ padding: '2px 8px 2px 0', verticalAlign: 'top' }}>
+                          <Bold text={cells[1]} />
+                        </td>
+                        <td style={{ padding: '2px 0', whiteSpace: 'nowrap', verticalAlign: 'top', ...muted }}>{cells[2]}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="text-xs" style={muted}>
+                  Claude's wrap-up of the rows below, written first under the header. A source whose rows you all leave out is left out of
+                  the table.
+                </div>
               </div>
             )}
             {!rem.error && !rem.interferenceError && !rem.passages.length && (

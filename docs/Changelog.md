@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.307 - December 9th, 2026
+
+### ✨ New
+
+**Find Interference: a synthesis before the list**: The check now opens with Claude's wrap-up of what it found: a few sentences with the gist (what your sources say on the note's own point and who says it, each with its deciding value in bold), and a small table, one row per source and thing said, against your note (≠ diverges, = converges, ≈ another thing). The review shows it above the rows, and it is written first under the *Interference Check* header, the table as a simple RemNote table. It is held to the list: a row is kept only when it rests on a passage quoted below, the source's name comes from that passage, and a source whose rows you leave out in the review is left out of the table. The ≈ / ≠ / = rows, their quotes and pins and the discrimination cards are as before.
+
+📖 [Find Interference → Reviewing](Source-Pins.md#find-interference-review)
+
 ## v1.0.306 - December 9th, 2026
 
 ### 🐛 Fixed

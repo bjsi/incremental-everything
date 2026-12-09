@@ -58,9 +58,13 @@ import {
   itemLine,
   KIND_LABELS,
   KIND_ORDER,
+  NamedSynthesis,
+  nameSynthesis,
   NoteBook,
   noteMatchScore,
   sentenceAround,
+  SYNTHESIS_LABELS,
+  synthesisTable,
 } from './interference';
 import { groupOf, OutlineNode, pinTarget, Statement, StatementMember, statementsInOutline } from './outline';
 
@@ -222,6 +226,8 @@ export interface ReviewRem {
   interferenceError?: string;
   /** Find Interference: the book the note's own statement comes from (named on a card that contrasts books). */
   interferenceNoteBook?: NoteBook;
+  /** Find Interference: Claude's wrap-up of the list (the gist, and who says what), shown and written first. */
+  interferenceSynthesis?: NamedSynthesis;
 }
 
 export interface FindSourcesReview {
@@ -255,6 +261,8 @@ export interface FindSourcesWrite {
     interference?: boolean;
     /** Find Interference: the note's own book, for its discrimination cards. */
     noteBook?: NoteBook;
+    /** Find Interference: the synthesis written above the items. */
+    synthesis?: NamedSynthesis;
   }[];
 }
 
@@ -936,6 +944,10 @@ async function addInterference(
     rem.interferenceModel = result.model;
     const own = result.sourceIndex !== undefined ? rem.passages[result.sourceIndex] : undefined;
     if (own) rem.interferenceNoteBook = { id: own.book.id, cite: own.book.cite || own.book.title };
+    const found = rem.passages;
+    if (result.synthesis) {
+      rem.interferenceSynthesis = nameSynthesis(result.synthesis, (k) => found[k]?.book.cite || found[k]?.book.title || '');
+    }
     console.log('[FindInterference]', rem.title, result);
   } catch (e) {
     console.error('[FindInterference] failed for', rem.remId, e);
@@ -1302,7 +1314,7 @@ export async function runFindSourcesWrite(plugin: ReactRNPlugin, write: FindSour
 
     // Find Interference: its items under an Interference header; the note itself gets no pins.
     if (entry.interference) {
-      const counts = await writeInterference(plugin, rem, entry.lang, pinned, entry.noteBook);
+      const counts = await writeInterference(plugin, rem, entry.lang, pinned, entry.noteBook, entry.synthesis);
       quoteCount += counts.quotes;
       pinCount += counts.pins;
       cardCount += counts.cards;
@@ -1467,6 +1479,9 @@ async function tagByName(plugin: RNPlugin, rem: PluginRem, name: string) {
  *
  *   • Verificação de interferências (23/11/2026)        Extra Card Detail, #Interf
  *       • ≈ Semelhantes, mas distintos
+ *       • **Síntese**: the gist                          Claude's wrap-up, when there is one
+ *           • Quem diz o quê                             a simple table: Fonte | O que diz | Frente à nota
+ *       • ≈ Semelhantes, mas distintos
  *           • **Axis**: here × there · nas notas: [[the user's card]]
  *               • “excerpt” (cite, PDF p. N) 📌         pinned on its whole sentence
  *       • ≠ Divergências                                 #Diverg
@@ -1479,7 +1494,8 @@ async function writeInterference(
   rem: PluginRem,
   lang: 'pt' | 'en',
   pinned: Pinned[],
-  noteBook?: NoteBook
+  noteBook?: NoteBook,
+  synthesis?: NamedSynthesis
 ): Promise<{ quotes: number; pins: number; cards: number }> {
   const counts = { quotes: 0, pins: 0, cards: 0 };
   /** Each written row's item Rem, by its place in `pinned` (a card goes under its first row's item). */
@@ -1495,6 +1511,24 @@ async function writeInterference(
   if (!header) return counts;
   await header.addPowerup(BuiltInPowerupCodes.ExtraCardDetail);
   await tagByName(plugin, header, INTERFERENCE_TAG);
+  if (synthesis) {
+    // Only the sources whose items were accepted: the table names no book without a quote below.
+    const accepted = new Set(pinned.filter((p) => p.passage.interference).map((p) => p.passage.book.cite || p.passage.book.title));
+    const table = synthesisTable(synthesis, lang, noteBook, accepted);
+    const label = SYNTHESIS_LABELS[lang];
+    const top = await child(header, boldToRichText(synthesis.gist ? `**${label.title}**: ${synthesis.gist}` : `**${label.title}**`));
+    if (top && table.rows.length) {
+      try {
+        await writeSimpleTable(plugin, top, label.table, table.columns, table.rows);
+      } catch (e) {
+        // No table (the SDK refused a step): the same rows as plain lines, so nothing is lost.
+        console.warn('[FindInterference] synthesis table not written, rows as lines instead', e);
+        for (const [source, says, kind] of table.rows) {
+          await child(top, boldToRichText(`**${source}**: ${says}${kind ? ` (${kind})` : ''}`));
+        }
+      }
+    }
+  }
   for (const kind of KIND_ORDER) {
     const mine = pinned.filter((p) => p.passage.interference?.kind === kind);
     if (!mine.length) continue;
@@ -1519,6 +1553,51 @@ async function writeInterference(
   }
   counts.cards = await writeDiscriminationCards(plugin, pinned, itemRems, noteBook, lang);
   return counts;
+}
+
+/**
+ * A simple table as the last child of `parent`, built as RemNote stores one (read from a table
+ * made by RemNote itself): the table Rem holds a tag Rem named after the first column; the
+ * other columns are properties of that tag (its children); each row is a child of the tag,
+ * tagged with it, named by its first cell, the other cells its values for the properties.
+ * `**bold**` in a cell is kept. Throws when a step fails, after removing what it had made.
+ */
+async function writeSimpleTable(plugin: RNPlugin, parent: PluginRem, title: string, columns: string[], rows: string[][]) {
+  const made: PluginRem[] = [];
+  const rem = async (text: RichElement[]): Promise<PluginRem> => {
+    const r = await plugin.rem.createRem();
+    if (!r) throw new Error('no Rem created');
+    made.push(r);
+    await r.setText(text as RichTextInterface);
+    return r;
+  };
+  try {
+    const tag = await rem([columns[0]]);
+    const table = await plugin.rem.createTable(tag._id);
+    if (!table) throw new Error('no table created');
+    made.push(table);
+    await table.setText([title]);
+    await appendAsLastChild(plugin, table, parent._id);
+    await tag.setParent(table._id);
+    const properties: PluginRem[] = [];
+    for (const name of columns.slice(1)) {
+      const property = await rem([name]);
+      await appendAsLastChild(plugin, property, tag._id);
+      await property.setIsProperty(true);
+      properties.push(property);
+    }
+    for (const cells of rows) {
+      const row = await rem(boldToRichText(cells[0]));
+      await appendAsLastChild(plugin, row, tag._id);
+      await row.addTag(tag._id);
+      for (let k = 0; k < properties.length; k++) {
+        if (cells[k + 1]) await row.setTagPropertyValue(properties[k]._id, boldToRichText(cells[k + 1]) as RichTextInterface);
+      }
+    }
+  } catch (e) {
+    for (const r of made.reverse()) await r.remove().catch(() => undefined);
+    throw e;
+  }
 }
 
 /**

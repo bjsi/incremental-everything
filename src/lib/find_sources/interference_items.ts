@@ -29,8 +29,26 @@ export interface InterferenceItem {
   quote: ChosenQuote;
 }
 
+/** One line of the synthesis: what one source says, against the note. */
+export interface SynthesisRow {
+  /** The passages (indexes in the list) that say it: one book's, each quoted by an item. */
+  indexes: number[];
+  says: string;
+  kind: InterferenceKind;
+}
+
+/** The wrap-up read before the items: the gist, the note's own claim, and who says what. */
+export interface Synthesis {
+  gist: string;
+  /** What the note itself says, in brief. */
+  here: string;
+  rows: SynthesisRow[];
+}
+
 export interface InterferenceResult {
   items: InterferenceItem[];
+  /** None when Claude gave none, or nothing of it rests on a kept item. */
+  synthesis?: Synthesis;
   /** The passage (index in the list) the note's own statement comes from, when it is there. */
   sourceIndex?: number;
   model?: string;
@@ -57,6 +75,9 @@ export interface NoteBook {
 
 /** More than this is a list nobody reviews; the most confusable come first. */
 export const MAX_ITEMS = 12;
+
+/** A row per source and thing said: never more than the items, whose sources it gathers. */
+export const MAX_SYNTHESIS_ROWS = 12;
 
 export const KIND_LABELS: Record<InterferenceKind, { icon: string; pt: string; en: string }> = {
   similar: { icon: '\u2248', pt: 'Semelhantes, mas distintos', en: 'Similar but distinct' },
@@ -130,6 +151,95 @@ export function parseInterferenceItems(raw: unknown, contexts: string[]): Interf
     if (out.length >= MAX_ITEMS) break;
   }
   return out;
+}
+
+/**
+ * Claude's synthesis, held to the items that survived the check: a row is kept only when it
+ * names a passage that a kept item quotes (so every line of the table has its quote in the
+ * list below), and only that book's passages (`bookOf`, by passage index; the source's name
+ * is then taken from them, never from Claude). Nothing without items; nothing when neither
+ * the gist nor a row is left.
+ */
+export function parseSynthesis(
+  raw: unknown,
+  items: InterferenceItem[],
+  bookOf?: (index: number) => string | undefined
+): Synthesis | undefined {
+  if (!raw || typeof raw !== 'object' || !items.length) return undefined;
+  const o = raw as { gist?: unknown; here?: unknown; rows?: unknown };
+  const text = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+  const quoted = new Set(items.map((it) => it.quote.index));
+  const rows: SynthesisRow[] = [];
+  for (const r of Array.isArray(o.rows) ? o.rows : []) {
+    const kind = KINDS.includes((r as any)?.kind) ? ((r as any).kind as InterferenceKind) : null;
+    const says = text((r as any)?.says);
+    const given = (r as any)?.passages ?? (r as any)?.passage;
+    let indexes = [...new Set((Array.isArray(given) ? given : [given]).map((n) => Number(n) - 1))].filter(
+      (k) => Number.isInteger(k) && quoted.has(k)
+    );
+    if (bookOf && indexes.length) {
+      const book = bookOf(indexes[0]);
+      indexes = indexes.filter((k) => bookOf(k) === book);
+    }
+    if (!kind || !says || !indexes.length) continue;
+    rows.push({ indexes, says, kind });
+    if (rows.length >= MAX_SYNTHESIS_ROWS) break;
+  }
+  const gist = text(o.gist);
+  return gist || rows.length ? { gist, here: text(o.here), rows } : undefined;
+}
+
+/** The synthesis as the review shows it and the note gets it: each row with its source's name. */
+export interface NamedSynthesis {
+  gist: string;
+  here: string;
+  rows: { source: string; says: string; kind: InterferenceKind }[];
+}
+
+/** `sourceOf`: the short name of a passage's book, by passage index (never Claude's own naming). */
+export function nameSynthesis(syn: Synthesis, sourceOf: (index: number) => string): NamedSynthesis {
+  return {
+    gist: syn.gist,
+    here: syn.here,
+    rows: syn.rows.map((r) => ({ source: sourceOf(r.indexes[0]), says: r.says, kind: r.kind })).filter((r) => r.source),
+  };
+}
+
+export const SYNTHESIS_LABELS = {
+  pt: {
+    title: 'Síntese',
+    table: 'Quem diz o quê',
+    columns: ['Fonte', 'O que diz', 'Frente à nota'],
+    note: 'esta nota',
+    kinds: { similar: '\u2248 outra coisa', diverges: '\u2260 diverge', converges: '= converge' },
+  },
+  en: {
+    title: 'Synthesis',
+    table: 'Who says what',
+    columns: ['Source', 'What it says', 'Against the note'],
+    note: 'this note',
+    kinds: { similar: '\u2248 another thing', diverges: '\u2260 diverges', converges: '= converges' },
+  },
+} as const;
+
+/**
+ * The synthesis table: [source, what it says, against the note] per row, the note's own claim
+ * first (named by its book; "this note" when unknown). With `sources` (the books whose items
+ * the user kept in the review), a row of any other book is left out: the table never names a
+ * source that has no quote below it.
+ */
+export function synthesisTable(
+  syn: NamedSynthesis,
+  lang: 'pt' | 'en',
+  noteBook?: NoteBook,
+  sources?: Set<string>
+): { columns: string[]; rows: string[][] } {
+  const label = SYNTHESIS_LABELS[lang];
+  const rows = syn.rows
+    .filter((r) => !sources || sources.has(r.source))
+    .map((r) => [r.source, r.says, label.kinds[r.kind]]);
+  if (rows.length && syn.here) rows.unshift([noteBook?.cite ? `${noteBook.cite} (${label.note})` : label.note, syn.here, '']);
+  return { columns: [...label.columns], rows };
 }
 
 // --- Discrimination cards ----------------------------------------------------------------
