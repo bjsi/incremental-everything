@@ -3,6 +3,7 @@
 **From:** Hugo Marins, *Incremental RemNote* plugin (`incremental-everything`)
 **Date:** 2026-11-02
 **Version:** RemNote desktop 1.29.1-beta, macOS 27.0.1
+**Status:** ✅ Solved: shipped by 1.30.15 (checked 2026-12-09). See "Resolution" at the end.
 
 ---
 
@@ -41,3 +42,14 @@ One way to do this would be to stop broadcasting these four items while still sa
 - **No access:** a plugin's iframe is sandboxed with an opaque origin, so it can't reach the store or its `BroadcastChannel`.
 - **No API:** the only sidebar call I found in the SDK is `openWidgetInRightSidebar`, which opens the sidebar through the same shared item.
 - **CSS only goes so far:** a plugin could hide a sidebar in one window with CSS, but it couldn't keep one open there, and the window's toggle would stop working.
+
+---
+
+## Resolution (2026-12-09): solved, per-window sidebars shipped
+
+Read in the 1.30.15 client build (`build_overrides/1.30.15`) and diffed against 1.30.5 (`app.asar`). The change landed in between, so 1.30.12 is likely but not confirmed.
+
+- **What changed:** all five sidebar items in `LocalReactiveDataStore.sidebar` now carry `syncAcrossWindows: false`. They are `leftSidebarWidth`, `rightSidebarWidth`, `collapseSidebarLastState-documentSidebar`, `collapseSidebarLastState-rightSidebar` and `lastRightSidebarCollapsed`.
+- **How the flag works:** the store item's constructor skips the `BroadcastChannel` when the flag is `false`, but `set()` still writes `localStorage`. This is the behaviour suggested above. Each window keeps its own sidebars, and a new window starts from the last saved state.
+- **For the plugin:** a second window (Follow the Queue, Open in Another Window) can now keep its own sidebar layout with no workaround. The CSS-hide idea was never built and isn't needed.
+

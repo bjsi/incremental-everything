@@ -3,6 +3,7 @@
 **From:** Hugo Marins, *Incremental RemNote* plugin (`incremental-everything`)
 **Checked against:** RemNote desktop 1.30.2-beta (macOS), `@remnote/plugin-sdk` 0.0.46 (the latest on npm)
 **Date:** 2026-11-14
+**Status:** ✅ Solved in RemNote 1.30.12 (host bridge fix, SDK unchanged). See the follow-up at the end.
 
 ---
 
@@ -106,3 +107,6 @@ Support answered that 1.30.12 has a possible fix. Checked on desktop with build 
   - On a temporary Rem, a new alias came back with its id, and asking again returned the same id. The temporary Rem was deleted.
 
 **Our side:** `src/lib/rem_aliases.ts` now uses the public SDK first and calls `(rem as any).call(...)` only when an answer comes without ids, which only happens on clients older than 1.30.12. Remove that fallback once those clients are gone.
+
+**Status (2026-12-09): solved.** The fix is still in 1.30.15. The issue is closed; the only work left is removing the old-client fallback in `src/lib/rem_aliases.ts` once clients older than 1.30.12 are gone.
+

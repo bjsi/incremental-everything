@@ -13,7 +13,7 @@
  * make the same bridge call through the Rem object's own `call` (SDK internals),
  * which returns the answer unwrapped. Drop that fallback once no supported client is
  * older than 1.30.12. See findings/REM_REFERENCES_AND_MERGE.md and
- * findings/support-reports/REMNOTE_SUPPORT_REPORT_sdk_aliases_drop_alias_id.md.
+ * findings/support-reports/solved/REMNOTE_SUPPORT_REPORT_sdk_aliases_drop_alias_id.md.
  */
 import type { PluginRem, RichTextInterface, RNPlugin } from '@remnote/plugin-sdk';
 
