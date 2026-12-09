@@ -160,8 +160,10 @@ Neither part is a statement alone, so Find Sources and Check Statement read them
 
 A note often means something only in its place in the outline. What is sent with it:
 
-- **A descriptor** (*Não pode rebocar em que método? → no cabo longo* under *Rebocadores com tubulão*) names no subject on its own, so it goes with its **concept**: the first Rem above it that is not a descriptor, then any descriptors in between, front only. The concept is searched with the note, and Claude reads the note as being about it. This applies to Find Sources, Check Statement and Ask Your Sources.
-- **Check Statement and Ask Your Sources** also give Claude up to three Rems above the note (above the concept, for a descriptor), up to and including its document, so a question under *3.3) Tug assistance in ice* is read as being about ice. Rems longer than a heading are left out. These go to Claude only, never to the search, where they would pull in passages about the whole topic.
+- **A descriptor** (*Não pode rebocar em que método? → no cabo longo* under *Rebocadores com tubulão*) names no subject on its own, so it goes with its **concept**: the first Rem above it that is not a descriptor, then any descriptors in between, front only.
+- **Any other note** goes with the **heading it sits under**, its parent: *Potencialmente o maior fator relacionado ao navio* under *Margem de Resposta a Ondas* says nothing about waves on its own. A parent longer than a heading, or a top-level Rem (a library, a book's folder), is left out.
+- The concept or heading is **searched with the note**, and Claude reads the note as being about it. This applies to Find Sources, Check Statement, Ask Your Sources and Find Interference.
+- **Check Statement and Ask Your Sources** also give Claude up to three Rems above that, up to and including the document, so a question under *3.3) Tug assistance in ice* is read as being about ice. Rems longer than a heading are left out. These go to Claude only, never to the search, where they would pull in passages about the whole topic.
 - **The review** shows what was sent, under each note's title: *3) Assisting methods › 3.3) Tug assistance in ice › Rebocadores com tubulão › this note*.
 
 ## Check Statement: is my note right? { #check-statement }
@@ -263,6 +265,7 @@ The search takes about a minute (it casts a wider net than Find Sources) and Cla
 
 - Every row starts selected: `Space` leaves one out, `Enter` writes, `Esc` closes and keeps the notice.
 - `C` (or a click on 🃏) puts a ≈ or ≠ row into a [discrimination card](#discrimination-cards).
+- Above the rows, the **Synthesis**: Claude's wrap-up of the list. A few sentences with the gist (what the sources say on your note's own point and who says it, each with its deciding value in bold), then a small table, one row per source and thing said, against your note (≠ diverges, = converges, ≈ another thing). It is written after the rows and from them only: a row of the table is kept only when it rests on a passage quoted below, and the source's name is taken from that passage. It compares the sources and never says who is right.
 
 ### What gets written { #find-interference-written }
 
@@ -271,6 +274,8 @@ The last child of the note, dated, so running it again adds a new check:
 ```
 • The spiral test is used to evaluate the turning ability and the yaw stability of the ship.
     • Interference Check (11/23/2026)                              (Extra Card Detail, #Interf)
+        • Synthesis: PNA Control gives the spiral test mainly stability characteristics; Bertram's turning circle test evaluates turning ability.
+            • Who says what                                          (a simple table: Source | What it says | Against the note)
         • ≈ Similar but distinct
             • What the trial evaluates: spiral test, turning ability and yaw stability × turning circle test, turning ability · in your notes: [[…]]
                 • “The turning circle test is used to evaluate the turning ability of the ship.” (Bertram, PDF p. 264) 📌
@@ -280,9 +285,10 @@ The last child of the note, dated, so running it again adds a new check:
         • = Convergences
 ```
 
+- The **Synthesis** comes first: the gist, and under it a simple table of who says what, your note's own claim in its first row. A source whose rows you all left out in the review is left out of the table. When RemNote does not let the plugin build the table, the same rows are written as plain lines under the gist.
 - **Quotes** hold only the words that carry the statement; the **pin** covers the whole sentence in the PDF, where it is found reliably and reads in context.
-- **In your notes** is a reference to your own Rem, so the two look-alikes are one click apart.
-- A Portuguese note gets *Verificação de interferências*, *Semelhantes, mas distintos*, *Divergências*, *Convergências* and *nas notas*.
+- **In your notes** is a reference to your own Rem, so the two look-alikes are one click apart. It is looked for among every Rem pinned to the highlights the quote reuses, and their children two levels down, and the row shows it whole.
+- A Portuguese note gets *Verificação de interferências*, *Síntese*, *Quem diz o quê*, *Semelhantes, mas distintos*, *Divergências*, *Convergências* and *nas notas*.
 - **Styling:** when your knowledge base has top-level Rems named **Interf** and **Diverg**, the header and the ≠ group are tagged with them, so your Custom CSS can style them (`[data-rem-container-tags~="interf" i] .rem-text { … }`).
 
 ### Discrimination cards { #discrimination-cards }

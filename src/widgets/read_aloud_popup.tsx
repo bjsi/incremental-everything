@@ -10,6 +10,7 @@ import {
   loadDraft,
   minutes,
   planTts,
+  planUpdate,
   ReadAloudContext,
   ReadAloudDraft,
   ReadAloudMode,
@@ -17,9 +18,11 @@ import {
   scriptWords,
   sourceHash,
   startTts,
+  startUpdate,
   startWrite,
   TtsEngine,
   TtsPlan,
+  UpdatePlan,
   WriteResult,
 } from '../lib/read_aloud';
 
@@ -47,6 +50,8 @@ const MODES: [ReadAloudMode, string, string][] = [
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const SAVE_DEBOUNCE_MS = 800;
+/** The Batch checkbox, remembered on this device (plugin local storage); ticked when never set. */
+const BATCH_PREF_KEY = 'read-aloud-batch';
 const DEFAULT_SHARE = 50;
 /** Words per minute when the helper has not said yet (Gemini measures ~143). */
 const FALLBACK_WPM = 140;
@@ -70,6 +75,9 @@ function writtenInfo(
   const when = w.writtenAt
     ? ` on ${new Date(w.writtenAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
     : '';
+  const kept = w.oldLines
+    ? ` It revised the old audio's script: ${w.keptLines ?? 0} of its ${w.oldLines} lines kept word for word.`
+    : '';
   const stale =
     w.sourceHash && currentHash && w.sourceHash !== currentHash
       ? ' The note has changed since: rewrite to include the changes.'
@@ -83,6 +91,7 @@ function writtenInfo(
   return (
     `Written by ${w.model ?? 'Claude'} ${how}${when}` +
     (w.targetWords ? ` (${w.words ?? '?'} words for a target of ${w.targetWords}).` : '.') +
+    kept +
     fallback +
     stale
   );
@@ -99,6 +108,7 @@ const SKIP_LABELS: Record<string, string> = {
   embeds: 'embed',
   properties: 'property',
   aiNotices: 'AI-audio notice',
+  searchPortals: 'references or search list',
 };
 
 /** en-US-AndrewMultilingualNeural → Andrew; Kore → Kore. */
@@ -144,6 +154,101 @@ const fieldStyle: React.CSSProperties = {
   color: 'var(--rn-clr-content-primary)',
 };
 
+/** The update of the audio already under the rem: what it keeps, what it speaks anew, what it costs. */
+function UpdateRow({
+  plan,
+  mode,
+  checked,
+  disabled,
+  onChange,
+}: {
+  plan: UpdatePlan | null;
+  mode: ReadAloudMode;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const box = { flexShrink: 0, ...muted } as React.CSSProperties;
+  if (!plan) return <div className="text-xs" style={box}>Looking at the audio under this rem…</div>;
+  if (plan.hasMap === false) {
+    return (
+      <div className="text-xs" style={box}>
+        The audio under this rem was made before Read aloud could update audio: Generate adds a new one above
+        it. Audio made from now on can be updated.
+      </div>
+    );
+  }
+  if (!plan.ok) {
+    // Script problems are shown below, with the estimate's; an empty script has nothing to compare yet.
+    const own = (plan.errors ?? [])
+      .filter((e) => /helper|audio|map|engine|unknown path/i.test(e))
+      .map((e) =>
+        /unknown path/.test(e)
+          ? 'the media-bridge helper is older than version 30; restart it (launchctl kickstart -k gui/$(id -u)/com.incrementalremnote.media-bridge)'
+          : e
+      );
+    return own.length ? (
+      <div className="text-xs" style={box}>
+        Cannot update the audio under this rem: {own.join('; ')}
+      </div>
+    ) : null;
+  }
+  const kept = plan.keptCalls ?? 0;
+  const old = plan.oldCalls ?? 0;
+  if (!kept) {
+    return (
+      <div className="text-xs" style={box}>
+        Nothing of the audio under this rem fits this script: Generate adds a new audio above it.
+        {mode === 'literal'
+          ? ' Was it made from an Adapted script? Switch to Adapted and use “Update the script with AI”.'
+          : ''}
+      </div>
+    );
+  }
+  const spoken = plan.spokenCalls ?? 0;
+  const lines = plan.spokenLines?.length ?? 0;
+  return (
+    <div className="flex flex-col gap-1 text-xs" style={{ flexShrink: 0 }}>
+      <label className="flex items-center gap-1">
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span>
+          <b>Update the audio under this rem</b>
+          <span style={muted}>
+            {spoken
+              ? `: keeps ${kept} of its ${old} parts (${minutes(plan.keptSeconds ?? 0)}), speaks ${spoken} anew ` +
+                `(${lines} line${lines === 1 ? '' : 's'}) in its voice${plan.voice ? ` (${voiceLabel(plan.voice)})` : ''}` +
+                ` · ~US$${(plan.estCostUsd ?? 0).toFixed(3)}` +
+                (plan.wholeCostUsd != null ? `, instead of ~US$${plan.wholeCostUsd.toFixed(2)} for all of it` : '')
+              : `: nothing to speak anew, the audio already says this script (it is joined again, free)`}
+          </span>
+        </span>
+      </label>
+      {mode === 'literal' && kept / Math.max(1, old) < 0.3 && (
+        <span style={muted}>
+          Few parts fit: was it made from an Adapted script? Switch to Adapted and use “Update the script with
+          AI”.
+        </span>
+      )}
+      {!plan.ready && (
+        <span style={{ color: '#B45309' }}>
+          Its engine ({plan.engine}) has no key: add {(plan.missing ?? []).join(', ')} to the helper's .env.
+        </span>
+      )}
+      {checked && (
+        <span style={muted}>
+          Made now (not in batch), with the engine and voice of the old audio; the new file replaces the old one in
+          the same rem (caption, tags and children stay). Untick to generate a new audio instead.
+        </span>
+      )}
+    </div>
+  );
+}
+
 /**
  * Read aloud: the script built from the rem tree (lib/read_aloud.ts), editable, with
  * the helper's free estimate; Generate synthesises it (/tts) and adds the audio rem.
@@ -167,13 +272,20 @@ export function ReadAloudPopup() {
   const [share, setShare] = useState(DEFAULT_SHARE);
   const [instructions, setInstructions] = useState('');
   const [insertText, setInsertText] = useState(true);
-  const [simplifyLongFormulas, setSimplifyLongFormulas] = useState(false);
+  const [simplifyLongFormulas, setSimplifyLongFormulas] = useState(true);
   const [engine, setEngine] = useState('auto');
+  // Gemini TTS through the Gemini API's Batch Mode: half price, minutes to hours.
+  const [batch, setBatch] = useState(true);
   const [voice, setVoice] = useState('');
   const [plan, setPlan] = useState<TtsPlan | null>(null);
   // The helper's engine list, kept while the script has errors (those plans list none).
   const [engines, setEngines] = useState<TtsEngine[]>([]);
   const [lastPlanned, setLastPlanned] = useState('auto');
+  // The Read aloud audio already under the rem: Generate updates it (only the changed lines spoken anew) when it
+  // carries its join map and some of it fits the script.
+  const [updatePlan, setUpdatePlan] = useState<UpdatePlan | null>(null);
+  const [oldAudio, setOldAudio] = useState<{ script: string; source?: string | null } | null>(null);
+  const [updateOn, setUpdateOn] = useState(true);
   const [phase, setPhase] = useState<Phase>({ kind: 'editing' });
   const run = useRef(0);
   // Set once the saved draft (if any) is restored; saving starts only then.
@@ -198,9 +310,11 @@ export function ReadAloudPopup() {
         if (draft.share) setShare(draft.share);
         if (draft.instructions) setInstructions(draft.instructions);
         if (draft.insertText !== undefined) setInsertText(draft.insertText);
-        if (draft.simplifyLongFormulas) setSimplifyLongFormulas(true);
+        if (draft.simplifyLongFormulas !== undefined) setSimplifyLongFormulas(draft.simplifyLongFormulas);
         if (draft.mode && (draft.mode === 'literal' || draft[draft.mode])) setMode(draft.mode);
       }
+      const batchPref = await plugin.storage.getLocal<boolean>(BATCH_PREF_KEY);
+      if (batchPref === false) setBatch(false);
       setRestored(true);
     })();
     return () => {
@@ -224,7 +338,7 @@ export function ReadAloudPopup() {
         share,
         instructions,
         insertText,
-        ...(simplifyLongFormulas ? { simplifyLongFormulas } : {}),
+        simplifyLongFormulas,
       };
       const worthKeeping =
         literalEdited || !!scripts.adapted || !!scripts.summary || !!instructions.trim();
@@ -271,10 +385,29 @@ export function ReadAloudPopup() {
     return () => clearTimeout(timer);
   }, [script, engine, voice]);
 
+  // What updating the existing audio would do, refreshed as the script changes (also for an empty script: the
+  // answer carries the old audio's script, which "Update the script with AI" revises).
+  const existing = context?.existingAudio;
+  useEffect(() => {
+    if (!existing || mode === 'summary') {
+      setUpdatePlan(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      planUpdate(existing, script)
+        .then((p) => {
+          setUpdatePlan(p);
+          if (p.oldScript) setOldAudio({ script: p.oldScript, source: p.oldSource });
+        })
+        .catch((err) => setUpdatePlan({ ok: false, errors: [String(err)] }));
+    }, PLAN_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [script, mode, existing]);
+
   const close = () => plugin.widget.closePopup();
 
   // Adapted / Summary: the helper's LLM step writes the script from the outline.
-  const writeScript = async () => {
+  const writeScript = async (revise = false) => {
     if (!context || mode === 'literal') return;
     const target = mode;
     const mine = ++run.current;
@@ -285,7 +418,8 @@ export function ReadAloudPopup() {
         target,
         target === 'summary' ? targetWords : null,
         target === 'summary' ? instructions : '',
-        target === 'adapted' && simplifyLongFormulas
+        target === 'adapted' && simplifyLongFormulas,
+        revise && target === 'adapted' && oldAudio ? oldAudio : undefined
       );
       for (;;) {
         await sleep(POLL_MS);
@@ -320,6 +454,30 @@ export function ReadAloudPopup() {
     if (!context || !plan?.ok || !plan.ready || !plan.engine) return;
     const mine = ++run.current;
     setPhase({ kind: 'starting' });
+    const inBatch = useBatch;
+    if (useUpdate && existing && updatePlan) {
+      try {
+        const taskId = await startUpdate(existing, script, context.remId, context.title, context.source);
+        await enqueueReadAloudJob(plugin, {
+          id: `${taskId}-${Date.now()}`,
+          taskId,
+          target: { remId: context.remId, title: context.title, lang: context.lang },
+          mode,
+          queuedAt: Date.now(),
+          replace: { audioRemId: existing.remId, oldUrl: existing.url },
+        });
+        if (mine !== run.current) return;
+        await plugin.app.toast(
+          `🔊 Updating the audio in the background: ${updatePlan.spokenCalls} part` +
+            `${updatePlan.spokenCalls === 1 ? '' : 's'} spoken anew, ${updatePlan.keptCalls} kept — ` +
+            'a message will say when it is in.'
+        );
+        close();
+      } catch (err) {
+        if (mine === run.current) setPhase({ kind: 'error', message: String(err) });
+      }
+      return;
+    }
     try {
       // The engine the estimate was made for (the suggestion, when left on automatic).
       const taskId = await startTts(
@@ -327,7 +485,10 @@ export function ReadAloudPopup() {
         plan.engine,
         voice || null,
         context.remId,
-        context.title
+        context.title,
+        'read-aloud',
+        inBatch,
+        context.source
       );
       const withText = mode === 'summary' && insertText;
       await enqueueReadAloudJob(plugin, {
@@ -337,11 +498,15 @@ export function ReadAloudPopup() {
         mode,
         ...(withText ? { summaryText: script, summaryModel: written.summary?.model } : {}),
         queuedAt: Date.now(),
+        ...(inBatch ? { batch: true } : {}),
       });
       if (mine !== run.current) return;
       await plugin.app.toast(
-        `🔊 Making the audio in the background (about ${minutes(plan.estSeconds ?? 0)} of speech) — ` +
-          'a message will say when it is in.'
+        inBatch
+          ? `🔊 Sent to Google in batch (about ${minutes(plan.estSeconds ?? 0)} of speech): ready in minutes ` +
+              'or hours, at most 24 h — a notice will say when it is in.'
+          : `🔊 Making the audio in the background (about ${minutes(plan.estSeconds ?? 0)} of speech) — ` +
+              'a message will say when it is in.'
       );
       close();
     } catch (err) {
@@ -367,7 +532,18 @@ export function ReadAloudPopup() {
     .map(([k, n]) => `${n} ${SKIP_LABELS[k] ?? k}${n === 1 ? '' : 's'}`);
   const voices = plan?.ok ? (plan.voices ?? []) : [];
   const planned = engines.find((e) => e.id === plan?.engine);
-  const canGenerate = !busy && !!plan?.ok && !!plan.ready;
+  const updatable =
+    !!existing && mode !== 'summary' && !!updatePlan?.ok && (updatePlan.keptCalls ?? 0) > 0;
+  const useUpdate = updatable && updateOn;
+  const canGenerate =
+    !busy && !!plan?.ok && (useUpdate ? !!updatePlan?.ready : !!plan.ready);
+  // Batch is offered for the engines that have it (Gemini TTS, through the Gemini API).
+  const batchable = !!plan?.ok && !!plan.batch && !useUpdate;
+  const useBatch = batchable && batch;
+  const toggleBatch = (on: boolean) => {
+    setBatch(on);
+    plugin.storage.setLocal(BATCH_PREF_KEY, on).catch(() => {});
+  };
 
   return (
     <div
@@ -483,10 +659,10 @@ export function ReadAloudPopup() {
             onChange={(e) => setSimplifyLongFormulas(e.target.checked)}
             disabled={busy}
           />
-          Simplify formulas too long to follow by ear
+          Simplify formulas and tables too long to follow by ear
           <span style={muted}>
-            : say what they compute and depend on, not every symbol (short ones are still read in
-            full)
+            : say what a formula computes and depends on, and what a table gives, its pattern and
+            a few values, not every symbol or cell (short ones are still read in full)
           </span>
         </label>
       )}
@@ -499,6 +675,14 @@ export function ReadAloudPopup() {
             disabled={busy || !context}
             title={script.trim() ? 'Replaces the script below' : '⌘↵'}
           />
+          {mode === 'adapted' && oldAudio && (
+            <Button
+              label="Update the script with AI"
+              onClick={() => void writeScript(true)}
+              disabled={busy || !context}
+              title="Revises the script the audio under this rem says, changing only what the note's changes need, so the rest of the audio is kept"
+            />
+          )}
           <span style={muted}>
             {writtenInfo(written[mode], context ? sourceHash(context.source) : undefined, mode)}
           </span>
@@ -539,7 +723,7 @@ export function ReadAloudPopup() {
               setEngine(e.target.value);
               setVoice('');
             }}
-            disabled={busy || !engines.length}
+            disabled={busy || !engines.length || useUpdate}
             className="rounded px-1 py-0.5"
             style={fieldStyle}
           >
@@ -562,6 +746,20 @@ export function ReadAloudPopup() {
             ))}
           </select>
         </label>
+        {batchable && (
+          <label
+            className="flex items-center gap-1"
+            title="Google's Batch Mode: half the price of the same audio made now, but it comes back in minutes, sometimes hours (at most 24 h). Untick to have the audio now, at the full price."
+          >
+            <input
+              type="checkbox"
+              checked={batch}
+              disabled={busy}
+              onChange={(e) => toggleBatch(e.target.checked)}
+            />
+            Batch (half price, slower)
+          </label>
+        )}
         {voices.length > 1 && (
           <label className="flex items-center gap-1">
             Voice
@@ -581,17 +779,35 @@ export function ReadAloudPopup() {
             </select>
           </label>
         )}
-        {plan?.ok && (
+        {plan?.ok && !useUpdate && (
           <span style={muted}>
             {voices.length === 1 ? `${voiceLabel(voices[0])} · ` : ''}
             {plan.words} words · about {minutes(plan.estSeconds ?? 0)} · ~US$
-            {(plan.estCostUsd ?? 0).toFixed(2)}
+            {((useBatch ? plan.batchCostUsd : plan.estCostUsd) ?? 0).toFixed(2)}
             {mode !== 'summary' && (plan.estSeconds ?? 0) > 12 * 60
               ? ' · long: consider a summary'
               : ''}
           </span>
         )}
       </div>
+
+      {existing && mode !== 'summary' && (
+        <UpdateRow
+          plan={updatePlan}
+          mode={mode}
+          checked={updateOn}
+          disabled={busy}
+          onChange={setUpdateOn}
+        />
+      )}
+
+      {useBatch && plan?.ready && (
+        <div className="text-xs" style={{ flexShrink: 0, color: '#B45309' }}>
+          Batch takes time: Google usually answers in minutes, but it can take hours (at most 24 h). The
+          audio is added to the rem when it is ready, even after a restart of RemNote; keep the media-bridge
+          helper running. Untick Batch to have it now, at the full price.
+        </div>
+      )}
 
       {plan?.ok && (plan.note || !plan.ready) && (
         <div className="text-xs" style={{ ...muted, flexShrink: 0 }}>
@@ -642,10 +858,16 @@ export function ReadAloudPopup() {
         </span>
         <Button label={busy ? 'Stop waiting' : 'Cancel'} onClick={close} />
         <Button
-          label={phase.kind === 'error' ? 'Try again' : 'Generate'}
+          label={phase.kind === 'error' ? 'Try again' : useUpdate ? 'Update audio' : 'Generate'}
           primary
           disabled={!canGenerate}
-          title="⌘↵ — runs in the background; a message says when the audio is in"
+          title={
+            useUpdate
+              ? '⌘↵ — runs in the background (now, not in batch: it speaks only the changed lines)'
+              : useBatch
+              ? '⌘↵ — sent to Google in batch; a notice says when the audio is in (minutes to hours)'
+              : '⌘↵ — runs in the background; a message says when the audio is in'
+          }
           onClick={() => void generate()}
         />
       </div>

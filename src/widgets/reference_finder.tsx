@@ -593,8 +593,8 @@ function ReferenceFinder() {
             // capture which alias to reference. Only the non-matching results
             // pay this extra lookup, so per-keystroke cost stays low.
             let matched: { id: string; text: string; fold: string; rt: any } | undefined;
-            // `aliasesWithIds`, not `r.getAliases()`: the SDK's version drops each
-            // alias's id, and an alias reference cannot be written without it.
+            // `aliasesWithIds`, not `r.getAliases()`: before RemNote 1.30.12 the SDK's
+            // version dropped each alias's id, and an alias reference needs it.
             try {
               for (const a of await aliasesWithIds(r)) {
                 const atRaw = (await resolveRemTextForBreadcrumb(plugin, a.text)).trim();

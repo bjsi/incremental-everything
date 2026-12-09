@@ -114,11 +114,18 @@ import {
   isMobileDevice,
   isWebPlatform,
   shouldUseLightMode,
+  computeShouldUseLightMode,
   getEffectivePerformanceMode,
   getFriendlyOSName,
   getFriendlyPlatformName,
   handleMobileDetectionOnStartup,
 } from '../lib/mobileUtils';
+import {
+  computeSuperLightStatus,
+  describeSuperLightStatus,
+  getSuperLightDeviceOverride,
+  getSuperLightStatus,
+} from '../lib/super_light';
 import { handleQuickPriorityChange } from '../lib/quick_priority';
 import {
   removeAllCardPriorityTags,
@@ -198,6 +205,7 @@ import {
   restoreListRem,
 } from '../lib/listify';
 import { resolvePriorityTargets } from '../lib/priority_targets';
+import { toggleTextToSpeech } from '../lib/text_to_speech_toggle';
 // Static, not dynamic: any chunk a dynamic import() emits here is evaluated by
 // the RemNote index sandbox as a classic script and dies on `import.meta`.
 import {
@@ -2950,6 +2958,17 @@ export async function registerCommands(plugin: ReactRNPlugin) {
   });
 
   plugin.app.registerCommand({
+    id: 'toggle-text-to-speech',
+    name: 'Toggle Text to Speech',
+    description:
+      "Add or remove RemNote's Text to Speech powerup on the card on screen in the queue, or on the selected/focused Rems in the editor (native /tts works only in the editor and has no shortcut).",
+    keyboardShortcut: 'opt+shift+t',
+    action: async () => {
+      await toggleTextToSpeech(plugin);
+    },
+  });
+
+  plugin.app.registerCommand({
     id: 'test-mobile-detection',
     name: '🧪 Test Mobile & Platform Detection',
     action: async () => {
@@ -2997,10 +3016,30 @@ export async function registerCommands(plugin: ReactRNPlugin) {
       console.log(`║   Should Use Light Mode: ${(shouldLight ? 'YES' : 'NO').padEnd(21)} ║`);
       console.log(`║   Effective Mode: ${effective.padEnd(26)} ║`);
       console.log('╚═══════════════════════════════════════════════╝');
+      // The mode is decided once per run (lib/mobileUtils resolveLightMode).
+      const lightAfterReload = await computeShouldUseLightMode(plugin);
+      if (lightAfterReload !== shouldLight) {
+        console.log(`After a reload: ${lightAfterReload ? 'light' : 'full'} mode.`);
+      }
+
+      // Super Light Mode (lib/super_light.ts): this run's, and what a reload would give.
+      const superLightNow = await getSuperLightStatus(plugin);
+      const superLightNext = await computeSuperLightStatus(plugin);
+      const shortSide = Math.min(window.screen?.width ?? 0, window.screen?.height ?? 0);
+      console.log(
+        `Super Light Mode: ${describeSuperLightStatus(superLightNow)} ` +
+          `(phone: ${superLightNow.phone ? 'yes' : 'no'}, screen short side ${shortSide}px, ` +
+          `device choice: ${await getSuperLightDeviceOverride(plugin)})` +
+          (superLightNext.active !== superLightNow.active
+            ? ` After a reload: ${describeSuperLightStatus(superLightNext)}`
+            : '')
+      );
 
       // Show concise toast
       await plugin.app.toast(
-        `${isWeb ? '🌐' : isMobile ? '📱' : '💻'} ${friendlyPlatform} on ${friendlyOS} → ${effective.toUpperCase()} MODE`
+        `${isWeb ? '🌐' : isMobile ? '📱' : '💻'} ${friendlyPlatform} on ${friendlyOS} → ` +
+          `${superLightNow.active ? 'SUPER LIGHT' : effective.toUpperCase()} MODE` +
+          ` (${superLightNow.phone ? 'phone' : 'not a phone'}, short side ${shortSide}px)`
       );
 
       // Optionally, trigger the full startup detection to see the startup toast

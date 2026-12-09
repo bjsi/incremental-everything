@@ -1,6 +1,7 @@
 import { RNPlugin, RemId, PluginRem, BuiltInPowerupCodes, RichTextElementRemInterface } from '@remnote/plugin-sdk';
 import { allIncrementalRemKey, allCardPriorityInfoKey, powerupCode, nextRepDateSlotCode } from './consts';
 import { getPowerupSlotByCodeSafe } from './powerup_slot_compat';
+import { createConcurrencyGate } from './concurrency_gate';
 import type { CardPriorityInfo } from './card_priority/types';
 
 /**
@@ -152,6 +153,18 @@ export async function buildDocumentScope(
 const SCOPE_EXPANSION_CONCURRENCY = 12;
 
 /**
+ * How many body Rems have their relationship calls in flight at once, over ALL the
+ * roots being expanded (four calls each, so 128 calls).
+ *
+ * This used to be one Promise.all over the whole body: a 20,000-Rem document put
+ * 80,000 calls on the plugin bridge at the same moment, each holding its request,
+ * its reply and their closures until the last one answered. The calls are answered
+ * one at a time by the host either way, so the bound costs no speed; it only keeps
+ * the backlog, and the memory held by it, flat.
+ */
+const SCOPE_FANOUT_CONCURRENCY = 32;
+
+/**
  * When true, the top-level build logs a per-mechanism card attribution breakdown
  * (which gathering rule contributes the marginal rems/cards). Temporary instrument
  * to decide how to tighten over-collection; flip off (or remove) once settled.
@@ -211,6 +224,9 @@ export async function buildComprehensiveScope(
   const topRem = await plugin.rem.findOne(scopeRemId);
   if (!topRem) return result;
 
+  // One gate for the whole build: the roots expanded side by side share it.
+  const fanOutGate = createConcurrencyGate(SCOPE_FANOUT_CONCURRENCY);
+
   // The folder queue can be enormous and is not part of RemNote's document
   // gathering rules, so include it once (for the top-level rem) as plain members
   // and never fan relationship calls over it.
@@ -262,9 +278,11 @@ export async function buildComprehensiveScope(
     });
 
     const discovered = new Set<RemId>();
+    // Claimed before the first await, so a root expanded side by side cannot take
+    // the same Rem while this one still waits at the gate.
+    for (const rem of body) fannedRems.add(rem._id);
     await Promise.all(
-      body.map(async rem => {
-        fannedRems.add(rem._id);
+      body.map(rem => fanOutGate(async () => {
         const [sources, tagged, referenced, referencing] = await Promise.all([
           rem.getSources().catch(() => []),
           rem.taggedRem().catch(() => []),
@@ -293,7 +311,7 @@ export async function buildComprehensiveScope(
             if (isTopRoot) backrefFromTopSet.add(ref._id);
           }
         }
-      })
+      }))
     );
 
     return [...discovered];
@@ -348,6 +366,92 @@ export async function buildComprehensiveScope(
     ]);
   }
 
+  return result;
+}
+
+/** The Rems a piece of rich text refers to: its `{ i: 'q', _id }` elements, at any depth. */
+export function referencedRemIds(richText: unknown, into: Set<RemId> = new Set()): Set<RemId> {
+  if (Array.isArray(richText)) {
+    for (const el of richText) referencedRemIds(el, into);
+  } else if (richText && typeof richText === 'object') {
+    const el = richText as Record<string, unknown>;
+    if (el.i === 'q' && typeof el._id === 'string') into.add(el._id as RemId);
+    for (const value of Object.values(el)) {
+      if (value && typeof value === 'object') referencedRemIds(value, into);
+    }
+  }
+  return into;
+}
+
+/**
+ * The scope of a document for Light Mode: which Rems its queue covers, at a cost that
+ * does not grow with the document.
+ *
+ * buildComprehensiveScope makes four relationship calls for EVERY Rem of the document
+ * (sources, tagged, referenced, referencing). In Light Mode the scope only decides
+ * which Incremental Rems the document's queue may show, and a queue entry should not
+ * cost 80,000 calls on a 20,000-Rem document for that.
+ *
+ * This one makes a fixed handful of calls:
+ *  - the folder queue, the descendants and the document/portal context (three calls);
+ *  - the Rems referenced in the text of all of those, read from the text already in
+ *    hand (no call). A Priority Review Document lists its items this way;
+ *  - for the document ITSELF only: its sources with their descendants (a PDF's
+ *    highlights), the Rems tagged with it, and the Rems referencing it, with the same
+ *    next-repetition-date rule as the full build (a Daily Document's queue covers the
+ *    Incremental Rems scheduled for that day).
+ *
+ * Left out, compared with the full build: sources, tagged Rems and backlinks of the
+ * Rems INSIDE the document, and anything more than one step away.
+ */
+export async function buildLightScope(plugin: RNPlugin, scopeRemId: RemId): Promise<Set<RemId>> {
+  const result = new Set<RemId>();
+  const topRem = await plugin.rem.findOne(scopeRemId);
+  if (!topRem) return result;
+  const startedAt = Date.now();
+
+  const none = (): PluginRem[] => [];
+  const [folderQueue, descendants, context, sources, tagged, referencing, slot] = await Promise.all([
+    topRem.allRemInFolderQueue().catch(none),
+    topRem.getDescendants().catch(none),
+    topRem.allRemInDocumentOrPortal().catch(none),
+    topRem.getSources().catch(none),
+    topRem.taggedRem().catch(none),
+    topRem.remsReferencingThis().catch(none),
+    getPowerupSlotByCodeSafe(plugin, powerupCode, nextRepDateSlotCode).catch(() => undefined),
+  ]);
+  const nextRepDateSlotId: RemId | null = slot?._id ?? null;
+
+  result.add(topRem._id);
+  for (const r of folderQueue) result.add(r._id);
+  const body = [topRem, ...descendants, ...context];
+  for (const r of body) {
+    result.add(r._id);
+    referencedRemIds(r.text, result);
+    referencedRemIds(r.backText, result);
+  }
+
+  for (const t of tagged) result.add(t._id);
+  for (const ref of referencing) {
+    // A next-repetition-date slot pointing here: the Incremental Rem is its parent.
+    if (nextRepDateSlotId && (ref.text?.[0] as any)?._id === nextRepDateSlotId) {
+      if (ref.parent) result.add(ref.parent);
+    } else {
+      result.add(ref._id);
+    }
+  }
+  const sourceBodies = await Promise.all(sources.map((s) => s.getDescendants().catch(none)));
+  sources.forEach((source, i) => {
+    result.add(source._id);
+    for (const r of sourceBodies[i]) result.add(r._id);
+  });
+
+  console.log(
+    `[buildLightScope] ${result.size} Rems in ${Date.now() - startedAt}ms ` +
+      `(${descendants.length} descendants, ${context.length} portal/table context, ` +
+      `${folderQueue.length} folder queue, ${sources.length} sources, ${tagged.length} tagged, ` +
+      `${referencing.length} backlinks)`
+  );
   return result;
 }
 

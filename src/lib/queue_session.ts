@@ -1,3 +1,5 @@
+import { refreshReaderReviewsInBackground, withReaderTimes } from './reader_reviews';
+import { helperHeaders } from './helper_client';
 import {
   AppEvents,
   QueueInteractionScore,
@@ -327,7 +329,8 @@ async function loadCardStats(
 
     let totalCardTime = 0;
     let totalCardReps = 0;
-    for (const rep of card.repetitionHistory) {
+    refreshReaderReviewsInBackground(() => helperHeaders(plugin));
+    for (const rep of withReaderTimes(cardId, card.repetitionHistory)) {
       if (rep.score !== QueueInteractionScore.TOO_EARLY) {
         totalCardReps++;
         if (rep.responseTime) totalCardTime += rep.responseTime;

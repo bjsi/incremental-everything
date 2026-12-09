@@ -1,7 +1,7 @@
 import { RNPlugin } from '@remnote/plugin-sdk';
 import { NOTICE_FLOAT, noticesKey } from './consts';
 import { MessageDialog } from './message_dialog';
-import { MEDIA_BRIDGE_URL } from './media_bridge_url';
+import { MEDIA_BRIDGE_URL } from './bridge/media_bridge_url';
 
 /**
  * Notices: the report of work that ran in the background (a Read Aloud job, a review

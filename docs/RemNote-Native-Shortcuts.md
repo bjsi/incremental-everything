@@ -612,6 +612,7 @@ Active only outside text editing: in the queue, the PDF viewer and drawings.
 | `Opt + Shift + Q` / `Alt + Shift + Q` | [Pin Source Quote](Keyboard-Shortcuts.md) | **Incremental RemNote** |  |
 | `Opt + Shift + R` / `Alt + Shift + R` | Restore Last Closed Tab | Tabs |  |
 | `Opt + Shift + S` / `Alt + Shift + S` | Toggle Right Sidebar | Global |  |
+| `Opt + Shift + T` / `Alt + Shift + T` | [Toggle Text to Speech](Keyboard-Shortcuts.md) | **Incremental RemNote** |  |
 | `Opt + Shift + V` / `Alt + Shift + V` | [Paste Rem Sources](Keyboard-Shortcuts.md) | **Incremental RemNote** |  |
 | `Opt + Shift + X` / `Alt + Shift + X` | Restart AI Chat (when in chat window) | Global | ⚠️ Same keys as *Extract with Priority* (Mac & Windows) |
 | `Opt + Shift + X` / `Alt + Shift + X` | [Extract with Priority](Keyboard-Shortcuts.md) | **Incremental RemNote** | ⚠️ Same keys as *Restart AI Chat (when in chat window)* (Mac & Windows) |

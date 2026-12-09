@@ -1,6 +1,6 @@
 import { usePlugin, useRunAsync } from '@remnote/plugin-sdk';
 import React from 'react';
-import { YouTubeEmbedInfo } from '../lib/youtube_embed_bridge';
+import { YouTubeEmbedInfo } from '../lib/bridge/youtube_embed_bridge';
 import { YT_PAUSED, YT_PLAYING } from './PluginYouTubePlayer';
 import { ExtractResume, getExtractResume, videoPositionKey, videoRateKey } from '../lib/video_position';
 

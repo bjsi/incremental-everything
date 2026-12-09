@@ -6,12 +6,12 @@ import {
   YouTubeEmbedConnection,
   YouTubeEmbedInfo,
   YouTubePlayerCommand,
-} from '../lib/youtube_embed_bridge';
+} from '../lib/bridge/youtube_embed_bridge';
 import { getPlayerRem, PlayerRemIds, setPlayerSize, setPlayerUrl } from '../lib/video_player_rem';
 
 // The plugin's YouTube player: our player page in the shared Embed Website Rem
 // (lib/video_player_rem.ts), shown through a DocumentViewer and driven over
-// postMessage (lib/youtube_embed_bridge.ts).
+// postMessage (lib/bridge/youtube_embed_bridge.ts).
 
 /** YouTube player states: 1 playing, 2 paused. */
 export const YT_PLAYING = 1;

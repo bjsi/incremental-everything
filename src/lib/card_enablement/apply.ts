@@ -170,7 +170,7 @@ export async function applyEnablement(
             await setCardPriority(plugin, rem, opts.cardPriority, 'manual', false, {
               event: 'enablement',
             });
-            await updateCardPriorityCache(plugin, touched[i]);
+            await updateCardPriorityCache(plugin, touched[i], false, undefined, { reason: 'card-enablement' });
           }
         } catch (e) {
           console.error('[CardEnablement] card priority write failed for', touched[i], e);

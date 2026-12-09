@@ -39,6 +39,29 @@ export function getPendingCacheUpdate(remId: RemId): CardPriorityInfo | null | u
 }
 
 let isFlushing = false;
+/**
+ * A producer that queues one Rem every second or so (a loop over Rems, each iteration a few
+ * bridge calls) used to get one flush per Rem: each flush reads and rewrites the whole cache
+ * (~0.9 s on a 47,000-Rem KB), so 70 Rems cost a minute of flushes (seen December 2, 2026).
+ * After its first round, a flush loop with only background updates waiting holds the next
+ * round until nothing new was queued for this long, up to the maximum. An update pushed by
+ * a UI action (isLight) is never held.
+ */
+const BACKGROUND_QUIET_MS = 1500;
+const BACKGROUND_MAX_WAIT_MS = 10_000;
+let lastQueuedAt = 0;
+/** A flush that starts within this of the last one's end is the same stream of updates. */
+const STREAM_GAP_MS = 2500;
+let lastFlushEndedAt = 0;
+/** Set by a caller that awaits the flush (flushPendingCardPriorityUpdates): the hold ends at once. */
+let releaseHold = false;
+/** Who queued the updates of the round being gathered, for the console line. */
+const pendingReasons = new Map<string, number>();
+const noteReason = (reason: string) => pendingReasons.set(reason, (pendingReasons.get(reason) ?? 0) + 1);
+const hasLightPending = () => {
+  for (const u of pendingUpdates.values()) if (u.isLight) return true;
+  return false;
+};
 let needsHeavyRecalcNextRound = false;
 /** Settles when the running flush loop has drained — see whenCardPriorityCacheFlushed. */
 let activeFlush: Promise<void> | null = null;
@@ -54,11 +77,12 @@ export function whenCardPriorityCacheFlushed(): Promise<void> {
   return activeFlush ?? Promise.resolve();
 }
 
-async function flushCacheUpdates(plugin: RNPlugin, forceHeavyRecalc = false) {
+async function flushCacheUpdates(plugin: RNPlugin, forceHeavyRecalc = false, explicit = false) {
   if (pendingUpdates.size === 0 && !forceHeavyRecalc) return;
 
   if (isFlushing) {
     if (forceHeavyRecalc) needsHeavyRecalcNextRound = true;
+    if (explicit) releaseHold = true; // a caller is waiting on this flush: no more gathering
     return; // Already flushing, the current loop will pick up any new updates added to pendingUpdates
   }
 
@@ -67,9 +91,30 @@ async function flushCacheUpdates(plugin: RNPlugin, forceHeavyRecalc = false) {
   activeFlush = new Promise<void>((resolve) => (settleFlush = resolve));
 
   try {
+    let round = 0;
     while (pendingUpdates.size > 0 || needsHeavyRecalcNextRound || forceHeavyRecalc) {
+      // Held from the second round on, and also in the first round of a loop that starts
+      // right after another ended: each flush blocks the plugin bridge, so a producer's next
+      // Rem lands just after the flush is over and would start a loop of its own (69 one-Rem
+      // flushes from the Priority Bridge at startup, December 2, 2026).
+      const inStream = round++ > 0 || (!explicit && Date.now() - lastFlushEndedAt < STREAM_GAP_MS);
+      if (inStream && !forceHeavyRecalc && !needsHeavyRecalcNextRound) {
+        const heldSince = Date.now();
+        while (
+          !releaseHold &&
+          !hasLightPending() &&
+          !needsHeavyRecalcNextRound &&
+          Date.now() - lastQueuedAt < BACKGROUND_QUIET_MS &&
+          Date.now() - heldSince < BACKGROUND_MAX_WAIT_MS
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      }
+      releaseHold = false;
       const updatesToProcess = new Map(pendingUpdates);
       pendingUpdates.clear();
+      const reasons = [...pendingReasons].map(([r, n]) => (n > 1 ? `${r} ×${n}` : r)).join(', ');
+      pendingReasons.clear();
 
       const runHeavy = forceHeavyRecalc || needsHeavyRecalcNextRound;
       forceHeavyRecalc = false;
@@ -162,7 +207,8 @@ async function flushCacheUpdates(plugin: RNPlugin, forceHeavyRecalc = false) {
         `[Cache] flush at ${dayjs(roundStartedAt).format('HH:mm:ss.SSS')}: ${updatesToProcess.size} Rem(s) ` +
           `in ${doneAt - roundStartedAt} ms (read ${readAt - roundStartedAt}, ` +
           `${needsHeavyRecalc ? 'percentiles' : 'merge'} ${writeStartedAt - readAt}, ` +
-          `write ${writtenAt - writeStartedAt}, signal ${doneAt - writtenAt})`
+          `write ${writtenAt - writeStartedAt}, signal ${doneAt - writtenAt})` +
+          (reasons ? ` — from ${reasons}` : '')
       );
     }
   } catch (err) {
@@ -170,6 +216,7 @@ async function flushCacheUpdates(plugin: RNPlugin, forceHeavyRecalc = false) {
   } finally {
     isFlushing = false;
     activeFlush = null;
+    lastFlushEndedAt = Date.now();
     settleFlush();
   }
 }
@@ -179,8 +226,11 @@ export async function updateCardPriorityCache(
   remId: RemId,
   isLightUpdate = false,
   optimisticInfo?: Partial<CardPriorityInfo> | null,
-  /** Queue only: the caller flushes once for its whole batch (flushPendingCardPriorityUpdates). */
-  options?: { deferFlush?: boolean }
+  /**
+   * deferFlush — queue only: the caller flushes once for its whole batch
+   * (flushPendingCardPriorityUpdates). reason — who asked, for the flush's console line.
+   */
+  options?: { deferFlush?: boolean; reason?: string }
 ) {
   try {
     let updatedInfo: CardPriorityInfo | null = null;
@@ -219,6 +269,8 @@ export async function updateCardPriorityCache(
     }
 
     pendingUpdates.set(remId, { info: updatedInfo, isLight: isLightUpdate });
+    lastQueuedAt = Date.now();
+    noteReason(options?.reason ?? (isLightUpdate ? 'ui' : 'unnamed'));
 
     // Inject into the 5-second TTL map so the UI can safely read it 
     // after React completes its async render cycles and before the DB commits
@@ -297,6 +349,7 @@ async function drainRatedCards(plugin: RNPlugin) {
       const rem = await plugin.rem.findOne(remId);
       const info = rem ? await getCardPriority(plugin, rem) : null;
       pendingUpdates.set(remId, { info, isLight: true });
+      noteReason('rating');
       if (info) lightModeOptimisticOverrides.set(remId, { info, expiresAt: Date.now() + 5000 });
     } catch (e) {
       console.error('Error updating card priority cache for rated Rem:', remId, e);
@@ -383,7 +436,7 @@ async function rereadHeldEntries(plugin: RNPlugin, remIds: RemId[], retryWithout
  * round that changes a priority recalculates the percentiles by itself.
  */
 export async function flushPendingCardPriorityUpdates(plugin: RNPlugin) {
-  await flushCacheUpdates(plugin);
+  await flushCacheUpdates(plugin, false, true);
   await whenCardPriorityCacheFlushed();
 }
 

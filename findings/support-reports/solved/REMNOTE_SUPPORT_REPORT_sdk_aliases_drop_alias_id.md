@@ -3,6 +3,7 @@
 **From:** Hugo Marins, *Incremental RemNote* plugin (`incremental-everything`)
 **Checked against:** RemNote desktop 1.30.2-beta (macOS), `@remnote/plugin-sdk` 0.0.46 (the latest on npm)
 **Date:** 2026-11-14
+**Status:** ✅ Solved in RemNote 1.30.12 (host bridge fix, SDK unchanged). See the follow-up at the end.
 
 ---
 
@@ -84,3 +85,28 @@ This works, but it depends on SDK internals and could break with any SDK update.
 - Document on `RichTextElementRemInterface.aliasId` that the alias isn't a Rem: `findOne(aliasId)` returns nothing, and its text is read from the owner's aliases.
 
 Thank you!
+
+---
+
+## Follow-up (2026-12-05): fixed in 1.30.12
+
+Support answered that 1.30.12 has a possible fix. Checked on desktop with build 1.30.12 (SDK still 0.0.46 on npm, unchanged):
+
+- **The fix is in the host, not the SDK.** Both bridge handlers now add `_id`:
+
+  ```js
+  getAliases               → … .map(n => ({ _id: n.aliasId, aliasId: n.aliasId, text: strToRichText(n.alias) }))
+  getOrCreateAliasWithText → … return o ? { _id: o.aliasId, aliasId: o.aliasId, text: strToRichText(o.alias) } : void 0
+  ```
+
+  The SDK's Rem wrapper copies `_id`, so the alias id now reaches the plugin as `_id` (an alias id, not a Rem id: `findOne` on it is still `undefined`).
+- `getOrCreateAliasWithText` also gained a guard: it adds no alias when the text equals an existing alias or the Rem's own name. With the Rem's own name it now returns `undefined`.
+- Tested live through the plain SDK:
+  - `getAliases()` on *Service power margin* returned `_id: 'qWCrdfRe3iCpnoLZg'` for *sea margin*.
+  - `getOrCreateAliasWithText(['sea margin'])` returned the same id and created nothing.
+  - On a temporary Rem, a new alias came back with its id, and asking again returned the same id. The temporary Rem was deleted.
+
+**Our side:** `src/lib/rem_aliases.ts` now uses the public SDK first and calls `(rem as any).call(...)` only when an answer comes without ids, which only happens on clients older than 1.30.12. Remove that fallback once those clients are gone.
+
+**Status (2026-12-09): solved.** The fix is still in 1.30.15. The issue is closed; the only work left is removing the old-client fallback in `src/lib/rem_aliases.ts` once clients older than 1.30.12 are gone.
+

@@ -13,6 +13,8 @@ import React, { useCallback, useEffect, useState, useRef, useMemo } from 'react'
 import { getIncrementalRemFromRem, initIncrementalRem, IncrementalRem } from '../lib/incremental_rem';
 import { scanBatchTargets } from '../lib/priority_targets';
 import { removeIncrementalRemCache } from '../lib/incremental_rem/cache';
+import type { SlimIncRem } from '../lib/incremental_rem/cache';
+import { rankIncRemAmong } from '../lib/inc_rem_rank';
 import {
   getCardPriority,
   setCardPriority,
@@ -26,6 +28,8 @@ import {
 import { DEFAULT_PERFORMANCE_MODE, PERFORMANCE_MODE_FULL, PERFORMANCE_MODE_LIGHT } from '../lib/utils';
 import {
   allIncrementalRemKey,
+  allIncrementalRemSlimKey,
+  priorityCalcScopeRemIdsKey,
   powerupCode,
   nextRepDateSlotCode,
   prioritySlotCode,
@@ -66,10 +70,12 @@ function Priority() {
   // --- ALL HOOKS DECLARED UNCONDITIONALLY AT THE TOP ---
 
   // ✅ Calculate effective mode
-  const performanceMode = useTrackerPlugin(async (rp) => {
+  const resolvedMode = useTrackerPlugin(async (rp) => {
     const useLight = await shouldUseLightMode(rp);
     return useLight ? 'light' : 'full';
-  }, []) || 'light';
+  }, []);
+  // Light until known, so that nothing of Full Mode is read for a Light session.
+  const performanceMode = resolvedMode || 'light';
 
   // State Hooks
   const [scope, setScope] = useState<Scope>({ remId: null, name: 'All KB' });
@@ -142,7 +148,13 @@ function Priority() {
       : Promise.resolve(null),
     [performanceMode]);
 
-  const allIncRems = useTrackerPlugin(async (plugin) => await plugin.storage.getSession<IncrementalRem[]>(allIncrementalRemKey) || [], []);
+  // Full Mode only, like the two caches around it: Light Mode shows absolute values and
+  // never looked at this list, yet read all ~8 MB of it on every opening.
+  const allIncRems = useTrackerPlugin(async (plugin) =>
+    (performanceMode === PERFORMANCE_MODE_FULL)
+      ? await plugin.storage.getSession<IncrementalRem[]>(allIncrementalRemKey) || []
+      : Promise.resolve([] as IncrementalRem[]),
+    [performanceMode]);
 
   const allCardInfos = useTrackerPlugin(async (plugin) =>
     (performanceMode === PERFORMANCE_MODE_FULL)
@@ -670,6 +682,45 @@ function Priority() {
   const showCardSection = isBatchMode
     ? (batchScan?.cardCount ?? 0) > 0
     : hasCards === true || (cardInfo && cardInfo.cardCount > 0);
+
+  // --- Light Mode: the IncRem's rank among Incremental Rems (lib/inc_rem_rank) ---
+  // Full Mode ranks among IncRems and cards, from the card cache. Light Mode has the
+  // IncRem list only, so it ranks the Rem among its own kind: in the knowledge base
+  // and, inside a queue, in the document being practised. The slim list (id,
+  // priority, date) is read, about a tenth of the full one, and only when there is
+  // an IncRem section to show it in.
+  const ranksAmongIncRems = resolvedMode === PERFORMANCE_MODE_LIGHT && showIncSection;
+  const lightIncRems = useTrackerPlugin(
+    async (rp) => {
+      if (!ranksAmongIncRems) return null;
+      return (
+        (await rp.storage.getSession<SlimIncRem[]>(allIncrementalRemSlimKey)) ??
+        (await rp.storage.getSession<IncrementalRem[]>(allIncrementalRemKey)) ??
+        null
+      );
+    },
+    [ranksAmongIncRems]
+  );
+  // The practised document's Rems, as queue entry stored them (for a Priority Review
+  // Document, the scope it was made from). None in the global queue or the editor.
+  const lightScopeIds = useTrackerPlugin(
+    async (rp) =>
+      ranksAmongIncRems && inQueue
+        ? rp.storage.getSession<string[] | null>(priorityCalcScopeRemIdsKey)
+        : null,
+    [ranksAmongIncRems, inQueue]
+  );
+  const lightScopeSet = useMemo(
+    () => (lightScopeIds && lightScopeIds.length > 0 ? new Set(lightScopeIds) : null),
+    [lightScopeIds]
+  );
+  const lightIncRank = useMemo(() => {
+    if (!ranksAmongIncRems || !lightIncRems || !rem) return null;
+    const p = incAbsPriority ?? incRemInfo?.priority ?? defaultIncPriority ?? 50;
+    const kb = rankIncRemAmong(lightIncRems, rem._id, p);
+    if (!kb) return null;
+    return { kb, doc: lightScopeSet ? rankIncRemAmong(lightIncRems, rem._id, p, lightScopeSet) : null };
+  }, [ranksAmongIncRems, lightIncRems, lightScopeSet, rem, incAbsPriority, incRemInfo?.priority, defaultIncPriority]);
 
   const saveIncPriority = useCallback(async (priority: number) => {
     if (!rem) return;
@@ -1231,6 +1282,31 @@ function Priority() {
                       {unifiedScopeRanking
                         ? `${unifiedScopeRanking.total.toLocaleString()} IncRems + cards`
                         : `${scopedIncRems.length.toLocaleString()} items`}
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+
+            {lightIncRank && (
+              <div className="flex items-center flex-wrap gap-2 text-xs" style={{ color: 'var(--rn-clr-content-secondary)' }}>
+                <span
+                  style={{ cursor: 'help' }}
+                  title={
+                    'Its place among the Incremental Rems of the knowledge base (a small figure is a high priority). ' +
+                    'Light Mode ranks Incremental Rems only; Full Mode ranks them together with the flashcards, so its figure differs.'
+                  }
+                >
+                  Relative: <strong>{lightIncRank.kb.percent}%</strong> of {lightIncRank.kb.total.toLocaleString()} IncRems
+                </span>
+                {lightIncRank.doc && (
+                  <>
+                    <span style={{ color: 'var(--rn-clr-content-tertiary)' }}>•</span>
+                    <span
+                      style={{ cursor: 'help' }}
+                      title="Its place among the Incremental Rems of the document being practised."
+                    >
+                      Document: <strong>{lightIncRank.doc.percent}%</strong> of {lightIncRank.doc.total.toLocaleString()}
                     </span>
                   </>
                 )}

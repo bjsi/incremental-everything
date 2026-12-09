@@ -1,8 +1,9 @@
 /**
  * Aliases with their ids (rem_aliases.ts). Run with `npm test`.
- * "Today" = RemNote after its storage overhaul: the bridge answers {aliasId, text}
- * and an alias is not a Rem. "SDK only" = no raw call, so the SDK's wrapped answer
- * (and findOne on an alias that is still a Rem) is all there is.
+ * "Fixed" = RemNote 1.30.12+: the bridge answers {_id: aliasId, aliasId, text}, so the
+ * SDK's wrapped answer keeps the id and the internal `call` is never needed.
+ * "Older" = before 1.30.12: the SDK hands back shells with no id; only `call` has it.
+ * "SDK only" = no raw call, and an alias that is still a Rem (findOne finds it).
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,15 +13,28 @@ const stored = [
   { aliasId: 'SVC', text: ['service power'] },
   { aliasId: 'SEA', text: ['sea margin'] },
 ];
-const today: any = {
+const lookup = (text: any) => stored.find((a) => a.text[0] === text[0]);
+
+const fixed: any = {
+  _id: 'MARGIN',
+  call: async () => {
+    throw new Error('internal call used on a fixed client');
+  },
+  getAliases: async () => stored.map((a) => ({ _id: a.aliasId, text: a.text })),
+  getOrCreateAliasWithText: async (text: any) => {
+    const a = lookup(text);
+    return a ? { _id: a.aliasId, text: a.text } : undefined; // undefined: the Rem's own name
+  },
+};
+const older: any = {
   _id: 'MARGIN',
   call: async (name: string, args?: any) => {
     if (name === 'getAliases') return stored;
-    if (name === 'getOrCreateAliasWithText')
-      return stored.find((a) => a.text[0] === args.aliasText[0]) ?? { aliasId: 'NEW', text: args.aliasText };
+    if (name === 'getOrCreateAliasWithText') return lookup(args.aliasText) ?? { aliasId: 'NEW', text: args.aliasText };
   },
-  // What the SDK hands back: Rem shells with no id.
+  // What the SDK hands back before 1.30.12: Rem shells with no id.
   getAliases: async () => stored.map((a) => ({ _id: undefined, text: a.text })),
+  getOrCreateAliasWithText: async (text: any) => ({ _id: undefined, text }),
 };
 const sdkOnly: any = {
   _id: 'OLD',
@@ -32,18 +46,22 @@ const plugin: any = {
 };
 
 describe('rem aliases', () => {
-  it('lists aliases with the ids the SDK drops', async () => {
-    assert.deepEqual(await aliasesWithIds(today), stored);
+  it('lists aliases with their ids', async () => {
+    assert.deepEqual(await aliasesWithIds(fixed), stored);
+    assert.deepEqual(await aliasesWithIds(older), stored);
     assert.deepEqual(await aliasesWithIds(sdkOnly), [{ aliasId: 'OLDALIAS', text: ['velho'] }]);
     assert.deepEqual(await aliasesWithIds(undefined), []);
   });
   it('reads one alias, or nothing when it is gone', async () => {
-    assert.deepEqual(await aliasTextOf(plugin, today, 'SEA'), ['sea margin']);
-    assert.equal(await aliasTextOf(plugin, today, 'GONE'), undefined);
+    assert.deepEqual(await aliasTextOf(plugin, fixed, 'SEA'), ['sea margin']);
+    assert.deepEqual(await aliasTextOf(plugin, older, 'SEA'), ['sea margin']);
+    assert.equal(await aliasTextOf(plugin, older, 'GONE'), undefined);
     assert.deepEqual(await aliasTextOf(plugin, sdkOnly, 'OLDALIAS'), ['velho']);
   });
   it('finds an alias id by its text', async () => {
-    assert.equal(await aliasIdForText(today, ['sea margin']), 'SEA');
+    assert.equal(await aliasIdForText(fixed, ['sea margin']), 'SEA');
+    assert.equal(await aliasIdForText(fixed, ['Service power margin']), undefined);
+    assert.equal(await aliasIdForText(older, ['sea margin']), 'SEA');
     assert.equal(await aliasIdForText(sdkOnly, ['velho']), 'OLDALIAS');
   });
 });

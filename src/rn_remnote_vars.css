@@ -1,0 +1,143 @@
+/*
+ * Fallback for RemNote's own colour variables, and for nothing else.
+ *
+ * RemNote defines --rn-clr-* and --rn-colors-* in its stylesheet. A widget iframe gets
+ * them only because the host sends that stylesheet's URL on activation
+ * (styleSheetHREFs) and the SDK links it in. On desktop that works. On iOS it has
+ * failed (Oct 2026): text fell back to black and backgrounds to transparent. The SDK
+ * still puts `dark` or `light` on <body> (setDarkMode).
+ *
+ * Values are RemNote's (1.30.11). Its scales flip between the modes, "white" and
+ * "black" included, and the semantic colours map onto them. Every selector is wrapped
+ * in :where(), so it has no specificity: RemNote's stylesheet, or a custom theme, wins
+ * wherever it loads.
+ *
+ * Only names RemNote defines belong here. This file is part of the base sheet
+ * (widget_base.css), which every widget without style.css gets: a name of our own
+ * defined here would switch on, in all of them, styles that never applied on desktop.
+ * The plugin's own two names are in rn_theme_vars.css.
+ */
+
+:where(:root) {
+  --rn-colors-gray-0-val: 252 252 255;
+  --rn-colors-gray-5-val: 244 244 250;
+  --rn-colors-gray-10-val: 231 231 239;
+  --rn-colors-gray-20-val: 202 202 217;
+  --rn-colors-gray-40-val: 145 145 168;
+  --rn-colors-gray-60-val: 99 99 123;
+  --rn-colors-gray-80-val: 65 65 85;
+  --rn-colors-gray-100-val: 41 41 54;
+  --rn-clr-background-primary: #fff;
+}
+
+:where(:root:has(> body.dark)) {
+  --rn-colors-gray-0-val: 35 35 41;
+  --rn-colors-gray-5-val: 43 43 51;
+  --rn-colors-gray-10-val: 52 52 60;
+  --rn-colors-gray-20-val: 70 70 80;
+  --rn-colors-gray-40-val: 108 108 119;
+  --rn-colors-gray-60-val: 148 148 159;
+  --rn-colors-gray-80-val: 190 190 198;
+  --rn-colors-gray-100-val: 235 235 237;
+  --rn-clr-background-primary: rgb(var(--rn-colors-gray-0-val));
+}
+
+:where(:root) {
+  --rn-clr-content-primary: rgb(var(--rn-colors-gray-100-val));
+  --rn-clr-content-secondary: rgb(var(--rn-colors-gray-60-val));
+  --rn-clr-content-tertiary: rgb(var(--rn-colors-gray-40-val));
+  --rn-clr-background-secondary: rgb(var(--rn-colors-gray-5-val));
+  --rn-clr-background-tertiary: rgb(var(--rn-colors-gray-10-val));
+  --rn-clr-border-opaque: rgb(var(--rn-colors-gray-10-val));
+}
+
+/* In dark mode RemNote (1.30.11) takes text and borders one step further up its scale. */
+:where(:root:has(> body.dark)) {
+  --rn-clr-content-primary: #fff;
+  --rn-clr-content-secondary: rgb(var(--rn-colors-gray-80-val));
+  --rn-clr-content-tertiary: rgb(var(--rn-colors-gray-60-val));
+  --rn-clr-border-opaque: rgb(var(--rn-colors-gray-20-val));
+}
+
+
+/*
+ * The colours RemNote's own classes use (widget_base_utilities.css: `text-white`,
+ * `bg-gray-50`, the scrollbar...). RemNote 1.30.11's values. Its "white" and "black"
+ * swap in dark mode, like the grays.
+ */
+
+:where(:root) {
+  --rn-colors-amber-60-val: 255 160 48;
+  --rn-colors-amber-70-val: 255 141 31;
+  --rn-colors-black-val: 0 0 0;
+  --rn-colors-blue-0-val: 250 251 255;
+  --rn-colors-blue-5-val: 232 236 255;
+  --rn-colors-blue-50-val: 75 105 255;
+  --rn-colors-blue-70-val: 33 64 219;
+  --rn-colors-gray-30-val: 172 172 192;
+  --rn-colors-gray-50-val: 120 120 145;
+  --rn-colors-lime-50-val: 73 147 0;
+  --rn-colors-red-60-val: 230 25 63;
+  --rn-colors-rose-80-val: 139 0 64;
+  --rn-colors-white-val: 255 255 255;
+  --rn-colors-yellow-80-val: 220 153 0;
+  --rn-colors-yellow-100-val: 176 118 0;
+  --rn-colors-blue-20-val: 172 186 255;
+  --rn-colors-blue-60-val: 54 88 255;
+  --rn-colors-sunset-60-val: 219 54 21;
+}
+
+:where(:root:has(> body.dark)) {
+  --rn-colors-amber-60-val: 246 180 92;
+  --rn-colors-amber-70-val: 250 198 125;
+  --rn-colors-black-val: 255 255 255;
+  --rn-colors-blue-0-val: 16 30 97;
+  --rn-colors-blue-5-val: 21 38 125;
+  --rn-colors-blue-50-val: 94 121 255;
+  --rn-colors-blue-70-val: 148 166 255;
+  --rn-colors-gray-30-val: 89 89 100;
+  --rn-colors-gray-50-val: 128 128 139;
+  --rn-colors-lime-50-val: 92 154 29;
+  --rn-colors-red-60-val: 240 122 136;
+  --rn-colors-rose-80-val: 250 185 207;
+  --rn-colors-white-val: 0 0 0;
+  --rn-colors-yellow-80-val: 251 233 156;
+  --rn-colors-yellow-100-val: 255 251 232;
+  --rn-colors-blue-20-val: 40 66 198;
+  --rn-colors-blue-60-val: 118 141 255;
+  --rn-colors-sunset-60-val: 239 135 113;
+}
+
+:where(:root) {
+  --rn-colors-amber-60: rgb(var(--rn-colors-amber-60-val));
+  --rn-colors-amber-70: rgb(var(--rn-colors-amber-70-val));
+  --rn-colors-black: rgb(var(--rn-colors-black-val));
+  --rn-colors-blue-0: rgb(var(--rn-colors-blue-0-val));
+  --rn-colors-blue-5: rgb(var(--rn-colors-blue-5-val));
+  --rn-colors-blue-20: rgb(var(--rn-colors-blue-20-val));
+  --rn-colors-blue-50: rgb(var(--rn-colors-blue-50-val));
+  --rn-colors-blue-60: rgb(var(--rn-colors-blue-60-val));
+  --rn-colors-blue-70: rgb(var(--rn-colors-blue-70-val));
+  --rn-colors-gray-0: rgb(var(--rn-colors-gray-0-val));
+  --rn-colors-gray-5: rgb(var(--rn-colors-gray-5-val));
+  --rn-colors-gray-10: rgb(var(--rn-colors-gray-10-val));
+  --rn-colors-gray-20: rgb(var(--rn-colors-gray-20-val));
+  --rn-colors-gray-30: rgb(var(--rn-colors-gray-30-val));
+  --rn-colors-gray-40: rgb(var(--rn-colors-gray-40-val));
+  --rn-colors-gray-50: rgb(var(--rn-colors-gray-50-val));
+  --rn-colors-gray-60: rgb(var(--rn-colors-gray-60-val));
+  --rn-colors-gray-80: rgb(var(--rn-colors-gray-80-val));
+  --rn-colors-gray-100: rgb(var(--rn-colors-gray-100-val));
+  --rn-colors-lime-50: rgb(var(--rn-colors-lime-50-val));
+  --rn-colors-red-60: rgb(var(--rn-colors-red-60-val));
+  --rn-colors-rose-80: rgb(var(--rn-colors-rose-80-val));
+  --rn-colors-sunset-60: rgb(var(--rn-colors-sunset-60-val));
+  --rn-colors-white: rgb(var(--rn-colors-white-val));
+  --rn-colors-yellow-80: rgb(var(--rn-colors-yellow-80-val));
+  --rn-colors-yellow-100: rgb(var(--rn-colors-yellow-100-val));
+  --rn-clr-content-accent: var(--rn-colors-blue-60);
+  --rn-clr-content-negative: var(--rn-colors-sunset-60);
+  --rn-clr-background-light-accent: var(--rn-colors-blue-5);
+  --rn-clr-border-accent-light: var(--rn-colors-blue-20);
+  --rn-clr-background-elevation-10: var(--rn-clr-background-primary);
+}

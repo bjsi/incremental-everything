@@ -12,6 +12,7 @@ incremental-everything/              ← repo root
 ├── DOCUMENTATION.md                 ← this file (maintainer notes, not published)
 ├── findings/                        ← how RemNote behaves: measured or read from the app bundle (not published)
 │   └── support-reports/             ← reports sent to RemNote support
+│       └── solved/                  ← reports RemNote has resolved
 ├── plans/                           ← working plans for multi-release efforts (not published)
 ├── docs/                            ← everything published, 28 pages
 │   ├── index.md                     ← site home

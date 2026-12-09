@@ -56,7 +56,8 @@ export async function clearSeenItems(plugin: ReactRNPlugin): Promise<void> {
  * @param sessionCache The pre-calculated session cache
  * @param isPriorityReviewDoc Whether this is a Priority Review Document
  * @param scopeForItemSelection The scope being used for item selection
- * @param performanceMode Current performance mode setting
+ * @param performanceMode The mode in effect ('full' or 'light'), not the setting: on a
+ *   phone or in the browser the setting can say Full while the plugin runs in Light Mode
  * @returns Count of due incremental rems to display
  */
 export async function calculateDueIncRemCount(
@@ -69,10 +70,8 @@ export async function calculateDueIncRemCount(
 ): Promise<number> {
   // Priority Review Docs always calculate from scope
   if (isPriorityReviewDoc) {
-    const scopeRemIds = (await plugin.storage.getSession<RemId[]>(currentScopeRemIdsKey)) || [];
-    return allIncRems.filter(
-      (rem) => scopeRemIds.includes(rem.remId) && Date.now() >= rem.nextRepDate
-    ).length;
+    const scope = new Set((await plugin.storage.getSession<RemId[]>(currentScopeRemIdsKey)) || []);
+    return allIncRems.filter((rem) => scope.has(rem.remId) && Date.now() >= rem.nextRepDate).length;
   }
 
   // No scope means full KB
@@ -86,13 +85,22 @@ export async function calculateDueIncRemCount(
   }
 
   // Light mode with scope - calculate manually
-  console.log('QUEUE ENTER: Light mode - manually calculating due IncRem count...');
-  const scopeRemIds = (await plugin.storage.getSession<RemId[]>(currentScopeRemIdsKey)) || [];
-  const count = scopeRemIds.length
-    ? allIncRems.filter(
-      (rem) => Date.now() >= rem.nextRepDate && scopeRemIds.includes(rem.remId)
-    ).length
-    : 0;
-  console.log(`QUEUE ENTER: Light mode - found ${count} due IncRems`);
+  const scope = new Set((await plugin.storage.getSession<RemId[]>(currentScopeRemIdsKey)) || []);
+  return countDueIncRems(allIncRems, scope);
+}
+
+/**
+ * How many of these Incremental Rems are due now; with a scope, only those in it.
+ * The scope is a Set: with an array, every IncRem searched the whole document's ids.
+ */
+export function countDueIncRems(
+  incRems: ReadonlyArray<{ remId: string; nextRepDate: number }>,
+  scope?: ReadonlySet<string> | null,
+  now: number = Date.now()
+): number {
+  let count = 0;
+  for (const rem of incRems) {
+    if (now >= rem.nextRepDate && (!scope || scope.has(rem.remId))) count++;
+  }
   return count;
 }

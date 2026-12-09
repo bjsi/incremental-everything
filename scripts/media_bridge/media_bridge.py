@@ -7,7 +7,7 @@ Why: since RemNote 1.29 the desktop window runs sandboxed (webSecurity on), so a
 image written into a rem as `![](file:///…)` — e.g. by the RemNote MCP — is never
 uploaded and renders as "Unable to find this image". RemNote still uploads
 http(s) images (its main process fetches them), but only when something asks it to.
-That something is the Incremental Everything plugin (src/lib/media_bridge.ts):
+That something is the Incremental Everything plugin (src/lib/bridge/media_bridge.ts):
 
   1. `media_bridge.py put fig.png`  copies the file into the bridge store and prints
      an http://127.0.0.1:3460/files/… URL, served by this helper.
@@ -18,7 +18,7 @@ That something is the Incremental Everything plugin (src/lib/media_bridge.ts):
      a stored %LOCAL_FILE% copy and the rem no longer depends on this helper.
 
 The same job channel carries the operations the RemNote MCP cannot do, each run by the
-plugin with its own code (src/lib/media_bridge_ops.ts):
+plugin with its own code (src/lib/bridge/media_bridge_ops.ts):
 
   move <rem>[,<rem>…] <parent> [first|last|N|before:<id>|after:<id>]
   tag <rem>[,<rem>…] <tag rem id>   adds a tag (works on PDF rems, which the MCP's tag_rems refuses)
@@ -63,16 +63,25 @@ Endpoints (127.0.0.1:3460, CORS open, for the plugin iframe):
                                (available = its keys are set, voices, note, estimate), the
                                suggested one, and for the planned engine: voices, calls,
                                characters, estSeconds, estCostUsd. No API call.
-  POST /tts {script, engine?, voice?, remId?, subject?, purpose?} → {taskId}; purpose
+  POST /tts {script, engine?, voice?, remId?, subject?, purpose?, batch?, source?} → {taskId}; source (the note's
+                               outline) goes into the mp3's join map, for a later update of an Adapted script; purpose
                                "pronunciation" keeps the copy in tts.py's pronunciationHome   (plugin → helper: the
-                               "Read aloud" command; runs tts.py: Gemini or Azure TTS, mp3)
-  POST /tts/write {mode: adapted|summary, source, lang, title?, targetWords?, instructions?, simplifyLongFormulas?}
+                               "Read aloud" command; runs tts.py: Gemini or Azure TTS, mp3). batch: true (engine
+                               gemini) goes through the Gemini API's Batch Mode: half price, minutes to hours; such a
+                               task is kept on disk (<home>/tts-batch/<id>) and resumed when the helper restarts
+  POST /tts/write {mode: adapted|summary, source, lang, title?, targetWords?, instructions?, simplifyLongFormulas?,
+                   updateFrom?: {script, source?}} (adapted: revise the script an existing audio says, /tts/update)
                                → {taskId}: an LLM writes the spoken script from the plugin's
                                outline (spoken_script.py: Antigravity for adapted, then `claude -p`, then the Anthropic API);
                                result {script, errors, via, model, costUsd, fallbackReason?}
   POST /tts/play {url}         plays one of the helper's served audio files on this computer
                                (ffplay, or afplay on macOS): "Add pronunciation" when RemNote
                                refuses to autoplay in the plugin
+  POST /tts/update/plan {url, kbId?, script, engine?}  what updating the audio RemNote stores at `url` (a
+                               Read aloud mp3 with its join map) to `script` would do: the old calls kept, the lines
+                               spoken anew, their cost and the whole script's; oldScript, oldSource. No API call.
+  POST /tts/update {url, kbId?, script, engine?, remId?, subject?, source?} → {taskId}: that update made (tts.update);
+                               result as /tts's, plus keptCalls, spokenCalls
   GET  /tts/<id>               {status: running|done, stage, result?}; result.url serves the
                                mp3 for the `audio` op; a copy is kept in tts.py's audioHome
   GET  /next?wait=25&v=2       plugin long-poll → {id, op, remIds, …} or 204. A plugin
@@ -106,7 +115,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = 21  # 21: create (bulk rems with Quote/Extra Card Detail/tags, placed), 3: /upscale, 4: /clipboard, 5: pin, pin-quote, card, 6: tag, 7: audio, 8: /tts, 9: /tts/plan lists engines, 10: /tts/write, ElevenLabs, 11: /tts/play, 12: /tts purpose, 13: POST /files, restore-audio, 14: notice, 15: set-text, remove, 16: heading, 17: portal, 18: ask + /answers, outline, 19: strip-priority, card --practice, 20: /tts/write simplifyLongFormulas
+VERSION = 30  # 30: /tts/update/plan, /tts/update (an audio made current: its unchanged calls kept, the rest spoken anew), /tts source (the note's outline, kept in the join map), 29: every mp3 tts.py makes carries its join map (tts.JOIN_TAG; tts.py joins), 28: notice --items (boxes of lines; notice needs helper 14 only, the helper passes the fields on), 27: /tts batch (Gemini API Batch Mode, resumed across restarts), 26: figure-rem (the figure Rems of corpus figures, jobs only; plugin 18), 25: create items take powerups (codes); card-rate works (plugin 17), 24: card-rate (a rating on one card, jobs only), 23: simplifyLongFormulas also says long tables by what they give, 22: open-rem, open-pdf, priority-get, priority-set (jobs only, POST /jobs), 21: create (bulk rems with Quote/Extra Card Detail/tags, placed), 3: /upscale, 4: /clipboard, 5: pin, pin-quote, card, 6: tag, 7: audio, 8: /tts, 9: /tts/plan lists engines, 10: /tts/write, ElevenLabs, 11: /tts/play, 12: /tts purpose, 13: POST /files, restore-audio, 14: notice, 15: set-text, remove, 16: heading, 17: portal, 18: ask + /answers, outline, 19: strip-priority, card --practice, 20: /tts/write simplifyLongFormulas
 # The jobs a plugin build understands, by the protocol version it polls with.
 OPS_BY_PLUGIN_VERSION = {
     1: {"localize"},
@@ -133,9 +142,21 @@ OPS_BY_PLUGIN_VERSION = {
     14: {"localize", "move", "tag", "untag", "get-image", "incrementalize", "pin", "pin-quote", "card", "audio",
          "restore-audio", "notice", "set-text", "remove", "heading", "portal", "ask", "outline", "strip-priority",
          "create"},
+    15: {"localize", "move", "tag", "untag", "get-image", "incrementalize", "pin", "pin-quote", "card", "audio",
+         "restore-audio", "notice", "set-text", "remove", "heading", "portal", "ask", "outline", "strip-priority",
+         "create", "open-rem", "open-pdf", "priority-get", "priority-set"},
+    16: {"localize", "move", "tag", "untag", "get-image", "incrementalize", "pin", "pin-quote", "card", "audio",
+         "restore-audio", "notice", "set-text", "remove", "heading", "portal", "ask", "outline", "strip-priority",
+         "create", "open-rem", "open-pdf", "priority-get", "priority-set", "card-rate"},
+    17: {"localize", "move", "tag", "untag", "get-image", "incrementalize", "pin", "pin-quote", "card", "audio",
+         "restore-audio", "notice", "set-text", "remove", "heading", "portal", "ask", "outline", "strip-priority",
+         "create", "open-rem", "open-pdf", "priority-get", "priority-set", "card-rate"},
+    18: {"localize", "move", "tag", "untag", "get-image", "incrementalize", "pin", "pin-quote", "card", "audio",
+         "restore-audio", "notice", "set-text", "remove", "heading", "portal", "ask", "outline", "strip-priority",
+         "create", "open-rem", "open-pdf", "priority-get", "priority-set", "card-rate", "figure-rem"},
 }
 # Jobs that may name no rem at all.
-OPS_WITHOUT_REMS = {"notice", "ask"}
+OPS_WITHOUT_REMS = {"notice", "ask", "figure-rem"}
 KNOWN_OPS = OPS_BY_PLUGIN_VERSION[max(OPS_BY_PLUGIN_VERSION)]
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("REMNOTE_MEDIA_BRIDGE_PORT", "3460"))
@@ -144,6 +165,8 @@ HOME = Path(os.environ.get("REMNOTE_MEDIA_BRIDGE_HOME", Path.home() / ".remnote-
 STORE = HOME / "files"
 LOG_FILE = HOME / "bridge.log"
 OUT_DIR = HOME / "out"
+TTS_BATCH_DIR = HOME / "tts-batch"   # batch Read aloud tasks: task.json + tts.py's state and takes
+TTS_BATCH_KEEP_S = 7 * 24 * 3600     # a finished one is kept this long, so a RemNote that was closed still gets it
 REMNOTE_DATA = Path(os.environ.get("REMNOTE_DATA_DIR", Path.home() / "remnote"))
 MAX_AGE_S = 30 * 24 * 3600
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024
@@ -271,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
             task = _tts_tasks.get(url.path[len("/tts/"):])
             if not task:
                 return self._json(404, {"error": "no such task (helper restarted?)"})
-            out = {k: task.get(k) for k in ("id", "remId", "status", "stage", "result")}
+            out = {k: task.get(k) for k in ("id", "remId", "status", "stage", "result", "batch")}
             out["elapsed"] = round(time.time() - task["createdAt"])
             return self._json(200, out)
         if url.path.startswith("/jobs/"):
@@ -400,10 +423,38 @@ class Handler(BaseHTTPRequestHandler):
                 "title": str(body.get("title") or ""), "targetWords": target,
                 "instructions": str(body.get("instructions") or ""),
                 "simplifyLongFormulas": body.get("simplifyLongFormulas") is True,
+                "updateFrom": ({"script": body["updateFrom"].get("script") or "",
+                                "source": body["updateFrom"].get("source")}
+                               if mode == "adapted" and isinstance(body.get("updateFrom"), dict) else None),
                 "status": "running", "stage": "starting", "result": None, "createdAt": time.time(),
             }
             _tts_tasks[task["id"]] = task
             threading.Thread(target=_run_write, args=(task,), daemon=True).start()
+            return self._json(200, {"taskId": task["id"]})
+        if url.path in ("/tts/update", "/tts/update/plan"):
+            script = body.get("script")
+            if not isinstance(script, str) or (url.path == "/tts/update" and not script.strip()):
+                return self._json(400, {"error": "script required"})
+            try:
+                tts = _tts_module()
+                old = _old_audio(str(body.get("url") or ""), body.get("kbId"))
+            except (ValueError, FileNotFoundError, OSError, urllib.error.URLError) as err:
+                return self._json(400, {"error": f"the old audio could not be read: {err}"})
+            except Exception as err:
+                return self._json(500, {"error": f"tts.py did not load: {err}"})
+            engine = body.get("engine") or None
+            if engine not in (None, "auto", *tts.ENGINES):
+                return self._json(400, {"error": f"unknown engine {engine!r}"})
+            if url.path == "/tts/update/plan":
+                return self._json(200, tts.update_plan(old, script, engine))
+            task = {
+                "id": uuid.uuid4().hex[:12], "remId": str(body.get("remId") or ""), "script": script,
+                "engine": engine, "voice": None, "subject": body.get("subject") or "", "purpose": "read-aloud",
+                "update": str(old), "source": body.get("source") if isinstance(body.get("source"), str) else None,
+                "batch": False, "status": "running", "stage": "starting", "result": None, "createdAt": time.time(),
+            }
+            _tts_tasks[task["id"]] = task
+            threading.Thread(target=_run_tts, args=(task,), daemon=True).start()
             return self._json(200, {"taskId": task["id"]})
         if url.path in ("/tts", "/tts/plan"):
             script = body.get("script")
@@ -418,13 +469,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": f"unknown engine {engine!r}"})
             if url.path == "/tts/plan":
                 return self._json(200, tts.plan(script, engine, body.get("voice")))
+            batch = body.get("batch") is True
+            if batch and engine not in tts.BATCH_ENGINES:
+                return self._json(400, {"error": f"Batch Mode is for {', '.join(tts.BATCH_ENGINES)} only, not {engine!r}"})
             task = {
                 "id": uuid.uuid4().hex[:12], "remId": str(body.get("remId") or ""), "script": script,
                 "engine": engine, "voice": body.get("voice") or None, "subject": body.get("subject") or "",
                 "purpose": "pronunciation" if body.get("purpose") == "pronunciation" else "read-aloud",
-                "status": "running", "stage": "starting", "result": None, "createdAt": time.time(),
+                "batch": batch, "status": "running", "stage": "starting", "result": None, "createdAt": time.time(),
+                "source": body.get("source") if isinstance(body.get("source"), str) else None,
             }
             _tts_tasks[task["id"]] = task
+            if batch:
+                _save_batch_task(task)
             threading.Thread(target=_run_tts, args=(task,), daemon=True).start()
             return self._json(200, {"taskId": task["id"]})
         if url.path == "/clipboard":
@@ -567,7 +624,8 @@ def _run_write(task: dict) -> None:
         res = spoken.write(task["mode"], task["source"], task["lang"], task["title"],
                            task["targetWords"], task["instructions"],
                            simplify_long_formulas=task["simplifyLongFormulas"],
-                           progress=lambda msg: task.__setitem__("stage", msg))
+                           progress=lambda msg: task.__setitem__("stage", msg),
+                           update_from=task.get("updateFrom"))
         task["result"] = {"ok": True, **res}
     except Exception as err:  # reported to the plugin, which shows it
         task["result"] = {"ok": False, "message": str(err)}
@@ -580,18 +638,80 @@ def _run_write(task: dict) -> None:
               file=sys.stderr, flush=True)
 
 
+def _save_batch_task(task: dict) -> None:
+    d = TTS_BATCH_DIR / task["id"]
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / "task.tmp"
+    tmp.write_text(json.dumps(task, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(d / "task.json")
+
+
+def _resume_batch_tasks() -> None:
+    """Batch Read aloud tasks kept on disk: the finished ones answer GET /tts/<id> again (RemNote may have been
+    closed when they ended), the running ones go on where they were; old finished ones are dropped."""
+    if not TTS_BATCH_DIR.is_dir():
+        return
+    for f in sorted(TTS_BATCH_DIR.glob("*/task.json")):
+        try:
+            task = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if task.get("status") == "done":
+            if time.time() - (task.get("finishedAt") or task["createdAt"]) > TTS_BATCH_KEEP_S:
+                shutil.rmtree(f.parent, ignore_errors=True)
+                continue
+            _tts_tasks[task["id"]] = task
+            continue
+        task["stage"] = "resuming after a restart of the helper"
+        _tts_tasks[task["id"]] = task
+        threading.Thread(target=_run_tts, args=(task,), daemon=True).start()
+        print(f"{time.strftime('%H:%M:%S')} tts {task['id']} {task.get('remId')}: batch resumed",
+              file=sys.stderr, flush=True)
+
+
+OLD_AUDIO_DIR = OUT_DIR / "tts-update"
+OLD_AUDIO_KEEP = 12   # the old audios last fetched for an update (the popup's plan asks again as the script changes)
+
+
+def _old_audio(url: str, kb_id: str | None) -> Path:
+    """The audio RemNote stores at `url`, kept on this computer for the updates that ask for it."""
+    OLD_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    f = OLD_AUDIO_DIR / (hashlib.sha1(url.encode()).hexdigest()[:20] + ".mp3")
+    if not f.is_file():
+        data = _fetch_stored(url, kb_id)
+        tmp = f.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.replace(f)
+        for old in sorted(OLD_AUDIO_DIR.glob("*.mp3"), key=lambda x: x.stat().st_mtime)[:-OLD_AUDIO_KEEP]:
+            old.unlink(missing_ok=True)
+    f.touch()
+    return f
+
+
 def _run_tts(task: dict) -> None:
     tid = task["id"]
     try:
         tts = _tts_module()
         pron = task.get("purpose") == "pronunciation"
-        lock = _pron_lock if pron else _tts_lock
-        task["stage"] = (f"waiting for another {'pronunciation' if pron else 'audio'}"
-                         if lock.locked() else "starting")
-        with lock:
-            out = OUT_DIR / f"tts-{tid}.mp3"
-            res = tts.synthesize(task["script"], out, task["engine"], task["voice"],
+        out = OUT_DIR / f"tts-{tid}.mp3"
+        extra = {"source": task["source"]} if task.get("source") else None
+        if task.get("update"):
+            task["stage"] = "waiting for another audio" if _tts_lock.locked() else "starting"
+            with _tts_lock:
+                res = tts.update(Path(task["update"]), task["script"], out, task["engine"], extra=extra,
                                  progress=lambda msg: task.__setitem__("stage", msg))
+        elif task.get("batch"):
+            # no lock: a batch makes no calls of its own while Google works (a piece with no take is made call by
+            # call at the end; a 429 is waited out in tts._post)
+            res = tts.synthesize_batch(task["script"], out, TTS_BATCH_DIR / tid / "work", task["voice"],
+                                       progress=lambda msg: task.__setitem__("stage", msg), extra=extra)
+        else:
+            lock = _pron_lock if pron else _tts_lock
+            task["stage"] = (f"waiting for another {'pronunciation' if pron else 'audio'}"
+                             if lock.locked() else "starting")
+            with lock:
+                res = tts.synthesize(task["script"], out, task["engine"], task["voice"],
+                                     progress=lambda msg: task.__setitem__("stage", msg), extra=extra)
         task["stage"] = "saving"
         subject = task["subject"] or res.get("title") or "audio"
         folder = tts.pronunciation_home() if task.get("purpose") == "pronunciation" else None
@@ -606,6 +726,10 @@ def _run_tts(task: dict) -> None:
     finally:
         task["status"] = "done"
         task["stage"] = "done"
+        if task.get("batch"):
+            task["finishedAt"] = time.time()
+            shutil.rmtree(TTS_BATCH_DIR / tid / "work", ignore_errors=True)
+            _save_batch_task(task)
         r = task["result"] or {}
         print(f"{time.strftime('%H:%M:%S')} tts {tid} {task['remId']}: "
               f"{'ok ' + str(r.get('seconds')) + ' s ' + str(r.get('voice')) if r.get('ok') else r.get('message')}",
@@ -622,6 +746,7 @@ def _prune_store() -> None:
 def serve() -> None:
     STORE.mkdir(parents=True, exist_ok=True)
     _prune_store()
+    _resume_batch_tasks()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     httpd.daemon_threads = True
     print(f"RemNote media bridge v{VERSION} on {BASE}, store {STORE}", file=sys.stderr, flush=True)
@@ -958,17 +1083,19 @@ def outline(path: str, chunk: int, timeout: float, dry_run: bool) -> None:
 # Inline markdown → RemNote rich text, for `create`. Handles what the quote/explanation
 # rems use: ***bold italic***, **bold**, *italic* / _italic_, `code`, \(inline LaTeX\),
 # ![](image url) and [[label]](/doc/ID) / [label](/doc/ID) rem references. Anything else
-# stays literal text. A trailing " #[[Extra Card Detail]]" is NOT parsed here: use "ecd".
+# stays literal text. A backslash before * _ or ` makes that character plain text (\*not italic\*).
+# A trailing " #[[Extra Card Detail]]" is NOT parsed here: use "ecd".
 _MD_TOKEN = re.compile(
     r"\\\((?P<tex>.+?)\\\)"
+    r"|\\(?P<esc>[*_`])"
     r"|!\[[^\]]*\]\((?P<img>[^)\s]+)\)"
     r"|\[\[(?P<rlab>[^\]]*)\]\]\(/doc/(?P<rid>[A-Za-z0-9]+)\)"
     r"|\[(?P<rlab2>[^\]]*)\]\(/doc/(?P<rid2>[A-Za-z0-9]+)\)"
     r"|`(?P<code>[^`]+)`"
-    r"|\*\*\*(?P<bi>.+?)\*\*\*"
-    r"|\*\*(?P<b>.+?)\*\*"
-    r"|(?<![\w*])\*(?P<i>[^*\s](?:[^*]*[^*\s])?)\*(?![\w*])"
-    r"|(?<![\w_])_(?P<i2>[^_\s](?:[^_]*[^_\s])?)_(?![\w_])"
+    r"|\*\*\*(?P<bi>.+?)(?<!\\)\*\*\*"
+    r"|\*\*(?P<b>.+?)(?<!\\)\*\*"
+    r"|(?<![\w*])\*(?P<i>[^*\s](?:[^*]*[^*\s\\])?)\*(?![\w*])"
+    r"|(?<![\w_])_(?P<i2>[^_\s](?:[^_]*[^_\s\\])?)_(?![\w_])"
 )
 
 
@@ -993,6 +1120,8 @@ def md_to_rich(md: str, fmt: dict | None = None) -> list:
         g = m.groupdict()
         if g["tex"] is not None:
             out.append({"i": "x", "text": g["tex"]})
+        elif g["esc"] is not None:
+            text(g["esc"], fmt)
         elif g["img"] is not None:
             out.append({"i": "i", "url": g["img"]})
         elif g["rid"] or g["rid2"]:
@@ -1066,21 +1195,26 @@ def remove(path: str, chunk: int, timeout: float) -> None:
                  lambda part: (part, {"expect": {i: expect[i] for i in part}}))
 
 
-def notice(title: str, message: str, detail: str | None, rem: str | None, tone: str, wait: float) -> None:
+def _items(value: str) -> list:
+    """--items: a JSON list [{title, lines: [..]}], inline or in a file."""
+    return json.loads(value if value.lstrip().startswith("[") else Path(value).read_text())
+
+
+def notice(title: str, message: str, detail: str | None, rem: str | None, tone: str, wait: float,
+           items: str | None = None) -> None:
     """Show a notice in RemNote (the plugin's floating card, with Open Rem when a rem is given).
 
     Never fails the caller: when RemNote is closed or the plugin has not polled yet, the
     job stays queued in the helper and shows as soon as a RemNote window polls.
     """
-    h = ensure_running()
-    if h.get("version", 1) < VERSION:
-        sys.exit(
-            f"the running helper is an older version ({h.get('version')}); restart it so it knows 'notice': "
-            f"`{Path(__file__).name} stop` (or `launchctl kickstart -k gui/$(id -u)/com.incrementalremnote.media-bridge`)"
-        )
+    # only the helper that knows the op: one started before a later script version still shows the card (it
+    # passes the fields on, --items too); asking for the script's own version blocked every notice until a restart
+    _need_version("notice", 14)
     args = {"title": title, "message": message, "tone": tone}
     if detail:
         args["detail"] = detail
+    if items:
+        args["items"] = _items(items)      # one box per entry, each line on its own (detail runs its lines together)
     job_id = _request("POST", "/jobs", {"op": "notice", "remIds": [rem] if rem else [], **args})["jobId"]
     deadline = time.time() + wait
     while time.time() < deadline:
@@ -1118,7 +1252,7 @@ def ask(title: str, message: str, detail: str | None, items_file: str | None, re
     if detail:
         args["detail"] = detail
     if items_file:
-        args["items"] = json.loads(Path(items_file).read_text())
+        args["items"] = _items(items_file)
     job_id = _request("POST", "/jobs", {"op": "ask", "remIds": [rem] if rem else [], **args})["jobId"]
     deadline = time.time() + wait
     status = "queued"
@@ -1351,6 +1485,7 @@ def main() -> None:
     p_no.add_argument("--title", required=True)
     p_no.add_argument("--message", default="", help="one or two lines under the title")
     p_no.add_argument("--detail", help="smaller text under the message")
+    p_no.add_argument("--items", help="JSON [{title, lines: [..]}], inline or a file: boxes of lines under the message")
     p_no.add_argument("--rem", help="rem id the Open Rem button opens")
     p_no.add_argument("--tone", choices=["success", "info", "error"], default="success")
     p_no.add_argument("--wait", type=float, default=10,
@@ -1423,7 +1558,7 @@ def main() -> None:
     elif a.cmd == "remove":
         remove(a.expect, max(1, a.chunk), a.timeout)
     elif a.cmd == "notice":
-        notice(a.title, a.message, a.detail, a.rem, a.tone, a.wait)
+        notice(a.title, a.message, a.detail, a.rem, a.tone, a.wait, a.items)
     elif a.cmd == "outline":
         outline(a.plan, max(1, a.chunk), a.timeout, a.dry_run)
     elif a.cmd == "create":

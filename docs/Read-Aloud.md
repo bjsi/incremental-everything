@@ -20,6 +20,22 @@ The audio is added as the **first child** of the read Rem, captioned `🔊 Audio
 
 An audio Rem and everything under it is never read again, so running Read aloud twice on a document does not read its previous audio or summary.
 
+### Updating an audio after the note changed { #update }
+
+When the read Rem already has its Read aloud audio (a `🔊 Audio` / `🔊 Áudio` Rem among its first children), the popup offers **Update the audio under this Rem**, ticked by default. Generate (now labelled **Update audio**) then keeps every part of the old recording whose lines the script still says word for word, and speaks anew only the lines that changed or are new. The line under the checkbox says what it keeps, what it speaks and what that costs, next to the cost of speaking it all again:
+
+> **Update the audio under this Rem**: keeps 12 of its 14 parts (4 min 10 s), speaks 3 anew (3 lines) in its voice (Kore) · ~US$0.004, instead of ~US$0.07 for all of it
+
+- **Same voice, same engine.** The new lines are spoken with the voice and engine of the old audio, so the joins are not heard. The cuts are exact: each part ends where a call of the old recording ended (its [join map](#join-map)).
+- **Same Rem.** The new file replaces the old one in the same audio Rem, so its caption, tags, flashcards and children stay. The new file is stored in RemNote first; if that fails, the old audio is left as it was and the updated one is added as a new Rem above it. The old file stays in RemNote's storage, unreferenced.
+- **Made now**, not in batch: an update speaks a few lines, so Batch would save little and take long.
+- **Literal**: the script is built from the note as always. Lines of unchanged Rems come out the same, so their audio is kept.
+- **Adapted**: an AI script written anew would word every line a little differently, and nothing could be kept. Press **Update the script with AI** instead: the AI gets the script the audio says and what changed in the note since, and changes only the lines those changes need. The line next to the buttons says how many of the old lines it kept word for word. Edit the result freely before you update.
+- **Summary** audio is not updated: Generate makes a new one.
+- Untick the box to generate a new audio instead, as before. It goes above the old one, which you can then delete.
+
+Only audio made with helper version 29 or later carries the map an update needs. For an older audio the popup says so, and Generate adds a new one. Updating needs helper version 30.
+
 ### Modes { #modes }
 
 | Mode | What is spoken | AI |
@@ -30,9 +46,14 @@ An audio Rem and everything under it is never read again, so running Read aloud 
 
 In **Adapted** and **Summary**, press **Write the script with AI** (`⌘↵`), read the result, edit it if you like, then **Generate**. Formulas are read the way a teacher reads them: subscripts as “V sub A” in English and “V índice A” in Portuguese.
 
-### Long formulas { #long-formulas }
+### Long formulas and tables { #long-formulas }
 
-Adapted reads every formula in full. Tick **Simplify formulas too long to follow by ear** (Adapted only) and a formula with an integral, a sum, nested fractions or more than about a dozen symbols is said by what it computes and depends on instead: *the yaw moment comes out proportional to L squared, times a function of a, times the cosine of omega sub e t*, rather than every limit, `dx` and fraction. Short formulas (*F = m a*) are still read in full, and nothing is added that the note does not say. The checkbox is kept with the note's draft, and it needs the media-bridge helper at version 20 or later.
+**Simplify formulas and tables too long to follow by ear** (Adapted only) is ticked by default. Untick it to have every formula and table read in full. While it is ticked:
+
+- a formula with an integral, a sum, nested fractions or more than about a dozen symbols is said by what it computes and depends on: *the yaw moment comes out proportional to L squared, times a function of a, times the cosine of omega sub e t*, rather than every limit, `dx` and fraction. Short formulas (*F = m a*) are still read in full;
+- a table with more than about four rows of values, or more than about twelve numbers, is said by what it lists against what (ranges and units), the pattern the note gives or the values plainly show, at most three anchor values, and *the other values are in the table*. A short table, and a table of conditions (each row a value and when it applies, up to about ten rows), are still read, row by row as sentences.
+
+Nothing is added that the note does not say. The checkbox, ticked or not, is kept with the note's draft, and it needs the media-bridge helper at version 23 or later (20 to 22 simplify formulas only).
 
 With **Also insert the summary text under the audio** (on by default), a Summary's text is also added under its audio Rem, headed *Summary of this document, written by AI*, with one Rem per line and the foreign terms in italics.
 
@@ -83,10 +104,10 @@ The popup lists every engine with its own estimate, and greys out those whose ke
 
 | Engine | Key(s) in the helper's `.env` | Notes |
 |---|---|---|
-| **Gemini TTS (Google Cloud)** | `GOOGLE_CLOUD_API_KEY` (optional `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`) | Gemini 3.8 Flash TTS through Vertex AI, billed to a Google Cloud billing account (and its credits). Suggested first when set. Each call gets its locale (`pt-BR` or `en-US`), as through the Gemini API. |
-| **Gemini TTS** | `GEMINI_API_KEY` | The same model through the Gemini API ([Google AI Studio](https://aistudio.google.com/apikey) key). |
+| **Gemini TTS** | `GEMINI_API_KEY` | Gemini 3.8 Flash TTS through the Gemini API ([Google AI Studio](https://aistudio.google.com/apikey) key). Suggested first, and the only engine with [Batch](#batch) (half price), ticked by default. |
+| **Gemini TTS (Google Cloud)** | `GOOGLE_CLOUD_API_KEY` (optional `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`) | The same model through Vertex AI, billed to a Google Cloud billing account (and its credits). Suggested only when `GEMINI_API_KEY` is not set. Each call gets its locale (`pt-BR` or `en-US`), as through the Gemini API. No Batch: Vertex AI's batch prediction has no TTS model. |
 | **Azure multilingual** | `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Voice `en-US-AndrewMultilingualNeural`. The only engine that switches language **inside a sentence**. Suggested for scripts with 3 or more Portuguese terms marked inside English lines when **Gemini + Azure** is not available. English terms in Portuguese lines do not count: Gemini reads them well, while Portuguese words in an English sentence come out Spanish or English. |
-| **Gemini + Azure (mixed)** | `GOOGLE_CLOUD_API_KEY` (or `GEMINI_API_KEY`) and the Azure keys | Azure reads only the English lines with Portuguese terms; Gemini reads the rest. Suggested for scripts with 3 or more Portuguese terms in English lines. See [below](#mixed). |
+| **Gemini + Azure (mixed)** | `GEMINI_API_KEY` (or `GOOGLE_CLOUD_API_KEY`) and the Azure keys | Azure reads only the English lines with Portuguese terms; Gemini reads the rest. Suggested for scripts with 3 or more Portuguese terms in English lines. See [below](#mixed). |
 | **ElevenLabs** | `ELEVENLABS_API_KEY` | Your account's voices, by first name. Suggested only when no other engine has a key. |
 
 Gemini and ElevenLabs speak one language per call: a marked foreign term is read in its line's language, and the popup says so when the script has any.
@@ -96,15 +117,24 @@ Gemini and ElevenLabs speak one language per call: a marked foreign term is read
 A long note often has only a few English lines with Portuguese words in them: a *Parallels in the bibliography* section naming *A manobrabilidade do navio no século 21*, a term like *calado aéreo*. Gemini would read those words in Spanish or English, and Azure would read the whole note in its own voice. **Gemini + Azure** splits the script line by line:
 
 - an English line with a Portuguese term marked in it goes to **Azure**, which switches language mid-sentence;
-- every other line, Portuguese quotes and English lines alike, goes to **Gemini** (on Google Cloud when its key is set), in the voice you pick.
+- every other line, Portuguese quotes and English lines alike, goes to **Gemini** (through the Gemini API, or on Google Cloud when only that key is set), in the voice you pick.
 
 So the note keeps the Gemini voice and only those lines change to Andrew; the popup says how many (*3 English lines with Portuguese terms read by Azure (Andrew), the rest by Gemini: two voices*). The estimate prices each part at its own engine's rate, Gemini's lines are [checked](#checked) as usual, and the audio's caption names both voices (*Charon + Andrew*). It is suggested instead of Azure whenever both keys are set; `mixedAzureTerms` in [`tts.json`](#options) sets how many Portuguese terms a line needs to go to Azure (default 1).
+
+### Batch: half price, but slower { #batch }
+
+With **Gemini TTS** picked, a **Batch (half price, slower)** checkbox sits beside it, ticked by default. Generate then sends the script through the Gemini API's [Batch Mode](https://ai.google.dev/gemini-api/docs/batch-mode): the same model and voices at half the price, but Google answers when it can, usually within minutes, sometimes hours (its target is 24 h). The popup closes, a notice says the script went to Google, and another says when the audio is in, as the first child of the Rem. Untick Batch to have the audio now, at the full price; the choice is remembered on the device. The estimate shows the batch price while it is ticked.
+
+The wait survives restarts: the helper keeps the task on disk (`~/.remnote-media-bridge/tts-batch/`) and picks it up again when it starts, and RemNote picks up the jobs it was waiting for when it reloads (on the same device). Keep the helper running until the audio comes in; a finished task is kept a week, so a RemNote that was closed still gets it.
+
+The script is cut into shorter calls than call by call (400 characters, as Gemini skips more of a long one), and every take is [checked](#checked) as usual. A take that fails gets one more batch round, as two halves when it can be cut; after that the best take is used, its problem listed on the notice. Only a call with no take at all is made at once, at the full price (Azure reads one Gemini refuses each time). Batch needs helper version 27.
 
 Prices checked in November 2026 (the helper's `tts.py` holds them; check your provider's current prices):
 
 | Engine | Billing | A 5-minute Portuguese note |
 |---|---|---|
 | Gemini TTS (either way) | US$9 per million audio tokens, 25 per second of speech, until 31 Dec 2026; US$18 from 2027. Pauses are free. | ~US$0.07 (0.14 in 2027) |
+| Gemini TTS, Batch | Half: US$4.50 per million audio tokens until 31 Dec 2026, US$9 from 2027 (`geminiBatchUsdPerMTokens` overrides) | ~US$0.035 (0.07 in 2027) |
 | Azure | US$15 per million characters, **including the SSML markup** (the helper keeps it short) | ~US$0.09 |
 | ElevenLabs | Credits from your monthly plan; the estimate assumes ~US$0.20 per 1,000 characters | ~US$0.80 |
 
@@ -116,9 +146,22 @@ Gemini TTS is a generative model, and now and then it does not just read: it goe
 
 - sends Gemini **short calls** (about 600 characters), and never two copies of the same passage in one call;
 - **transcribes each call** on your Mac with a local [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`brew install whisper-cpp`, and the speech model that [Incremental Video](Incremental-Video.md#setup) transcripts use, in `~/.incremental-remnote/ai-ocr/whisper/`), and compares it with the script, numbers (written in digits or in words, in English or Portuguese) and British or American spellings counted as the same;
-- **makes the call again**, up to 3 times, when 5 or more words in a row are added or missing, or about 15 % of the words in all, and keeps the best take. What still does not match is reported.
+- **makes the call once more** (two takes in all) only for what spoils listening: 10 or more words in a row added (text of its own, a loop), 15 or more in a row missing (a whole sentence dropped), about a quarter of the words added or missing in all, or a length far off the text's. A misheard name or a lost word passes: every take is paid, a rejected one too. A take that fails is first transcribed a second time without whisper's voice-activity model, which sometimes drops a stretch the take did say, and the better of the two readings counts. The best take is kept;
+- **says so on the notice**: a call whose best take still had a problem, a call Gemini refused and Azure read instead, and re-takes that cost 10 % or more over one take per call. This holds for every audio and pronunciation, batch or not.
 
-Without whisper, only the length of each call is checked. A redone call is paid again, so a summary may cost a little more than estimated. Azure and ElevenLabs read the text as written and are not checked.
+Without whisper, only the length of each call is checked. A redone call is paid again, so an audio may cost a little more than estimated. Azure and ElevenLabs read the text as written and are not checked.
+
+### Each audio knows how it was made { #join-map }
+
+An audio is made in calls, each a few lines of the script, joined with a short silence between them. Since helper version 29, every mp3 carries a **join map** in its own tags. The map holds the script it says and, for each call, the script lines it says and where it starts and ends in the mp3. Because the map is inside the file, it travels with it into RemNote, into the copy in `audioHome`, and into any copy you make. Players ignore it.
+
+The map is what lets [an update](#update) speak anew only the lines a change touches and keep the rest of the recording. A boundary between two calls is a clean place to cut: no guessing, no word cut in half. Since version 30 the map also keeps the note's outline the script was written from, so **Update the script with AI** can show the AI exactly what changed in the note. A [corpus provider](Corpus-Provider.md)'s reader that uses this script for its book audio patches its audio the same way. Audio made before version 29 has no map. Editing an mp3 elsewhere (encoding it again) drops it.
+
+To see an audio's map:
+
+```bash
+python3 tts.py joins note.mp3
+```
 
 ## Reading rules { #reading-rules }
 
@@ -131,7 +174,7 @@ Without whisper, only the length of each call is checked. A redone call is paid 
 | Notices that an audio was made by AI (*Audio gerado por IA, apenas para introduzir a matéria.*, *AI-generated audio…*) | Skipped, when the notice ends its line and starts the Rem or follows a dash or colon. A Rem whose notice sits right above an audio is left out whole, title included (*PP 8A Como ventos e ondas fecham portos — Audio gerado por IA…*). A sentence that only talks about AI audio is still read. |
 | Tables | “Table omitted.” |
 | Formulas | Literal: “formula omitted”. Adapted and Summary: said in words. |
-| Portals | Their Rems, once. |
+| Portals | Their Rems, once. A Rem's expanded **References** (the Rems that link to it, which RemNote lists in a portal under it), search portals and embedded queues are skipped. |
 | A descriptor you start on | Its concept first (front only), then any descriptors in between, then the Rem and its children, as [Add pronunciation](#pronunciation-descriptors) reads one. The audio is still named after the Rem. |
 | Bold, italic, links, page numbers, emoji, arrows | Formatting dropped; `p. 12` is read “page 12”, `kN` “kilonewtons” (and the Portuguese equivalents). |
 | Italic words in the other language | Marked as foreign terms (for example `<en>fairway</en>` in a Portuguese line), so Azure pronounces them in their own language. Acronyms are never marked. |
@@ -195,6 +238,8 @@ The engine is `scripts/media_bridge/tts.py`, which also works on its own with a 
 ```bash
 python3 tts.py script.txt --plan                       # engines, estimate; no cost
 python3 tts.py script.txt --engine azure --out note.mp3
+python3 tts.py script.txt --batch work/ --out note.mp3  # Batch Mode; run again with work/ to resume
+python3 tts.py joins note.mp3                          # the audio's join map: its script, where each call sits
 python3 spoken_script.py outline.md --mode summary --lang pt --words 350
 ```
 

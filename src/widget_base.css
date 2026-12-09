@@ -1,0 +1,172 @@
+/*
+ * widget_base.css: the stylesheet of a widget that brings none of its own.
+ *
+ * Such a widget is laid out by RemNote's stylesheet, which the host links into every
+ * plugin frame. On desktop that works. On iOS RemNote's rules do not reach the frame,
+ * and the widget comes out unstyled: no flex rows, no padding, the browser's own
+ * buttons (findings/PLUGIN_BRIDGE_AND_SDK.md, "Theme variables in widget iframes").
+ *
+ * So the widget carries what RemNote gives its frame, and no more. In three files,
+ * which webpack.config.js puts ahead of every widget that does not import style.css:
+ *   - this one: RemNote's rules for plain elements (measured in RemNote 1.30.11, as
+ *     they end up after the cascade) and the plugin's own page rules;
+ *   - widget_base_utilities.css: RemNote's own definitions of the classes the plugin
+ *     uses (generated, scripts/widget_base/extract_remnote_utilities.js);
+ *   - rn_remnote_vars.css: RemNote's colour variables, should those not arrive either.
+ *
+ * What is NOT here is Tailwind's reset. RemNote keeps its reset to its own
+ * `.css-reset-children` subtrees, so in these widgets headings have always had the
+ * browser's margins, boxes are content-box and `border-2` draws nothing without a
+ * border style; they were adjusted by eye that way. Nor are RemNote's classes
+ * Tailwind's: `.text-sm` sets no line-height, for one. A widget written against
+ * Tailwind proper imports style.css, which has the reset and our own build.
+ *
+ * RemNote's links come after these files in the frame, so wherever its stylesheet
+ * does arrive, RemNote's rules still win and nothing changes.
+ */
+
+/* 1. RemNote's rules for plain elements */
+
+html,
+body {
+  height: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  font-size: 16px;
+  color: var(--rn-clr-content-primary);
+  background-color: var(--rn-clr-background-primary);
+}
+
+/* Native controls and scrollbars follow RemNote's theme, not the system's. */
+body.light {
+  color-scheme: light;
+}
+
+body.dark {
+  color-scheme: dark;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: inherit;
+  box-sizing: border-box;
+  cursor: pointer;
+  border: none;
+  outline: none;
+  margin: 0;
+  padding: 0;
+}
+
+input {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+input[type='text'] {
+  -webkit-appearance: textfield !important;
+  appearance: textfield !important;
+}
+
+input[type='checkbox'][disabled] {
+  cursor: not-allowed;
+}
+
+input[type='range'] {
+  --thumbSize: 16px;
+  --trackSize: 6px;
+  --thumbBg: #fff;
+  --trackBg: #f2f2f2;
+  --progressBg: #d3d4d8;
+  --webkitProgressPercent: 0%;
+  -webkit-appearance: none;
+  appearance: none;
+  height: var(--thumbSize);
+  background-color: transparent;
+  margin: 0;
+  padding: 0;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--thumbSize);
+  height: var(--thumbSize);
+  background-color: var(--thumbBg);
+  border-radius: calc(var(--thumbSize) / 2);
+  margin-top: calc((var(--thumbSize) - var(--trackSize)) / 2 * -1);
+  cursor: pointer;
+  border: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: var(--trackSize);
+  background-image: linear-gradient(
+    90deg,
+    var(--progressBg) var(--webkitProgressPercent),
+    var(--trackBg) var(--webkitProgressPercent)
+  );
+  border-radius: calc(var(--trackSize) / 2);
+}
+
+textarea {
+  font-family: serif;
+  font-size: 16px;
+}
+
+a {
+  color: var(--rn-clr-content-secondary);
+}
+
+:focus {
+  outline: 0;
+}
+
+::selection {
+  background-color: rgba(45, 170, 219, 0.3);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--rn-colors-gray-20);
+  border: 4px solid transparent;
+  border-radius: 999999px;
+  min-height: 50px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* 2. The plugin's page rules (style.css without its reset; they also arrive as App.css) */
+
+html {
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  -moz-tab-size: 4;
+  tab-size: 4;
+}
+
+body {
+  line-height: inherit;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu',
+    'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

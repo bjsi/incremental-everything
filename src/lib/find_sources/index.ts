@@ -58,9 +58,13 @@ import {
   itemLine,
   KIND_LABELS,
   KIND_ORDER,
+  NamedSynthesis,
+  nameSynthesis,
   NoteBook,
   noteMatchScore,
   sentenceAround,
+  SYNTHESIS_LABELS,
+  synthesisTable,
 } from './interference';
 import { groupOf, OutlineNode, pinTarget, Statement, StatementMember, statementsInOutline } from './outline';
 
@@ -98,7 +102,30 @@ export interface FoundPassage {
   why: string;
   role: PassageRole;
   diverges?: boolean;
+  /** `in`, `section-out` or `book-out`; anything but `in` gets "fora do edital". */
+  syllabus?: string | null;
+  /** The same from older providers: `sim`, `secao-fora`, `obra-fora`. */
   edital?: string | null;
+  /**
+   * The same passage in the other edition of a work in two editions (a translation and its
+   * original, linked in the provider). Its presence is what counts here: the quote is then
+   * written with the other edition's own words beneath it (twinOf), asked from the provider
+   * for the words finally quoted.
+   */
+  twin?: { book?: { id?: string; cite?: string }; pair?: string; context?: string } | null;
+}
+
+/** What the provider's `twin-quote` answers for one quote. */
+interface TwinAnswer {
+  book: FoundPassage['book'];
+  page?: number | null;
+  section?: string | null;
+  sectionNumber?: string | null;
+  quote: string;
+  excerpts: string[];
+  syllabus?: string | null;
+  /** The twin is the edition to put first (the Bibliography's). */
+  primary?: boolean;
 }
 
 // --- what the job carries -------------------------------------------------------------
@@ -110,8 +137,9 @@ export interface FindSourcesItem {
   texts: string[];
   ancestors: string[];
   /**
-   * A descriptor's concept and the descriptors above it ("Rebocadores com tubulão"), which
-   * the note means nothing without: searched with it, and given to Claude as its CONTEXT.
+   * What the note is about (surroundings.ts): a descriptor's concept and the descriptors above
+   * it ("Rebocadores com tubulão"), or the heading a Rem sits under. Searched with the note,
+   * and given to Claude as its CONTEXT.
    */
   context?: string;
   /** Ask Your Sources / Check Statement: the Rems above (noteSurroundings), for Claude only. */
@@ -178,7 +206,7 @@ export interface ReviewRem {
   members?: StatementMember[];
   /** Ask Your Sources: the answer to the Rem's question or topic. */
   answer?: SourcesAnswer;
-  /** A descriptor's concept (FindSourcesItem.context), shown above the review. */
+  /** What the note is about (FindSourcesItem.context), shown above the review. */
   context?: string;
   /** The Rems above the note sent to Claude (FindSourcesItem.outline), shown above the review. */
   outline?: string;
@@ -198,6 +226,8 @@ export interface ReviewRem {
   interferenceError?: string;
   /** Find Interference: the book the note's own statement comes from (named on a card that contrasts books). */
   interferenceNoteBook?: NoteBook;
+  /** Find Interference: Claude's wrap-up of the list (the gist, and who says what), shown and written first. */
+  interferenceSynthesis?: NamedSynthesis;
 }
 
 export interface FindSourcesReview {
@@ -231,6 +261,8 @@ export interface FindSourcesWrite {
     interference?: boolean;
     /** Find Interference: the note's own book, for its discrimination cards. */
     noteBook?: NoteBook;
+    /** Find Interference: the synthesis written above the items. */
+    synthesis?: NamedSynthesis;
   }[];
 }
 
@@ -253,6 +285,7 @@ export function quoteRichText(p: ReviewPassage, lang: 'pt' | 'en'): RichElement[
       cite: p.book.cite || p.book.title,
       sectionNumber: p.sectionNumber,
       page: p.pdfPage ?? p.page,
+      syllabus: p.syllabus,
       edital: p.edital,
       lang,
     })}`,
@@ -739,7 +772,10 @@ export async function runFindSourcesJob(plugin: ReactRNPlugin, job: FindSourcesJ
       }
       // The full chunks served the verdict or answer; the review and the write do not need them.
       // (Find Interference has replaced the list with its rows by now: drop theirs.)
-      rem.passages.forEach((p) => delete p.context);
+      rem.passages.forEach((p) => {
+        delete p.context;
+        if (p.twin) p.twin = { book: { id: p.twin.book?.id, cite: p.twin.book?.cite }, pair: p.twin.pair };
+      });
       return rem;
     } catch (e) {
       console.error('[FindSources] search failed for', item.remId, e);
@@ -908,6 +944,10 @@ async function addInterference(
     rem.interferenceModel = result.model;
     const own = result.sourceIndex !== undefined ? rem.passages[result.sourceIndex] : undefined;
     if (own) rem.interferenceNoteBook = { id: own.book.id, cite: own.book.cite || own.book.title };
+    const found = rem.passages;
+    if (result.synthesis) {
+      rem.interferenceSynthesis = nameSynthesis(result.synthesis, (k) => found[k]?.book.cite || found[k]?.book.title || '');
+    }
     console.log('[FindInterference]', rem.title, result);
   } catch (e) {
     console.error('[FindInterference] failed for', rem.remId, e);
@@ -951,7 +991,6 @@ async function addInterference(
 
 /** Rems read under each Rem pinned to the highlight: the cards often sit one or two levels down. */
 const NOTE_DEPTH = 2;
-const NOTE_MAX_CANDIDATES = 60;
 
 /**
  * The user's own Rem that already states an excerpt: among the Rems pinned to the highlights
@@ -969,16 +1008,16 @@ async function userNoteFor(
   const seen = new Set<string>(exclude);
   const candidates: { rem: PluginRem; text: string }[] = [];
   const visit = async (r: PluginRem, depth: number) => {
-    if (seen.has(r._id) || candidates.length >= NOTE_MAX_CANDIDATES) return;
+    if (seen.has(r._id)) return;
     seen.add(r._id);
     const text = await statementText(plugin, r).catch(() => '');
     if (text) candidates.push({ rem: r, text });
     if (depth > 0) for (const c of (await r.getChildrenRem().catch(() => [])) ?? []) await visit(c, depth - 1);
   };
-  for (const id of highlightIds.slice(0, 4)) {
+  for (const id of highlightIds) {
     const highlight = await plugin.rem.findOne(id);
     const refs = (await highlight?.remsReferencingThis().catch(() => [])) ?? [];
-    for (const r of refs.slice(0, 20)) await visit(r, NOTE_DEPTH);
+    for (const r of refs) await visit(r, NOTE_DEPTH);
   }
   // Best first; the first one that is the user's own note wins.
   const ranked = candidates
@@ -988,7 +1027,7 @@ async function userNoteFor(
   for (const c of ranked) {
     if ((await c.rem.isQuote().catch(() => false)) || (await c.rem.hasPowerup(aiNotePowerupCode).catch(() => false))) continue;
     if (await isUnder(c.rem, noteId)) continue;
-    return { id: c.rem._id, text: c.text.length > 140 ? `${c.text.slice(0, 139)}\u2026` : c.text };
+    return { id: c.rem._id, text: c.text };
   }
   return undefined;
 }
@@ -1092,11 +1131,101 @@ async function headerRem(plugin: ReactRNPlugin, parent: PluginRem, names: string
   return rem;
 }
 
+const TWIN_QUOTE = 'twin-quote';
+const TWIN_TIMEOUT_MS = 30_000;
+
+/**
+ * A work in two editions is quoted as one unit. For a passage of one edition: the other
+ * edition's own words for the same quote (the provider's `twin-quote`), pinned in its own
+ * PDF. Undefined when the passage has no twin, the provider cannot say its words, or
+ * anything fails: the quote is then written alone.
+ */
+async function twinOf(
+  plugin: ReactRNPlugin,
+  passage: ReviewPassage
+): Promise<{ passage: ReviewPassage; pins: string[]; primary: boolean } | undefined> {
+  if (!passage.twin || !passage.book.id) return undefined;
+  try {
+    const res = await corpusRequest<{ items?: { twin?: TwinAnswer | null }[] }>(
+      plugin,
+      TWIN_QUOTE,
+      { items: [{ book: passage.book.id, excerpts: excerptsOf(passage) }] },
+      { timeoutMs: TWIN_TIMEOUT_MS }
+    );
+    const t = res.items?.[0]?.twin;
+    if (!t?.excerpts?.length) return undefined;
+    const located = await locateInRemNote(plugin, {
+      book: t.book,
+      page: t.page,
+      section: t.section,
+      sectionNumber: t.sectionNumber,
+      quote: t.quote,
+      excerpts: t.excerpts,
+      syllabus: t.syllabus,
+      covers: '',
+      score: passage.score,
+      why: '',
+      role: 'source',
+    });
+    let pins: string[] = [];
+    if (located.pdfRemId) {
+      const results = await ensureSourcePins(
+        plugin,
+        located.pdfRemId,
+        t.excerpts.map((quote) => ({ quote, page: located.pdfPage ?? located.page ?? undefined })),
+        ['pdf']
+      );
+      pins = [...new Set(results.filter((r) => r.found).flatMap((r) => r.pins))];
+    }
+    return { passage: located, pins, primary: !!t.primary };
+  } catch (e) {
+    console.warn('[FindSources] no twin quote for', passage.book.id, e);
+    return undefined;
+  }
+}
+
+/** A Rem's words without its pins, for telling a quote already written. */
+const wordsOf = (text: RichElement[]) =>
+  text
+    .filter((el) => !isPin(el))
+    .map((el) => (typeof el === 'string' ? el : typeof (el as { text?: unknown }).text === 'string' ? (el as { text: string }).text : ''))
+    .join('')
+    .trim();
+
+/**
+ * The quote Rem of `passage` among `parent`'s children: the one already pinned to these
+ * highlights (or, with no pin, saying the same words), else a new one, made last.
+ */
+async function quoteChild(
+  plugin: ReactRNPlugin,
+  parent: PluginRem,
+  passage: ReviewPassage,
+  pins: string[],
+  lang: 'pt' | 'en'
+): Promise<{ rem?: PluginRem; added: boolean }> {
+  const rich = quoteRichText(passage, lang);
+  for (const child of await parent.getChildrenRem()) {
+    const text = (child.text ?? []) as RichElement[];
+    const has = pinnedIds(text);
+    if (pins.length ? pins.every((id) => has.has(id)) : wordsOf(text) === wordsOf(rich)) return { rem: child, added: false };
+  }
+  const rem = await plugin.rem.createRem();
+  if (!rem) return { added: false };
+  await rem.setText([...rich, ...pins.flatMap((id) => [' ', { i: 'q' as const, _id: id, pin: true }])] as RichTextInterface);
+  await appendAsLastChild(plugin, rem, parent._id);
+  await rem.setIsQuote(true);
+  return { rem, added: true };
+}
+
 /**
  * One quote Rem under `header`: “quote” (cite, PDF p. N) and its pins, in the Quote
  * format; with `note`, the AI's reason for the passage under it, as an AI Note. Re-running
  * adds nothing twice: a quote already pinned to these highlights is reused, and gets its
  * note only if it has none.
+ *
+ * A passage of a work in two editions is written with its twin: the Bibliography's edition
+ * first, the other edition's own words as a quote Rem beneath it, each pinned to its own PDF
+ * (whichever of the two the search found).
  */
 async function addQuoteRem(
   plugin: ReactRNPlugin,
@@ -1106,23 +1235,21 @@ async function addQuoteRem(
   note: boolean,
   lang: 'pt' | 'en'
 ): Promise<{ quote: boolean; note: boolean }> {
-  let quoteRem: PluginRem | undefined;
-  for (const child of await header.getChildrenRem()) {
-    const has = pinnedIds((child.text ?? []) as RichElement[]);
-    if (pins.length && pins.every((id) => has.has(id))) quoteRem = child;
-  }
+  const twin = await twinOf(plugin, passage);
+  const first = twin?.primary
+    ? { passage: { ...twin.passage, role: passage.role, diverges: passage.diverges }, pins: twin.pins }
+    : { passage, pins };
+  const second = !twin
+    ? undefined
+    : twin.primary
+      ? { passage: { ...passage, role: 'source' as PassageRole, diverges: false }, pins }
+      : { passage: twin.passage, pins: twin.pins };
   const added = { quote: false, note: false };
-  if (!quoteRem) {
-    quoteRem = await plugin.rem.createRem();
-    if (!quoteRem) return added;
-    await quoteRem.setText([
-      ...quoteRichText(passage, lang),
-      ...pins.flatMap((id) => [' ', { i: 'q' as const, _id: id, pin: true }]),
-    ] as RichTextInterface);
-    await appendAsLastChild(plugin, quoteRem, header._id);
-    await quoteRem.setIsQuote(true);
-    added.quote = true;
-  }
+  const made = await quoteChild(plugin, header, first.passage, first.pins, lang);
+  const quoteRem = made.rem;
+  if (!quoteRem) return added;
+  added.quote = made.added;
+  if (second) await quoteChild(plugin, quoteRem, second.passage, second.pins, lang);
   if (!note || !passage.why?.trim()) return added;
   for (const child of await quoteRem.getChildrenRem()) {
     if (await child.hasPowerup(aiNotePowerupCode)) return added;
@@ -1187,7 +1314,7 @@ export async function runFindSourcesWrite(plugin: ReactRNPlugin, write: FindSour
 
     // Find Interference: its items under an Interference header; the note itself gets no pins.
     if (entry.interference) {
-      const counts = await writeInterference(plugin, rem, entry.lang, pinned, entry.noteBook);
+      const counts = await writeInterference(plugin, rem, entry.lang, pinned, entry.noteBook, entry.synthesis);
       quoteCount += counts.quotes;
       pinCount += counts.pins;
       cardCount += counts.cards;
@@ -1352,6 +1479,9 @@ async function tagByName(plugin: RNPlugin, rem: PluginRem, name: string) {
  *
  *   • Verificação de interferências (23/11/2026)        Extra Card Detail, #Interf
  *       • ≈ Semelhantes, mas distintos
+ *       • **Síntese**: the gist                          Claude's wrap-up, when there is one
+ *           • Quem diz o quê                             a simple table: Fonte | O que diz | Frente à nota
+ *       • ≈ Semelhantes, mas distintos
  *           • **Axis**: here × there · nas notas: [[the user's card]]
  *               • “excerpt” (cite, PDF p. N) 📌         pinned on its whole sentence
  *       • ≠ Divergências                                 #Diverg
@@ -1364,7 +1494,8 @@ async function writeInterference(
   rem: PluginRem,
   lang: 'pt' | 'en',
   pinned: Pinned[],
-  noteBook?: NoteBook
+  noteBook?: NoteBook,
+  synthesis?: NamedSynthesis
 ): Promise<{ quotes: number; pins: number; cards: number }> {
   const counts = { quotes: 0, pins: 0, cards: 0 };
   /** Each written row's item Rem, by its place in `pinned` (a card goes under its first row's item). */
@@ -1380,6 +1511,24 @@ async function writeInterference(
   if (!header) return counts;
   await header.addPowerup(BuiltInPowerupCodes.ExtraCardDetail);
   await tagByName(plugin, header, INTERFERENCE_TAG);
+  if (synthesis) {
+    // Only the sources whose items were accepted: the table names no book without a quote below.
+    const accepted = new Set(pinned.filter((p) => p.passage.interference).map((p) => p.passage.book.cite || p.passage.book.title));
+    const table = synthesisTable(synthesis, lang, noteBook, accepted);
+    const label = SYNTHESIS_LABELS[lang];
+    const top = await child(header, boldToRichText(synthesis.gist ? `**${label.title}**: ${synthesis.gist}` : `**${label.title}**`));
+    if (top && table.rows.length) {
+      try {
+        await writeSimpleTable(plugin, top, label.table, table.columns, table.rows);
+      } catch (e) {
+        // No table (the SDK refused a step): the same rows as plain lines, so nothing is lost.
+        console.warn('[FindInterference] synthesis table not written, rows as lines instead', e);
+        for (const [source, says, kind] of table.rows) {
+          await child(top, boldToRichText(`**${source}**: ${says}${kind ? ` (${kind})` : ''}`));
+        }
+      }
+    }
+  }
   for (const kind of KIND_ORDER) {
     const mine = pinned.filter((p) => p.passage.interference?.kind === kind);
     if (!mine.length) continue;
@@ -1404,6 +1553,51 @@ async function writeInterference(
   }
   counts.cards = await writeDiscriminationCards(plugin, pinned, itemRems, noteBook, lang);
   return counts;
+}
+
+/**
+ * A simple table as the last child of `parent`, built as RemNote stores one (read from a table
+ * made by RemNote itself): the table Rem holds a tag Rem named after the first column; the
+ * other columns are properties of that tag (its children); each row is a child of the tag,
+ * tagged with it, named by its first cell, the other cells its values for the properties.
+ * `**bold**` in a cell is kept. Throws when a step fails, after removing what it had made.
+ */
+async function writeSimpleTable(plugin: RNPlugin, parent: PluginRem, title: string, columns: string[], rows: string[][]) {
+  const made: PluginRem[] = [];
+  const rem = async (text: RichElement[]): Promise<PluginRem> => {
+    const r = await plugin.rem.createRem();
+    if (!r) throw new Error('no Rem created');
+    made.push(r);
+    await r.setText(text as RichTextInterface);
+    return r;
+  };
+  try {
+    const tag = await rem([columns[0]]);
+    const table = await plugin.rem.createTable(tag._id);
+    if (!table) throw new Error('no table created');
+    made.push(table);
+    await table.setText([title]);
+    await appendAsLastChild(plugin, table, parent._id);
+    await tag.setParent(table._id);
+    const properties: PluginRem[] = [];
+    for (const name of columns.slice(1)) {
+      const property = await rem([name]);
+      await appendAsLastChild(plugin, property, tag._id);
+      await property.setIsProperty(true);
+      properties.push(property);
+    }
+    for (const cells of rows) {
+      const row = await rem(boldToRichText(cells[0]));
+      await appendAsLastChild(plugin, row, tag._id);
+      await row.addTag(tag._id);
+      for (let k = 0; k < properties.length; k++) {
+        if (cells[k + 1]) await row.setTagPropertyValue(properties[k]._id, boldToRichText(cells[k + 1]) as RichTextInterface);
+      }
+    }
+  } catch (e) {
+    for (const r of made.reverse()) await r.remove().catch(() => undefined);
+    throw e;
+  }
 }
 
 /**

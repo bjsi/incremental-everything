@@ -1,5 +1,6 @@
 import { renderWidget, usePlugin, WidgetLocation } from '@remnote/plugin-sdk';
 import { withHoverTips } from '../components/HoverTipLayer';
+import { withSuperLightGuard } from '../components/SuperLightGuard';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import '../style.css';
 import '../App.css';
@@ -219,4 +220,4 @@ export function SourceSitesPopup() {
   );
 }
 
-renderWidget(withHoverTips(SourceSitesPopup));
+renderWidget(withHoverTips(withSuperLightGuard(SourceSitesPopup, 'Source sites')));

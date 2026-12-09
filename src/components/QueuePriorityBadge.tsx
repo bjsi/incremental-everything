@@ -58,6 +58,8 @@ export function QueuePriorityBadge({ active = true, hideIncRem = false }: { acti
   }, [plugin, active]);
 
   const contextData = useTrackerPlugin(async (rp) => {
+    // Switched off in the settings: nothing is drawn, so nothing is read.
+    if (!active || !isEnabled) return null;
     let remId: string | undefined = polledCardRemId;
 
     // Fallback to Incremental Rem state (useful during queue transitions)
@@ -73,7 +75,7 @@ export function QueuePriorityBadge({ active = true, hideIncRem = false }: { acti
     const incRemInfo = await getIncrementalRemFromRem(rp, rem);
 
     return { rem, incRemInfo };
-  }, [polledCardRemId, currentIncRemIdTracker]);
+  }, [polledCardRemId, currentIncRemIdTracker, active, isEnabled]);
 
   const effectiveMode = useTrackerPlugin(
     async (rp) => await getEffectivePerformanceMode(rp),
@@ -90,23 +92,25 @@ export function QueuePriorityBadge({ active = true, hideIncRem = false }: { acti
   // Card cache data
   const allPrioritizedCardInfo = useTrackerPlugin(
     async (rp) => {
-      if (useLightMode) return null;
+      if (effectiveMode !== 'full') return null;
       const cache = await rp.storage.getSession<CardPriorityInfo[]>(allCardPriorityInfoKey);
       return cache ? [...cache] : [];
     },
-    [useLightMode]
+    [effectiveMode]
   );
 
   // Card light data
   const lightCardInfo = useTrackerPlugin(async (rp) => {
     if (!contextData?.rem || contextData.incRemInfo) return null;
+    // Until the mode is known, the cache below has not been asked for either.
+    if (effectiveMode === undefined) return null;
     if (!useLightMode && allPrioritizedCardInfo?.find(info => info.remId === contextData.rem._id)) {
       return null;
     }
     const pendingInfo = getPendingCacheUpdate(contextData.rem._id);
     if (pendingInfo) return pendingInfo;
     return await getCardPriority(rp, contextData.rem);
-  }, [useLightMode, contextData?.rem, contextData?.incRemInfo, allPrioritizedCardInfo]);
+  }, [effectiveMode, useLightMode, contextData?.rem, contextData?.incRemInfo, allPrioritizedCardInfo]);
 
 
   if (!active || !isEnabled || !contextData) return null;

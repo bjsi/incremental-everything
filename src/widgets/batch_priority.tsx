@@ -8,6 +8,7 @@ import {
   RemType,
 } from '@remnote/plugin-sdk';
 import { withHoverTips } from '../components/HoverTipLayer';
+import { withSuperLightGuard } from '../components/SuperLightGuard';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   powerupCode,
@@ -1871,4 +1872,4 @@ async function getRemPathWithIds(plugin: RNPlugin, rem: PluginRem, stopAtId: str
 
 console.log('✅ BatchPriority: Widget module loaded');
 
-renderWidget(withHoverTips(BatchPriority));
+renderWidget(withHoverTips(withSuperLightGuard(BatchPriority, 'Batch Priority')));

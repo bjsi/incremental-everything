@@ -1,5 +1,6 @@
 import { RNPlugin, PluginRem } from '@remnote/plugin-sdk';
 import { powerupCode, repHistorySlotCode, allIncrementalRemKey } from './consts';
+import { isSuperLightMode } from './super_light';
 import { IncrementalRem, IncrementalRep } from './incremental_rem/types';
 import { tryParseJson } from './utils';
 import {
@@ -246,6 +247,9 @@ export async function appendNoteToLastHistoryEntry(
   // ONLY `history`, on an entry already present, so none of the three fields the
   // slim selection projection mirrors (remId, nextRepDate, priority) can change.
   // If this ever starts touching those, it must route through writeIncRemCaches.
+  //
+  // Super Light Mode keeps no cache (lib/super_light.ts): the slot written above is all.
+  if (await isSuperLightMode(plugin)) return true;
   try {
     const allRems: IncrementalRem[] = (await plugin.storage.getSession(allIncrementalRemKey)) || [];
     const cached = allRems.find((r) => r.remId === remId);

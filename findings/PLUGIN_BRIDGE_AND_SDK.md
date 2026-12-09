@@ -49,6 +49,42 @@ Plugin storage has **no deletion API**. Writing `null` does not free a key.
 
 **Tag instances list regardless of parent.** A tag Rem lists its tagged Rems in *All Tagged Bullets* whether or not they are its children, and a document queue already gathers a Rem's instances with all their descendants. Reparenting under a tag is a filing choice, never a discoverability or queue-scope one.
 
+## Writing reviews: what the bridge passes, and what the host could take
+
+Read in the bundle, 1.30.5-beta, December 2, 2026. Not run.
+
+**The bridge is a closed list of 259 named handlers** (`{name: "…", permissionLevel: …}` registrations in `app.asar`). For reviews it has two: `card.updateCardRepetitionStatus({id, score})` and `queue.rateCurrentCard({score})`, which rates the card on screen only. Nothing removes or edits a history entry, sets a review's date, or reads `nextTime`.
+
+**A `Card` from `rem.getCards()` cannot write a review** (run December 2, 2026, SDK 0.0.46). `Rem.getCards` builds its cards with the rem namespace's caller, so `card.updateCardRepetitionStatus(score)` asks the host for `rem.updateCardRepetitionStatus` and fails with *Invalid endpoint*. Get the card again with `plugin.card.findOne(card._id)` and call it on that one. Tagging a Rem with a powerup's own rem (Text to Speech `tts`, the plugin's Hide Parent) puts it in `tp` but not in `apu`: add powerups with `addPowerup(code)`.
+
+**A review written by a plugin is dated now and has no answer time.** The handler calls
+
+```js
+card.updateCardRepetitionStatus({q: rem}, score, 0, 0, false, undefined, {}, false)
+```
+
+so `responseTime` and `revealTime` are 0 and `date` is the moment of the call. A tool that records a review made earlier (offline, on another device) can only deliver it late, and RemNote schedules from the delivery time.
+
+**The host method takes more than the bridge passes.** Its signature is `updateCardRepetitionStatus(ctx, score, responseTime = 0, revealTime = 0, isCram, subQueueId, metadata = {}, s = true, addedExternally = false, forceNextRevealDate, forceEase, …, opts)`, and the entry it pushes is `{date: opts?.answerTime ?? now(), score, responseTime, revealTime, scheduled, isCram, subQueueId, metadata, addedExternally, forceNextRevealDate, forceEase, …}`. So the host can:
+
+| Capability | How |
+|---|---|
+| store the answer and reveal times | 3rd and 4th arguments |
+| date a review in the past | `opts.answerTime` (the queue passes its own `answerTime` here) |
+| mark it "Added Externally" (the history popup shows an amber label) | 9th argument |
+| set the next date or the ease by hand | `forceNextRevealDate` with score 4 (MANUAL_DATE), `forceEase` with score 5 (MANUAL_EASE), as the Edit SRS dialog does |
+| replace the whole history and recompute the schedule | `card.overrideSetRepetitionHistory(history)`; used by the Edit SRS dialog's save and by `window.fixActiveNextTimeOnAllDecks` |
+| recompute one card, or all | `card.recomputeCardStatus()`, `window.recomputeScheduleForAllCards` |
+
+**None of it is reachable from the plugin's frame.** The frame has an opaque origin, and the marketplace rejects `requestNative`. Two carriers reach the host's realm, where `rspackChunk_remnote_client` gives the modules (as the plugin-event probe of November 24 did, see QUEUE_AND_PRACTICE.md):
+
+- CDP, with the desktop app started with `--remote-debugging-port`. Desktop only, and while the port is open any local process can drive RemNote.
+- A main-world content script of the Companion extension, when RemNote runs in Chrome (see the last section).
+
+Module ids and minified names change with each release, so every call would have to be found by its signature and checked before a write. What it would allow: delivering a review with its true date and answer time, deleting or correcting one review, undoing a misrated card, moving a history to the new card after a re-cloze, merging histories. Not built; the Corpus Reader's flashcard practice (PSCPP-Semantic-Search `plans/reader-flashcards.md`) was designed to work without it.
+
+Writing `remnote.db` from outside is not a route: the app holds the records in memory and syncs from its own log.
+
 ## Commands and UI
 
 **Shortcut modifiers.** A plugin command's `keyboardShortcut` goes through the same `is-hotkey` parser as RemNote's own:
@@ -91,7 +127,7 @@ RemNote's built-in defaults are listed in [RemNote-Native-Shortcuts](../docs/Rem
 
 **A plugin cannot open a window** (read in the bundle, 1.29.1-beta, October 30, 2026). Windows are created only in the main process, by `createWindow()`, which takes no document. Its callers are the File menu item and its `CmdOrCtrl+Shift+N` accelerator, the macOS Dock menu, and an `openNewWindow` IPC listener that nothing in the preload or renderer sends. The SDK has no window call that reaches it. From the plugin iframe, `window.open` goes through `setWindowOpenHandler`, which denies `app://` and sends web links to the external browser. `remnote://` deep links from outside the app are delivered to an existing window (`getMainWindow()`). A `window.open('remnote://…')` is the one call the handler allows, but don't use it: the `remnote` protocol handler reloads the main window with `loadURL` and serves the app's index to the child (read in the bundle's main process, November 2, 2026, deliberately not run). So a floating widget can't leave its window, and no popup can hold a reader. What does work, confirmed in the app: leave a target in `setLocal` and have every window's index widget poll it. An open window, or a new one from `⌘⇧N` as soon as its plugin starts, claims the target and calls `openRem`, and `scrollToReaderHighlight` then reaches the highlight, including in a Text Reader PDF and a web article (`src/lib/open_in_window.ts`).
 
-**A sidebar's open state and width are shared by all windows** (read in the bundle, November 2, 2026, not run). `LocalReactiveDataStore.sidebar` holds both sidebars' collapsed state (`collapseSidebarLastState-documentSidebar`, `collapseSidebarLastState-rightSidebar`) and widths. Each item's `set()` writes `localStorage` and posts to a `BroadcastChannel` named after its key, and every window applies what it receives, with no per-window option. A plugin can't step in: its iframe has an opaque origin, so it can reach neither the channel nor `window.LocalReactiveDataStore`, the SDK's only sidebar call (`openWidgetInRightSidebar`) goes through the same `set()`, and the marketplace rejects `requestNative`. What a plugin can do per window is `registerCSS`, which can hide a sidebar there but not hold it open. The left sidebar's toggle skips the store during a learning session (`inLearningSession`), showing it as a floating panel instead.
+**Sidebars are per window since 1.30.x** (read in the 1.30.15 bundle, December 9, 2026). The five sidebar items below now carry `syncAcrossWindows: false`: the store skips the `BroadcastChannel` but still writes `localStorage`, so each window keeps its own sidebars and a new window starts from the last saved state. Requested in [support-reports/solved/REMNOTE_FEATURE_REQUEST_per_window_sidebars.md](support-reports/solved/REMNOTE_FEATURE_REQUEST_per_window_sidebars.md). *Before (through 1.30.5):* **a sidebar's open state and width were shared by all windows** (read in the bundle, November 2, 2026, not run). `LocalReactiveDataStore.sidebar` holds both sidebars' collapsed state (`collapseSidebarLastState-documentSidebar`, `collapseSidebarLastState-rightSidebar`) and widths. Each item's `set()` writes `localStorage` and posts to a `BroadcastChannel` named after its key, and every window applies what it receives, with no per-window option. A plugin can't step in: its iframe has an opaque origin, so it can reach neither the channel nor `window.LocalReactiveDataStore`, the SDK's only sidebar call (`openWidgetInRightSidebar`) goes through the same `set()`, and the marketplace rejects `requestNative`. What a plugin can do per window is `registerCSS`, which can hide a sidebar there but not hold it open. The left sidebar's toggle skips the store during a learning session (`inLearningSession`), showing it as a floating panel instead.
 
 **A module-level id doesn't identify a window** (a bug shipped to testing, October 30, 2026). Every widget iframe loads its own copy of each module, so a random id made at module load differs between a window's floating widget and its index widget. A request tagged with the widget's id looked foreign to the same window's index, which took it and replaced the user's document. Publish the index's id in session storage, which is per window, and read it from there.
 
@@ -103,7 +139,34 @@ RemNote's built-in defaults are listed in [RemNote-Native-Shortcuts](../docs/Rem
 
 **`--rn-clr-*` reaches a widget only through RemNote's own stylesheets.** On activation the host sends `styleSheetHREFs`: every `<link>` in its document whose URL contains `/static`, `/assets` or `/offline_assets` (module 361710 in 1.28.48). The SDK links them into the iframe. Besides that, the iframe gets only the `setCustomCSS` channel (Custom CSS rems and active theme `theme.css`) and a `dark`/`light` class on `<body>`. The SDK itself defines no variables.
 
-**On iOS the variables never arrive** (seen Oct 2026). Every `var(--rn-clr-*)` resolves to nothing: text turns black and backgrounds transparent, which is unreadable in dark mode. The cause is unconfirmed, possibly the app-local stylesheet URLs not loading from the plugin's origin. `src/rn_theme_vars.css` defines RemNote's values as a zero-specificity fallback keyed on `body.dark`. A widget has to import it to get them.
+**On iOS the variables did not arrive** (seen Oct 2026). Every `var(--rn-clr-*)` resolves to nothing: text turns black and backgrounds transparent, which is unreadable in dark mode. The cause is unconfirmed, possibly the app-local stylesheet URLs not loading from the plugin's origin. `src/rn_remnote_vars.css` defines RemNote's values as a zero-specificity fallback keyed on `body.dark`. A widget without `style.css` gets it from the build (the base sheet, below); any other imports `rn_theme_vars.css`, which includes it.
+
+**On iOS RemNote's utility and base rules do not reach a widget iframe** (measured on a screenshot of the priority popup, iPhone, December 4, 2026). In the popup none of RemNote's classes applied: no padding, no flex rows, `<h2>` at the browser's 1.5em, buttons with the system's pill and border. The colour variables did resolve that day, to RemNote's own dark values (`--rn-clr-content-secondary` gave 190 190 198), so the two no longer travel together on iOS as they do in the desktop file. Why is not known: the iOS build cannot be read from here.
+
+**What a desktop widget frame holds** (read over CDP, 1.30.11, a widget that imports no CSS): the bundle's own `<style>` tags first, then all of RemNote's `<link>`s (`inter.css`, `comic-relief.css`, `offline_assets/dist/main-*.css`, `static/css/main.*.css` and some 25 lazy chunk sheets), then `App.css` from the plugin's own root, which the SDK links last. `dist/App.css` is `src/style.css` copied raw: the browser skips its `@tailwind` lines and applies the rest (html `line-height: 1.5`, the body font stack, the slider rules). `<body>` has `light` or `dark` and nothing else.
+
+**RemNote does not give a plugin frame Tailwind's reset.** Its reset is written as `:where(.css-reset-children) :where(...)`, and no element of a widget frame is under that class. What does match plain elements: `button { font: inherit; color: inherit; background: inherit; box-sizing: border-box; border: none; outline: none; margin: 0; padding: 0 }`, `input { box-sizing: border-box; border-style: solid; border-width: 0; margin: 0; padding: 0 }`, `input[type=text] { appearance: textfield !important }`, RemNote's `input[type=range]` skin, `textarea { font-family: serif; font-size: 16px }`, `a { color: var(--rn-clr-content-secondary) }`, `:focus { outline: 0 }`, the body's colour and background, and the scrollbar. So in a widget without `style.css`, on desktop: headings and `<p>` keep the browser's margins, boxes are content-box, and `border`, `border-2` set a width with no style and draw nothing (on an `<input>` they do draw).
+
+**RemNote's classes are not Tailwind's.** Same names, other rules. Of the class names in the plugin's source, 76 compute differently under our own Tailwind build than under RemNote's (the ones RemNote lacks included): `.text-xs` … `.text-2xl` set no line-height, `shadow`, `shadow-sm`, `shadow-md` and `shadow-lg` draw nothing, `ring`, `transform`, `transition`, `tabular-nums` and `font-mono` are written differently. And the palette is RemNote's own, numbered 0 to 100 and flipping with the theme:
+
+- `text-gray-500`, `border-gray-200`, `bg-blue-500`, `text-red-600` and every other Tailwind shade above 100 do not exist. In a widget without `style.css` they do nothing.
+- A few Tailwind names exist with another meaning: `bg-blue-50` is RemNote's strong blue (75 105 255), `bg-gray-100` and `hover:bg-gray-100` its darkest gray, `bg-gray-50` a mid gray.
+- `text-white`, `bg-white` and `border-white` use `--rn-colors-white`, which is **black in dark mode**.
+- `dark:` in our Tailwind build follows the system (`prefers-color-scheme`), not RemNote's theme.
+
+For theme-aware colour in such a widget use RemNote's semantic classes (`rn-clr-content-secondary`, `rn-clr-content-negative`, `rn-clr-border-opaque`, `rn-clr-background-light-accent`, 43 of them) or an inline `var(--rn-clr-*)`.
+
+**The base sheet** (v1.0.294). A widget that imports no stylesheet (42 of 95) is laid out on desktop by the rules above and was unstyled on iOS. Importing `style.css` into them would not reproduce desktop: it adds the reset and our Tailwind's wording of the classes, and changes how they look on a computer. Instead webpack puts ahead of every widget that does not import `style.css` (`widgetEntry` in `webpack.config.js`; 41 widgets, `card_info_bar_light` is left out to stay small):
+
+- `src/widget_base.css`: RemNote's plain-element rules and the page rules of `style.css`;
+- `src/widget_base_utilities.css`: RemNote's own rules for every class name found in `src`, copied from the installed RemNote by `scripts/widget_base/extract_remnote_utilities.js` (25 KB; a rule is taken when every class in its selector is a token of our source);
+- `src/rn_remnote_vars.css`: the fallback for RemNote's variables.
+
+They sit before RemNote's links, so on desktop RemNote's rules win and nothing changes. `src/lib/widget_base.test.ts` runs the script with `--check` and fails when the source uses a RemNote class the copy lacks (run the script again), and when the base uses a variable with no fallback.
+
+Measured in headless Chrome against 1.30.11's real stylesheets, for 500 class names on five kinds of element plus 31 bare elements, light and dark: desktop with the base equals desktop without it in every computed property; the phone case (base, no RemNote stylesheet) equals desktop except `transition-property`, where autoprefixer drops the `-webkit-` duplicates. The priority popup's markup renders pixel-identical in the three cases. Not yet seen on an iPhone.
+
+**`--rn-clr-border-primary` and `--rn-clr-blue` are not RemNote variables.** The plugin invented them and `rn_theme_vars.css` defines them. In a widget that does not import that file they are undefined: `border: 1px solid var(--rn-clr-border-primary)` draws nothing (the section cards of the priority popup have no border on desktop), and `var(--rn-clr-blue, #3b82f6)` takes its fallback. 19 base widgets use the first. That is why the fallback is two files: `rn_remnote_vars.css` holds only names RemNote defines and goes to every widget; `rn_theme_vars.css` imports it and adds the two. A name of our own in the first file would switch those borders on everywhere.
 
 ## Build traps
 

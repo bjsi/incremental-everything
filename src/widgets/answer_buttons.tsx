@@ -18,6 +18,7 @@ import { getButtonStyles } from '../components/buttons/styles';
 import { RescheduleIcon, DismissIcon, PriorityIcon, ReviewInEditorIcon, NewTabIcon, LocateIcon, BookmarkIcon, NoteIcon, HelpIcon, HistoryIcon, LinkIcon } from '../components/buttons/ActionIcons';
 import {
   allIncrementalRemKey,
+  allIncrementalRemSlimKey,
   activeHighlightIdKey,
   currentIncrementalRemTypeKey,
   displayPriorityShieldId,
@@ -47,6 +48,7 @@ import {
 } from '../lib/incremental_rem/review_jobs';
 import { openRemInBrowserTab } from '../lib/remHelpers';
 import { IncrementalRem } from '../lib/incremental_rem';
+import type { SlimIncRem } from '../lib/incremental_rem/cache';
 import { calculateRelativePercentile, PERFORMANCE_MODE_LIGHT } from '../lib/utils';
 import { safeRemTextToString, getActivePdfForIncRem, findHTMLinRem, getPageHistory, getDescendantsToDepth } from '../lib/pdfUtils';
 import { getRemReadPoint } from '../lib/remReadPoint';
@@ -67,14 +69,28 @@ export function AnswerButtons() {
   const plugin = usePlugin();
 
   // Separate lightweight trackers for UI state
-  const useLightMode = useTrackerPlugin(
+  // Undefined until the mode is known, so that neither list below is read for the
+  // wrong mode first.
+  const lightMode = useTrackerPlugin(
     async (rp) => await shouldUseLightMode(rp),
     []
-  ) || false;
+  );
+  const useLightMode = lightMode || false;
 
+  // Light Mode shows one figure from this list, the IncRem's rank in the KB, which
+  // needs only ids and priorities: the slim list, about a tenth of the full one's
+  // ~8 MB. This widget mounts again for every Incremental Rem in the queue. The cast
+  // holds because nothing reachable in Light Mode reads another field.
   const allIncRems = useTrackerPlugin(
-    (rp) => rp.storage.getSession<IncrementalRem[]>(allIncrementalRemKey),
-    []
+    async (rp) => {
+      if (lightMode === undefined) return undefined;
+      if (lightMode) {
+        const slim = await rp.storage.getSession<SlimIncRem[]>(allIncrementalRemSlimKey);
+        if (slim) return slim as IncrementalRem[];
+      }
+      return await rp.storage.getSession<IncrementalRem[]>(allIncrementalRemKey);
+    },
+    [lightMode]
   ) || [];
 
   const shouldDisplayShield = useIESetting(displayPriorityShieldId);
@@ -90,9 +106,13 @@ export function AnswerButtons() {
     []
   );
 
+  // The document's Rem ids, for the shields and the "% Doc": Full Mode only.
   const scopeRemIds = useTrackerPlugin(
-    (rp) => rp.storage.getSession<string[] | null>(priorityCalcScopeRemIdsKey),
-    []
+    async (rp) =>
+      lightMode === false
+        ? rp.storage.getSession<string[] | null>(priorityCalcScopeRemIdsKey)
+        : null,
+    [lightMode]
   );
 
   const baseData = useTrackerPlugin(async (rp) => {

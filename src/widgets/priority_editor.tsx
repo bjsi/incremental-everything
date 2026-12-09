@@ -6,9 +6,8 @@ import {
 } from '@remnote/plugin-sdk';
 import { withHoverTips } from '../components/HoverTipLayer';
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
-import { getIncrementalRemFromRem } from '../lib/incremental_rem';
-import { getCardPriority, CardPriorityInfo } from '../lib/card_priority';
-import { pageRangeWidgetId, pendingPriorityDeltaQueueKey, priorityEditorDisplayModeId } from '../lib/consts';
+import { readPriorityEditorRem } from '../lib/priority_editor_read';
+import { pageRangeWidgetId, pendingPriorityDeltaQueueKey } from '../lib/consts';
 import { withQueueMutex } from '../lib/mutex';
 import { PriorityDeltaEntry } from '../lib/quick_priority';
 import { IncrementalRem } from '../lib/incremental_rem';
@@ -76,6 +75,20 @@ export function PriorityEditor() {
   // The useTrackerPlugin hooks below already provide built-in reactivity for this rem's
   // own powerup property changes — the global broadcast is not needed.
 
+  // The Rem's own priority facts, in one tracker (lib/priority_editor_read): the
+  // cheap ones first, so a Rem this widget draws nothing for stops after them.
+  // The priority caches are read in a separate tracker below, and host
+  // range/history/stats in another, so that cache flushes (during inheritance
+  // cascades) don't refetch the Rem, and a priority write doesn't wait on, or
+  // re-read, the ~8MB card cache before the new value can show.
+  const remData = useTrackerPlugin(
+    async (plugin) => (remId ? await readPriorityEditorRem(plugin, remId) : null),
+    [remId]
+  );
+  // Whether this Rem gets a badge at all. Most visible Rems do not, and for them
+  // the host lookup below is not made.
+  const drawn = remData?.drawn === true;
+
   // Bumped after the user pins a new active PDF, so the host-info refetch
   // picks up the new active-PDF resolution. Otherwise `useRunAsync` keyed on
   // `remId` alone would not re-fire.
@@ -91,7 +104,7 @@ export function PriorityEditor() {
     | { hostKind: null; pdfOptions: []; activePdfId: null; htmlRemId: null; htmlRemName: null };
 
   const hostInfo = useTrackerPlugin(async (rp): Promise<HostInfo | null> => {
-    if (!remId) return null;
+    if (!remId || !drawn) return null;
     const rem = await rp.rem.findOne(remId);
     if (!rem) return null;
 
@@ -131,7 +144,7 @@ export function PriorityEditor() {
       htmlRemId: htmlRem._id,
       htmlRemName,
     };
-  }, [remId, pinRefreshCounter]);
+  }, [remId, pinRefreshCounter, drawn]);
 
   const pdfOptions = hostInfo?.pdfOptions ?? [];
   const activePdfId = hostInfo?.activePdfId ?? null;
@@ -172,46 +185,6 @@ export function PriorityEditor() {
     setSelectedPdfRemId(null);
     await plugin.app.toast('Active PDF updated');
   }, [plugin, remId, viewedPdfRemId, activePdfId]);
-
-  // SUPER OPTIMIZED: Combine the Rem's own priority queries into a single hook.
-  // The priority caches are read in a separate tracker below, and host
-  // range/history/stats in another, so that cache flushes (during inheritance
-  // cascades) don't refetch the Rem, and a priority write doesn't wait on — or
-  // re-read — the ~8MB card cache before the new value can show.
-  const remData = useTrackerPlugin(
-    async (plugin) => {
-      if (!remId) return null;
-
-      const rem = await plugin.rem.findOne(remId);
-      if (!rem) return null;
-
-      // Execute priority queries in parallel for maximum performance.
-      const [incRemInfo, cardInfo, cards, hasPowerup, displayMode] = await Promise.all([
-        getIncrementalRemFromRem(plugin, rem),
-        getCardPriority(plugin, rem),
-        rem.getCards(),
-        rem.hasPowerup('cardPriority'),
-        getIESetting(plugin, priorityEditorDisplayModeId),
-      ]);
-
-      // Read-point indicator. One extra property read, and only for IncRems —
-      // see hasRemReadPoint on why this doesn't go through the full resolve.
-      // Riding this tracker (rather than opening another) keeps it inside the
-      // round-trips this widget already makes per Rem.
-      const hasReadPoint = incRemInfo ? await hasRemReadPoint(rem) : false;
-
-      return {
-        rem,
-        incRemInfo,
-        cardInfo,
-        hasCards: cards && cards.length > 0,
-        hasPowerup,
-        hasReadPoint,
-        displayMode: displayMode || 'all',
-      };
-    },
-    [remId]
-  );
 
   // Host data (range / history / stats). Reads only from the synced storage
   // keys for this incRem+host pair, so it does NOT subscribe to priority

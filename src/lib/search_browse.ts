@@ -168,7 +168,7 @@ export async function setCardPriorityForRems(
         if (!rem) throw new Error('gone');
         await rem.addPowerup('cardPriority');
         await setCardPriority(plugin, rem, priority, 'manual', false, { event: 'batch' });
-        await updateCardPriorityCache(plugin, id);
+        await updateCardPriorityCache(plugin, id, false, undefined, { reason: 'search-browse' });
         done++;
       } catch (e) {
         console.error('[search-browse] priority failed for', id, e);

@@ -29,12 +29,12 @@ import {
   pendingIntervalBatchSaveKey,
   powerupCode,
   prioritySlotCode,
-} from './consts';
-import { initIncrementalRem } from './incremental_rem';
-import { safeRemTextToString } from './pdfUtils';
-import { findClosestAncestorWithAnyPriority } from './priority_inheritance';
-import { getIESetting } from './settings';
-import { getInitialIntervalForRem } from './scheduler_choice';
+} from '../consts';
+import { initIncrementalRem } from '../incremental_rem';
+import { safeRemTextToString } from '../pdfUtils';
+import { findClosestAncestorWithAnyPriority } from '../priority_inheritance';
+import { getIESetting } from '../settings';
+import { getInitialIntervalForRem } from '../scheduler_choice';
 import {
   isLogosLink,
   LOGOS_BOOKMARK_PREFIX,

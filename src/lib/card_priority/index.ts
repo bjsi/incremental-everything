@@ -802,7 +802,7 @@ export async function recalculateTreeInheritanceBatch(
             event: 'cascade',
           });
           // We let the caller flush the cache updates
-          await updateCardPriorityCache(plugin, descendant._id);
+          await updateCardPriorityCache(plugin, descendant._id, false, undefined, { reason: 'cascade' });
           updatedCount++;
         }
       }

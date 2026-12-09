@@ -287,3 +287,27 @@ When you change the *context* (Global ↔ Document) or *scope* (Descendants ↔ 
 | **Open Study Dashboard** | `sdb` | Opens the dashboard popup. Auto-detects the focused rem in the editor or the current card in the queue and uses it as the Document-mode root. If no rem context is available it opens in Global mode. |
 
 📖 See [Plugin Commands Reference](Plugin-Commands-Reference.md) for the full command list.
+
+## Cards rated outside RemNote {#rated-outside}
+
+A program can rate a flashcard through the [Local Media Bridge](Local-Media-Bridge.md) (`card-rate`). RemNote lets a plugin record such a review only as answered now, in 0 seconds, so its time would be missing from **card time** and would inflate **speed**.
+
+For ratings made in the Corpus Reader, the dashboard asks the [desktop helper](Desktop-Helpers.md) for the reader's log each time it loads and puts the true answer time on those reviews. The review's date stays the one RemNote recorded (the moment the rating was delivered, about two minutes after you answered). Nothing is written to RemNote: the review keeps its 0 seconds there, and with the helper or the reader not running the dashboard shows it that way.
+
+The **Flashcard Repetition History** does the same when it opens on a Rem or a card. The **Card Info Bar** in the queue uses the helper's last answer without waiting for it, so the first card after RemNote starts may still show 0 seconds for such a review. The Practiced Queues totals are not changed: they are computed and synced across your devices, and a device without the helper would compute other figures.
+
+## Corpus Reader time {#corpus-time}
+
+If you read your books in a Corpus Reader (see [Corpus Provider](Corpus-Provider.md)), the dashboard can count the time spent there. Two checkboxes beside **Include deleted Rems** turn it on, each on its own:
+
+- **Corpus reading** 📖: time with a passage open and you active.
+- **Corpus listening** 🎧: time its audio played.
+
+Each passage belongs to a notes Rem in RemNote (a heading or a section; the book's root Rem when the passage has none). A Rem with such time gets a row under it in the hierarchy, **Corpus reading** or **Corpus listening**, marked 📖 or 🎧.
+
+In the **Summary** each kind has a row of its own, apart from the Incremental and Flashcards rows, and the Total adds them: *Items* are the notes Rems with such time, *w/ Reps* those with some in the period, *Reps* the hours in which one of them was read or heard, and *Time* the time itself. In the hierarchy and the Graphs the time is counted with the Incremental Rem time.
+
+Nothing is written to RemNote. The dashboard asks the [desktop helper](Desktop-Helpers.md) for the reader's log each time it opens; with the helper or the reader not running, the checkboxes are greyed out.
+
+!!! note "Time counted twice"
+    If you read a passage in the reader while an Incremental Rem's timer is running in RemNote's queue (for example after **Open in Corpus Reader** from the queue), that time is counted by both. Untick **Corpus reading** to see the figures without it.

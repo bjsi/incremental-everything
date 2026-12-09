@@ -1,8 +1,9 @@
 import { QueueItemType, ReactRNPlugin, WidgetLocation } from '@remnote/plugin-sdk';
-import { pageRangeWidgetId, parentSelectorWidgetId, parentPickWidgetId, historyMoveWidgetId, powerupCode, priorityGraphPowerupCode, incremNotesSidebarWidgetId, enableMasteryDrillId, pluginHubWidgetId, onboardingTipsWidgetId, cardVideoPowerupCode, mcScissorsWidgetId, mcAssertionsWidgetId, menuHubWidgetId, READ_ALOUD_POPUP, AUDIO_PLAYLIST_FLOAT, EXTRACT_EDITOR_FLOAT } from '../lib/consts';
+import { pageRangeWidgetId, parentSelectorWidgetId, parentPickWidgetId, historyMoveWidgetId, powerupCode, priorityGraphPowerupCode, incremNotesSidebarWidgetId, enableMasteryDrillId, pluginHubWidgetId, onboardingTipsWidgetId, cardVideoPowerupCode, mcScissorsWidgetId, mcAssertionsWidgetId, menuHubWidgetId, READ_ALOUD_POPUP, AUDIO_PLAYLIST_FLOAT, EXTRACT_EDITOR_FLOAT, FIND_FIGURE_POPUP, SEND_IMAGE_POPUP, LINK_FIGURES_POPUP, FIGURE_REFERENCE_POPUP, FIGURE_VIEW_POPUP, FIGURE_SUGGEST_FLOAT, FIGURE_PIN_HOTSPOT, corpusFigureImagesPowerupCode } from '../lib/consts';
 import { getIESetting } from '../lib/settings';
-import { screenFittedHeight } from '../lib/utils';
+import { screenFittedHeight, screenFittedWidth } from '../lib/utils';
 import { CLUSTER_EXTRA_DETAIL_WIDGET } from '../lib/cluster_extra_detail';
+import { CARD_INFO_BAR_LIGHT_WIDGET } from '../lib/card_info_bar_dock';
 
 /* The regular-queue Mastery Drill bar sits at QueueBelowTopBar. Registering anything
    there drops RemNote's own h-2 spacer (it renders only when the location is empty), so
@@ -168,7 +169,12 @@ const EXTRACT_EDITOR_POPUPS_CSS = `
   }
 `;
 
-export async function registerWidgets(plugin: ReactRNPlugin) {
+export async function registerWidgets(plugin: ReactRNPlugin, opts?: { superLight?: boolean }) {
+  // Super Light Mode (lib/super_light.ts): each widget in a queue slot is one more
+  // frame, with its own copy of the bundle, on a phone that is short of memory. Only
+  // card_info_bar (one read of the Rem), card_video (mounted only for a card that has
+  // a video) and the multiple-choice scissors stay in the queue.
+  const superLight = !!opts?.superLight;
   const masteryDrillEnabled = await getIESetting(plugin, enableMasteryDrillId);
 
   // The "Incremental RemNote" hub: shortcuts to settings, docs, sorting criteria
@@ -285,23 +291,26 @@ export async function registerWidgets(plugin: ReactRNPlugin) {
     },
   });
 
-  plugin.app.registerWidget('queue', WidgetLocation.Flashcard, {
-    powerupFilter: powerupCode,
-    dimensions: {
-      width: '100%',
-      height: 'auto',
-    },
-    queueItemTypeFilter: QueueItemType.Plugin,
-  });
+  // No Incremental Rem enters the queue in Super Light Mode (register/callbacks.ts).
+  if (!superLight) {
+    plugin.app.registerWidget('queue', WidgetLocation.Flashcard, {
+      powerupFilter: powerupCode,
+      dimensions: {
+        width: '100%',
+        height: 'auto',
+      },
+      queueItemTypeFilter: QueueItemType.Plugin,
+    });
 
-  plugin.app.registerWidget('answer_buttons', WidgetLocation.FlashcardAnswerButtons, {
-    powerupFilter: powerupCode,
-    dimensions: {
-      width: '100%',
-      height: 'auto',
-    },
-    queueItemTypeFilter: QueueItemType.Plugin,
-  });
+    plugin.app.registerWidget('answer_buttons', WidgetLocation.FlashcardAnswerButtons, {
+      powerupFilter: powerupCode,
+      dimensions: {
+        width: '100%',
+        height: 'auto',
+      },
+      queueItemTypeFilter: QueueItemType.Plugin,
+    });
+  }
 
   plugin.app.registerWidget('sorting_criteria', WidgetLocation.Popup, {
     dimensions: {
@@ -319,12 +328,14 @@ export async function registerWidgets(plugin: ReactRNPlugin) {
 
   // The queue's toolbar: the No-Inc countdown and the priority badge, one iframe for
   // both queue variants (widgets/queue_toolbar_priority.tsx).
-  plugin.app.registerWidget('queue_toolbar_priority', WidgetLocation.QueueToolbar, {
-    dimensions: {
-      width: 'auto',
-      height: 'auto',
-    },
-  });
+  if (!superLight) {
+    plugin.app.registerWidget('queue_toolbar_priority', WidgetLocation.QueueToolbar, {
+      dimensions: {
+        width: 'auto',
+        height: 'auto',
+      },
+    });
+  }
 
   await plugin.app.registerCSS('queue-below-top-bar', QUEUE_BELOW_TOP_BAR_CSS);
   await plugin.app.registerCSS('queue-toolbar-frame', TOOLBAR_FRAME_CSS);
@@ -431,7 +442,9 @@ export async function registerWidgets(plugin: ReactRNPlugin) {
     },
   });
 
-  plugin.app.registerWidget('card_info_bar', WidgetLocation.FlashcardUnder, {
+  // Super Light Mode: the slim bar, a smaller bundle that reads the Rem's priority
+  // and nothing else (widgets/card_info_bar_light.tsx).
+  plugin.app.registerWidget(superLight ? CARD_INFO_BAR_LIGHT_WIDGET : 'card_info_bar', WidgetLocation.FlashcardUnder, {
     powerupFilter: 'cardPriority',
     dimensions: {
       width: '100%',
@@ -452,12 +465,14 @@ export async function registerWidgets(plugin: ReactRNPlugin) {
   // Extra details of the Card Cluster member being tested: RemNote shows the loaded
   // member's instead (lib/cluster_extra_detail). No powerupFilter: RemNote filters
   // this slot on the loaded member, which says nothing about the tested one.
-  plugin.app.registerWidget(CLUSTER_EXTRA_DETAIL_WIDGET, WidgetLocation.FlashcardExtraDetail, {
-    dimensions: {
-      width: '100%',
-      height: 'auto',
-    },
-  });
+  if (!superLight) {
+    plugin.app.registerWidget(CLUSTER_EXTRA_DETAIL_WIDGET, WidgetLocation.FlashcardExtraDetail, {
+      dimensions: {
+        width: '100%',
+        height: 'auto',
+      },
+    });
+  }
 
   plugin.app.registerWidget('editor_review', WidgetLocation.Popup, {
     dimensions: { height: 'auto', width: '500px' },
@@ -733,6 +748,50 @@ export async function registerWidgets(plugin: ReactRNPlugin) {
       height: screenFittedHeight(640, 1100),
     },
   });
+  // Find Figure in Corpus: the corpus provider's figures for the focused Rem, one inserted under it (lib/corpus/figures).
+  plugin.app.registerWidget(FIND_FIGURE_POPUP, WidgetLocation.Popup, {
+    dimensions: {
+      width: 860,
+      height: screenFittedHeight(560, 900),
+    },
+  });
+  // Link Figure Mentions: the review of the figure links offered for a document (lib/corpus/figure_links).
+  plugin.app.registerWidget(LINK_FIGURES_POPUP, WidgetLocation.Popup, {
+    dimensions: {
+      width: 760,
+      height: screenFittedHeight(480, 820),
+    },
+  });
+  // Under the "Images" child of a figure Rem (the CorpusFigureImages powerup): the figure's
+  // images, from the corpus provider. That is how the figure appears in the reference popup of
+  // its pins, whose Reference and Preview tabs show the figure Rem in a small editor. RemNote
+  // renders this slot under an editor's Rems except its root, hence the child; the slot
+  // RemReferencePopupStart belongs to RemNote's older popup, and the tabbed one has none.
+  plugin.app.registerWidget(FIGURE_REFERENCE_POPUP, WidgetLocation.UnderRemEditor, {
+    dimensions: { height: 'auto', width: '100%' },
+    powerupFilter: corpusFigureImagesPowerupCode,
+  });
+  // A figure's image enlarged, with zoom: a click on the image under a figure Rem. A floating
+  // panel sized to the image, dragged by its bar and resized by its corner. (A plugin cannot
+  // open RemNote's own image viewer, so this stands in for it.)
+  plugin.app.registerWidget(FIGURE_VIEW_POPUP, WidgetLocation.FloatingWidget, {
+    dimensions: { height: 'auto', width: 'auto' },
+  });
+  // The figure a mention being typed names ("Fig. 7"), offered under the caret: Tab pins it.
+  plugin.app.registerWidget(FIGURE_SUGGEST_FLOAT, WidgetLocation.FloatingWidget, {
+    dimensions: { height: 'auto', width: 'auto' },
+  });
+  // Over a figure pin in the queue: the spot that takes the click and opens the figure viewer.
+  plugin.app.registerWidget(FIGURE_PIN_HOTSPOT, WidgetLocation.FloatingWidget, {
+    dimensions: { height: 'auto', width: 'auto' },
+  });
+  // Send Image to Corpus: the role and the figure of a Rem's image before it goes into the provider's index.
+  plugin.app.registerWidget(SEND_IMAGE_POPUP, WidgetLocation.Popup, {
+    dimensions: {
+      width: 820,
+      height: screenFittedHeight(520, 760),
+    },
+  });
   // Find Sources: review the passages found by meaning, pin the accepted ones (lib/find_sources).
   plugin.app.registerWidget('find_sources_popup', WidgetLocation.Popup, {
     dimensions: {
@@ -837,12 +896,14 @@ export async function registerWidgets(plugin: ReactRNPlugin) {
 
     // Regular-queue drill (lib/mastery_drill_native): its bar in the queue, empty unless that
     // drill is on screen, and the card list it opens.
-    plugin.app.registerWidget('mastery_drill_queue_bar', WidgetLocation.QueueBelowTopBar, {
-      dimensions: {
-        width: '100%',
-        height: 'auto',
-      },
-    });
+    if (!superLight) {
+      plugin.app.registerWidget('mastery_drill_queue_bar', WidgetLocation.QueueBelowTopBar, {
+        dimensions: {
+          width: '100%',
+          height: 'auto',
+        },
+      });
+    }
     plugin.app.registerWidget('mastery_drill_list', WidgetLocation.Popup, {
       dimensions: {
         width: 900,

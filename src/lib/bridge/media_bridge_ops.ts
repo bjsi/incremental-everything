@@ -7,7 +7,7 @@
  * add a playable audio file, rewrite rich text exactly, or make a rem Incremental the way this
  * plugin does (its slots, history, cache and inheritance cascade). Outside tools
  * queue these as jobs on the media-bridge helper (scripts/media_bridge/
- * media_bridge.py), and lib/media_bridge.ts hands them here. Each returns the
+ * media_bridge.py), and lib/bridge/media_bridge.ts hands them here. Each returns the
  * JSON the helper passes back to the caller, with `ok` false when any rem failed.
  */
 import {
@@ -18,19 +18,23 @@ import {
   RichTextInterface,
   SetRemType,
 } from '@remnote/plugin-sdk';
-import { dismissedPowerupCode, powerupCode } from './consts';
+import { dismissedPowerupCode, powerupCode } from '../consts';
 import {
   getIncrementalRemFromRem,
   initIncrementalRem,
   setIncRemPriority,
   updateIncrementalRemCache,
-} from './incremental_rem';
-import { imageUrlsOf, isRemNoteHostedUrl, localizeMediaInRems } from './localize_media';
-import { restoreMislabelledAudio } from './audio_restore';
-import { isPin, pinFromSourceFinder, pinOneQuote, SourceView, sourceViews } from './pdf_source_pins';
-import { quoteCandidates } from './pdf_source_pins/quote';
-import { applyHeadingLevel, clearHeading, getHeadingLevel, HeadingLevel } from './outline_restructure';
-import { removeCardPriorityFromRems } from './card_priority/remove_scoped';
+} from '../incremental_rem';
+import { imageUrlsOf, isRemNoteHostedUrl, localizeMediaInRems } from '../localize_media';
+import { restoreMislabelledAudio } from '../audio_restore';
+import { isPin, pinFromSourceFinder, pinOneQuote, SourceView, sourceViews } from '../pdf_source_pins';
+import { quoteCandidates } from '../pdf_source_pins/quote';
+import { applyHeadingLevel, clearHeading, getHeadingLevel, HeadingLevel } from '../outline_restructure';
+import { removeCardPriorityFromRems } from '../card_priority/remove_scoped';
+import { runOpenPdf, runOpenRem } from './media_bridge_open_ops';
+import { runPriorityGet, runPrioritySet } from './media_bridge_priority_ops';
+import { runCardRate } from './media_bridge_card_ops';
+import { runFigureRem } from './media_bridge_figure_ops';
 
 export interface BridgeOpJob {
   id: string;
@@ -1009,7 +1013,9 @@ export async function runOutline(plugin: ReactRNPlugin, job: BridgeOpJob): Promi
  * parent's children. The MCP's append_doc writes one rem per call, only at the top
  * or bottom, and turns consecutive `> ` lines into one rem.
  *
- * `items`: [{key, parent, text, backText?, quote?, ecd?, tags?, position?, after?, before?}]
+ * `items`: [{key, parent, text, backText?, quote?, ecd?, tags?, powerups?, position?, after?, before?}]
+ *   - `powerups`: powerup codes added with `addPowerup` (`tts`, `hideParent`…). A powerup's
+ *     rem given as a tag shows as a tag but is not in the Rem's applied powerups.
  *   - `parent`, `after`, `before`: rem ids, or keys of items made earlier (in this job or
  *     an earlier one, via `keys`), so a quote and the explanation after it go in together.
  *   - `position`: 'last' (default), 'first' or a 0-based index among all children.
@@ -1026,6 +1032,7 @@ export async function runCreate(plugin: ReactRNPlugin, job: BridgeOpJob): Promis
     quote?: boolean;
     ecd?: boolean;
     tags?: string[];
+    powerups?: string[];
     position?: 'first' | 'last' | number;
     after?: string;
     before?: string;
@@ -1066,6 +1073,7 @@ export async function runCreate(plugin: ReactRNPlugin, job: BridgeOpJob): Promis
       if (it.quote) await rem.addPowerup(BuiltInPowerupCodes.Quote);
       if (it.ecd) await rem.addPowerup(BuiltInPowerupCodes.ExtraCardDetail);
       for (const tag of it.tags ?? []) await rem.addTag(tag);
+      for (const code of it.powerups ?? []) await rem.addPowerup(code);
       const level = Number(it.heading ?? 0);
       if (level >= 1 && level <= 6) await applyHeadingLevel(rem, level as HeadingLevel);
       created++;
@@ -1308,6 +1316,12 @@ const OPS: Record<string, (plugin: ReactRNPlugin, job: BridgeOpJob) => Promise<B
   remove: runRemove,
   outline: runOutline,
   create: runCreate,
+  'open-rem': runOpenRem,
+  'open-pdf': runOpenPdf,
+  'priority-get': runPriorityGet,
+  'priority-set': runPrioritySet,
+  'card-rate': runCardRate,
+  'figure-rem': runFigureRem,
 };
 
 /** Runs a non-localize job. Errors come back as `{ok: false, message}`, never thrown. */

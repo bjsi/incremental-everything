@@ -15,7 +15,7 @@
 // After an extract it can press a Logos highlighter shortcut key, so the passage
 // is marked as extracted in Logos too (config.json → "highlightKey").
 //
-// The plugin (src/lib/logos_bridge.ts) long-polls GET /next on 127.0.0.1:3458
+// The plugin (src/lib/bridge/logos_bridge.ts) long-polls GET /next on 127.0.0.1:3458
 // and does the RemNote writes. The split is forced: the plugin iframe can fetch
 // localhost but cannot run anything or be called from outside.
 //
@@ -75,7 +75,7 @@ struct Config: Codable {
     }
 }
 
-// MARK: - Wire format (mirrored in src/lib/logos_bridge_format.ts)
+// MARK: - Wire format (mirrored in src/lib/bridge/logos_bridge_format.ts)
 
 struct Segment: Codable, Equatable {
     var text: String

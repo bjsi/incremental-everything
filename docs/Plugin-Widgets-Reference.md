@@ -30,6 +30,8 @@ Displayed below flashcards in the queue (and, in the Beautiful queue variant, [d
 
 ![Card Toolbar in the Queue](assets/card-priority-display-full-queue.png){ width="900" }
 
+In [Super Light Mode](Full-Mode-x-Light-Mode.md#super-light-mode) (phones) the bar is a slim one: the card's absolute priority, and nothing else. A tap on it opens the priority popup, as on the full bar. It is docked in the Beautiful queue in the same way.
+
 #### In the Beautiful queue variant { #card-info-bar-beautiful }
 
 In RemNote's **Beautiful** queue variant the bar no longer follows the end of the card. It stays docked just above the answer buttons, so it is always in the same place, however long the card is. RemNote's AI **Explanation** panel moves up to make room: the order from top to bottom is Explanation → Card Info Bar → answer buttons. When a typed answer has been graded, the bar also moves up to leave room for RemNote's **↵ Enter** tab over the suggested button. In the *Compact* variant the bar stays under the card, as before.

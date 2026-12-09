@@ -4,7 +4,8 @@
  * "probably the single greatest cause of forgetting"), plus those that contradict the note
  * or say the same. Find Sources' search in its own mode (`find-passages` with
  * `mode: "interference"`), then Claude (the AI helper's /run) reads the passages in full and
- * names each statement: what it is about, its value, the note's value, and its words.
+ * names each statement: what it is about, its value, the note's value, and its words; then
+ * wraps the list up in a synthesis (the gist, and who says what), read before the items.
  * Written under the note after review (lib/find_sources writeInterference).
  *
  * The pure parts (no SDK runtime import) are in ./interference_items, under node:test.
@@ -12,7 +13,7 @@
 import type { RNPlugin } from '@remnote/plugin-sdk';
 import { helperPost } from '../helper_client';
 import { NoteSetting, PromptPassage, passageLines, QUOTE_RULES, SETTING_RULES, settingLines } from './check';
-import { InterferenceResult, MAX_ITEMS, parseInterferenceItems } from './interference_items';
+import { InterferenceResult, MAX_ITEMS, MAX_SYNTHESIS_ROWS, parseInterferenceItems, parseSynthesis } from './interference_items';
 export * from './interference_items';
 
 export type InterferenceModel = 'opus' | 'sonnet';
@@ -65,7 +66,8 @@ when they are different books.
 Reply with ONE JSON object and nothing else:
 {"source": 0, "items": [{"kind": "similar" | "diverges" | "converges", "frame": "...", \
 "here": {"subject": "...", "value": "..."}, "there": {"subject": "...", "value": "..."}, \
-"quote": { ... }}]}
+"quote": { ... }}], "synthesis": {"gist": "...", "here": "...", "rows": [{"passages": [0], \
+"says": "...", "kind": "similar" | "diverges" | "converges"}]}}
 
 - "source": the number of the passage the STATEMENT itself comes from (its sentence is \
 there), or 0 when none is.
@@ -90,6 +92,23 @@ de “PREPARAR PARA LARGAR O FERRO”, dada a cerca de 1.000 jds do ponto de fun
 Mestre inicia os procedimentos para deixar o ferro pronto para largar." quote only "À voz de \
 “PREPARAR PARA LARGAR O FERRO”, dada a cerca de 1.000 jds do ponto de fundeio". Two short \
 excerpts are better than one long one; never the whole passage.
+- "synthesis": the wrap-up the student reads FIRST, before the items. Write it LAST, from your \
+items and nothing else: it is the one place where the sources are compared with each other, \
+and it never states what no item's quote carries. null when there are no items.
+  - "gist": 1 to 3 sentences in LANGUAGE, brief and objective: what the sources say on the \
+STATEMENT's own point and who says it, where they agree with it, where they differ and in \
+what, and what next to it must not be mistaken for it. Name each source by the short name in \
+its passage's header ("Nayak", "Arte Naval II"; the STATEMENT's own source too), with its \
+deciding value or term in **bold**. Never say who is right; no advice.
+  - "here": what the STATEMENT itself says, at most 15 words, its deciding value in **bold**.
+  - "rows": who says what, one row per source and thing said, at most ${MAX_SYNTHESIS_ROWS}: first the rows \
+on the STATEMENT's own point ("diverges", then "converges"), then the "similar" ones. Each is \
+{"passages": the numbers of that source's passages that say it, all of ONE book and each \
+quoted in an item, "says": what that source says, at most 15 words, in LANGUAGE with the \
+source's own terms and its deciding value in **bold** (a "similar" row begins with the other \
+thing it is about), "kind": as in the items, against the STATEMENT}. Items of one book that \
+say the same thing make ONE row. Do not write the source's name in "says": it is taken from \
+the passages.
 
 ${SETTING_RULES}
 
@@ -114,8 +133,10 @@ export async function findInterference(
     { timeoutMs: INTERFERENCE_TIMEOUT_MS }
   );
   const source = Number(res.data?.source);
+  const items = parseInterferenceItems(res.data?.items, passages.map((p) => p.context || p.quote));
   return {
-    items: parseInterferenceItems(res.data?.items, passages.map((p) => p.context || p.quote)),
+    items,
+    synthesis: parseSynthesis(res.data?.synthesis, items, (k) => passages[k]?.book?.cite || passages[k]?.book?.title),
     sourceIndex: Number.isInteger(source) && source >= 1 && source <= passages.length ? source - 1 : undefined,
     model: res.model,
   };

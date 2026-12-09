@@ -2,6 +2,425 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.307 - December 9th, 2026
+
+### ✨ New
+
+**Find Interference: a synthesis before the list**: The check now opens with Claude's wrap-up of what it found: a few sentences with the gist (what your sources say on the note's own point and who says it, each with its deciding value in bold), and a small table, one row per source and thing said, against your note (≠ diverges, = converges, ≈ another thing). The review shows it above the rows, and it is written first under the *Interference Check* header, the table as a simple RemNote table. It is held to the list: a row is kept only when it rests on a passage quoted below, the source's name comes from that passage, and a source whose rows you leave out in the review is left out of the table. The ≈ / ≠ / = rows, their quotes and pins and the discrimination cards are as before.
+
+📖 [Find Interference → Reviewing](Source-Pins.md#find-interference-review)
+
+## v1.0.306 - December 9th, 2026
+
+### 🐛 Fixed
+
+**Local Media Bridge: `priority-get` names cut inside an emoji**: The `from` name (the ancestor a priority is inherited from) is shortened to 50 characters. The cut counted UTF-16 units, so an emoji at the cut was split in half, and the broken character made strict UTF-8 readers fail (the Corpus Reader's priority badges answered an error for books whose title has an emoji). The name is now cut by whole characters.
+
+## v1.0.305 - December 9th, 2026
+
+### ✨ New
+
+**Read Aloud: update an audio after the note changed** (helper version 30): When the read Rem already has its Read aloud audio, the popup offers **Update the audio under this Rem**. The parts of the old recording whose lines the script still says are kept, and only the changed and new lines are spoken, in the old audio's voice. The new file replaces the old one in the same audio Rem, so caption, tags and children stay. The popup shows what is kept, what is spoken, and the cost next to the cost of speaking it all again. For an Adapted script, **Update the script with AI** revises the script the audio says, changing only what the note's changes need, so the rest keeps its audio. Works for audio made with helper 29 or later, which carries its join map; Summary audio is not updated.
+
+📖 [Read Aloud → Updating an audio after the note changed](Read-Aloud.md#update)
+
+## v1.0.304 - December 8th, 2026
+
+### ✨ Improved
+
+**Read Aloud: each audio knows how it was made** (helper version 29): Every mp3 the helper makes, call by call or in batch, now carries a join map in its own tags: the script it says, and the lines and the start and end of each call. The map travels with the file into RemNote and into the `audioHome` copy, and `tts.py joins <mp3>` shows it. It is groundwork for making an audio current after its note changed by speaking anew only the calls the change touches. A corpus provider's reader that uses `tts.py` can already patch its audio this way.
+
+📖 [Read Aloud → Each audio knows how it was made](Read-Aloud.md#join-map)
+
+## v1.0.303 - December 8th, 2026
+
+### ✨ Improved
+
+**Local Media Bridge: lists in a notice**: `media_bridge.py notice` takes `--items`, boxes of lines under the message with one line each, as `ask` already did. A tool with many things to report sends one notice with a list. Before, it had to send one notice each, and since the card keeps only the 10 newest, the oldest were pushed out (helper version 28).
+
+📖 [Local Media Bridge → Notices from outside tools](Local-Media-Bridge.md#notice)
+
+### 🐛 Fixed
+
+**Local Media Bridge: notices after an update**: A helper started before the script was updated refused every `notice` until it was restarted, because the command asked for the script's own version. It now asks only for a helper that knows notices (version 14).
+
+## v1.0.302 - December 8th, 2026
+
+### 🐛 Fixed
+
+**Read Aloud: warnings on the notice**: Fixed the notice of an audio made at once (not in batch), and of a pronunciation, leaving out the helper's warnings: a call Gemini refused and Azure read, a call whose best take still failed the check, and re-takes that cost 10 % or more over one take per call. They were shown for batch audio only.
+
+📖 [Read Aloud → Gemini's audio is checked](Read-Aloud.md#checked)
+
+**Corpus Provider: the whole Rem is sent**: **Open in Corpus Reader** and **Follow the Queue in the Corpus Reader** sent only the first 300 characters of the Rem, and **Find Figure in Corpus** the first 1,200 (and of its parent and selection). They now send the whole text, so a long note is matched by all of it.
+
+📖 [Corpus Provider → `open-in-reader`](Corpus-Provider.md#op-open-in-reader)
+
+**Find Interference: In your notes**: The note of yours that already states a look-alike was looked for among the Rems pinned to only the first 4 highlights, 20 Rems each, 60 at most, and shown cut at 140 characters. Every pinned Rem is now read, and the note is shown whole.
+
+📖 [Source Pins → Find Interference](Source-Pins.md#find-interference)
+
+**Aliases**: A Rem whose client has no SDK alias call now falls back to the bridge call instead of failing (the Read Aloud tests pass again).
+
+### ✨ Improved
+
+**Read Aloud: the check of Gemini's audio** (helper): Two takes at most, and a take is redone only when it spoils listening: 10 words in a row added, 15 in a row missing, or a quarter of the words off. A failing take gets a second reading without the voice-activity model before it counts as failed.
+
+📖 [Read Aloud → Gemini's audio is checked](Read-Aloud.md#checked)
+
+## v1.0.300 - December 7th, 2026
+
+### 🚀 New
+
+**Read Aloud: Batch**: Added a **Batch (half price, slower)** checkbox beside Gemini TTS, ticked by default. The audio goes through the Gemini API's Batch Mode at half the price, and comes back in minutes, sometimes hours (at most 24 h); a notice says when it is in. The wait survives a restart of RemNote or of the helper (version 27). Untick it to have the audio at once.
+
+📖 [Read Aloud → Batch](Read-Aloud.md#batch)
+
+### ✨ Improved
+
+**Read Aloud: engine**: Gemini TTS (the Gemini API) is suggested again before Gemini TTS (Google Cloud), and Gemini + Azure uses it for its Gemini lines when its key is set.
+
+📖 [Read Aloud → Engines and costs](Read-Aloud.md#engines)
+
+## v1.0.296 - December 5th, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: Fixed linking failing with "richText.toString richText parameter: Invalid input" when the book's notes held a Rem with an image RemNote cannot read as text; no pin was written. Rem names are now read without that check.
+
+📖 [Corpus Provider → Link Figure Mentions](Corpus-Provider.md#op-figure-mentions)
+
+## v1.0.295 - December 5th, 2026
+
+### 🚀 New
+
+**Priority popup in Light Mode**: Added the Incremental Rem's rank among Incremental Rems, for the knowledge base and, inside a document's queue, for that document.
+
+📖 [Full Mode vs Light Mode → Relative priority in Light Mode](Full-Mode-x-Light-Mode.md#light-mode-increm-rank)
+
+### ✨ Improved
+
+**Light Mode**: Made it lighter at queue entry and on every card. A document's queue now opens with a handful of requests whatever the document's size; in exchange, an Incremental Rem that belongs to the document only through the sources, tags or backlinks of a Rem inside it is left to the global queue.
+
+📖 [Full Mode vs Light Mode → Which Incremental Rems a document's queue covers](Full-Mode-x-Light-Mode.md#light-mode-queue-scope)
+
+**Priority widget in the editor**: Stopped looking up priorities and sources for Rems that are neither Incremental Rems nor flashcards, in both modes, which makes editing and scrolling long documents lighter.
+
+**Performance settings**: Performance Mode and the two "Always use Light Mode" settings now take effect when RemNote is reloaded, and say so.
+
+📖 [Full Mode vs Light Mode → How to Change Modes](Full-Mode-x-Light-Mode.md#how-to-change-modes)
+
+### 🐛 Fixed
+
+**Queue counter**: Fixed the "+ N" count of Incremental Rems showing "+ 0" in a document's queue on phones and in the browser when the Performance Mode setting was Full.
+
+## v1.0.294 - December 4th, 2026
+
+### 🐛 Fixed
+
+**Popups and widgets on iPhone and iPad**: the priority popup, the reschedule popup and some forty other widgets came out unstyled on iOS: no spacing, rows collapsed into one line, the system's own buttons. Their layout came from RemNote's stylesheet, which does not reach plugins there. Each widget now carries those rules itself and looks as it does on a computer, where nothing changes.
+
+📖 [Troubleshooting → A widget looks unstyled on a phone](Troubleshooting.md#unstyled-on-phone)
+
+**Reschedule and Jump to Rem popups**: their colours now follow RemNote's theme. The "Closest Ancestor Priority" note is a light accent box instead of a solid blue block, and in Jump to Rem the input and the Cancel button have a soft border, the error text is red, and Cancel no longer turns dark on hover.
+
+## v1.0.293 - December 4th, 2026
+
+### 🚀 New
+
+**Super Light Mode on Phones**: a new Performance setting for a large knowledge base whose phone app restarts in the flashcard queue. With it on, the plugin on a phone keeps no cache, does no work when a queue opens or closes, and puts no Incremental Rems in the queue: the phone queue is for flashcards only. Making Rems incremental, setting priorities and rescheduling in the editor work as before, and priorities show as absolute values. It is off by default and takes effect after a reload. Tablets and computers are not affected; *Super Light Mode on This Device*, in the same group, turns it on or off for one device, which is also how to try it on a computer.
+
+📖 [Full Mode vs Light Mode → Super Light Mode](Full-Mode-x-Light-Mode.md#super-light-mode)
+
+### ✨ Improved
+
+**Document queues**: opening the queue of a large document now asks RemNote for its sources, tags and references a few Rems at a time instead of all at once, which holds much less memory while the queue starts.
+
+## v1.0.292 - December 3rd, 2026
+
+### 🚀 New
+
+**Local Media Bridge / `figure-rem`**: a new job for other programs. It answers the figure Rems of figures of your corpus (the small Rems under "Figures" in a book's notes that show the figure on hover and on a click), making the ones that do not exist yet, the way *Link Figure Mentions* makes them. A program that wants to refer to a figure with no mention in the text to pin (the Corpus Reader: a flashcard whose answer shows a figure gets an Extra Card Detail child with a reference to the figure's Rem) asks for the Rem here and writes the reference with `create`. Bridge protocol 18; the helper is version 26 (restart it).
+
+📖 [Local Media Bridge → Jobs for other programs](Local-Media-Bridge.md#jobs)
+
+## v1.0.291 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins**:
+- The images **added about a figure** (explanatory, mnemonic, external) now show with the figure's own images, each as a button (violet), under a figure Rem and in a pin's popup. Under such an image its own caption and description show, not the book figure's.
+- **The floating viewer** has a button for each image of the figure when there is more than one, to change between them without closing it, and shows the description under the image.
+
+## v1.0.290 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins**: the figure drawn under a figure Rem (and in a pin's popup) was the provider's small thumbnail, blurred when shown wide. The thumbnail still shows at once, and a preview sharp enough for the screen (up to 1,600 px on its longer side) replaces it. `figure-image` takes a new optional `maxSide` for that; a provider that does not know it sends the whole image.
+
+📖 [Corpus Provider → `find-figures`](Corpus-Provider.md#op-find-figures)
+
+## v1.0.289 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins in the queue**: a click on a figure pin of a flashcard now opens the figure in the floating viewer too. In the queue RemNote keeps the click on a reference to itself, so the plugin puts a small spot (a faint ring) over the pin when the mouse comes onto it, and the spot takes the click. It goes when the mouse leaves.
+
+## v1.0.288 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins**: a **click** on a figure pin now opens the figure enlarged, in the floating viewer, at once. Hovering the pin still opens RemNote's reference popup, with the figure's versions and description. RemNote tells the plugin of the click without its modifier keys, so Shift + click does the same instead of opening the figure Rem in a new pane; the popup's own buttons still open the Rem. Where the corpus provider cannot be reached, the click opens the figure Rem, which holds the stored images.
+
+## v1.0.287 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figures**:
+- **Formulas render.** A caption or description from the corpus writes its formulas between `\(` and `\)`, which RemNote does not read. In a Rem (a figure Rem, a caption inserted by Find Figure in Corpus) they are now stored as RemNote LaTeX; in the plugin's own panels (the figure under a pin, the viewer, the review, the panel while typing) they are drawn: sub- and superscripts, Greek letters, common signs. Figure Rems written before are converted when the plugin starts.
+- **The Figures Rem is in order.** Its figure Rems are kept in natural order ("Fig. 2" before "Fig. 10", figures before tables), each new one put in its place. RemNote's Auto Sort is not used: it sorts alphabetically, which puts 10 before 2.
+
+## v1.0.286 - December 3rd, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: a figure Rem is searched for mentions again, but never for its own figure: its label ("Fig. 60 …") is not offered, while another figure named in its caption ("… based on data in Table 9") is.
+
+## v1.0.285 - December 3rd, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: the figure Rems themselves (tagged `CorpusFigure`) were taken for mentions, since their text is the figure's own label ("Fig. 5 …"), so opening the Figures Rem brought a notice. Figure Rems, their Images Rems and the Figures Rem are now left out of every search for mentions: the notice, the panel while typing, and the two commands.
+
+## v1.0.284 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure links**: the **Figures** Rem of a book's notes, which holds its figure Rems, is now the first child of the notes' document and easy to spot: a picture icon in the bullet's place, the name bold in an accent gradient, a dashed rule under it. It carries a new tag, `CorpusFiguresList`, which is the hook of that look. Figures Rems made before are tagged and moved to the top when the plugin starts.
+
+## v1.0.283 - December 3rd, 2026
+
+### ✨ New
+
+**Corpus Provider / figure links while typing**: when you type a mention of a figure your corpus provider knows ("… see Fig. 7"), a small panel under the caret shows the figure. **Tab** (or a click) pins it after the mention, **Esc** turns it down, and typing on closes it. It follows the same switch as the notice on opening a document (`quick: sfl`, for *suggest figure links*).
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: a document was looked through only once per session, so mentions written after that were never offered when it was opened again; and a document of more than 4,000 Rems was silently skipped. A document opened again is now looked through again (the same mentions are not offered twice), and the limit is 20,000 Rems.
+
+📖 [Corpus Provider → `figure-mentions`](Corpus-Provider.md#op-figure-mentions)
+
+## v1.0.282 - December 3rd, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: in the review popup, a long Rem whose figure mention came late in its text showed only its beginning, without the mention. The text is now cut around the mention itself (in bold), wherever it is in the Rem.
+
+## v1.0.281 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins**:
+- **The images are kept in RemNote too.** The "Images" Rem under a figure Rem now stores the figure's images (up to 4, each named by its role when there are several). They show wherever the corpus provider cannot be reached (the helper is down, the web app, a phone); once the provider answers, the live figure takes their place. The stored copy is renewed when the provider's images change.
+- **The figure viewer follows the zoom.** `+` and `-` resize the panel with the image, so scrollbars come only when the image no longer fits the screen. Dragging the corner of a panel that has scrollbars first makes room for the image, and enlarges the image only from there on.
+
+## v1.0.280 - December 3rd, 2026
+
+### ✨ Improved
+
+**Corpus Provider / figure pins**: in the reference popup of a figure pin, a click on the image now enlarges it (a floating panel sized to the image, dragged by its bar and resized by its bottom-right corner; zoom with the buttons, `+`/`-`, Ctrl/Cmd + wheel or a click; Esc closes), and the corpus reader is opened by an **Open in corpus** button instead. The "Images" line and its tag are hidden, so only the figure shows under a figure Rem.
+
+## v1.0.279 - December 2nd, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: hovering a figure pin now shows the figure (its images, one tab each, and its description) in RemNote's reference popup. RemNote's tabbed popup has no place of its own for a plugin, and shows nothing of a plugin under the Rem the popup is about, only under its children. So each figure Rem now has an "Images" child (the new CorpusFigureImages powerup) and the figure is drawn under it. Figure Rems made before get the child when the plugin starts.
+
+📖 [Corpus Provider → `figure-mentions`](Corpus-Provider.md#op-figure-mentions)
+
+## v1.0.278 - December 2nd, 2026
+
+### 🐛 Fixed
+
+**Corpus Provider / Link Figure Mentions**: a figure pin did nothing when hovered, and the figure did not show in RemNote's reference popup. The pin's picture icon was drawn over a hidden pin, which took the pin's own behaviour with it; now only the pushpin's drawing is swapped, so a figure pin is hovered, clicked and focused like any other pin. The figure's images are also registered for Rems with the CorpusFigure powerup, which is how RemNote decides to show a plugin's part of a reference preview.
+
+📖 [Corpus Provider → `figure-mentions`](Corpus-Provider.md#op-figure-mentions)
+
+## v1.0.277 - December 2nd, 2026
+
+### ✨ New
+
+**Corpus Provider**: Added **Link Figure Mentions** (`quick: lfm`, and `lfmd` for a Rem's descendants), for a provider that offers `figure-mentions`. Where a note or a PDF highlight says "Fig. 7" or "Table 3" and the provider has that figure of the same book, a pinned reference is put right after the mention. Your words are not changed.
+
+- **The pin** is drawn as a small picture icon instead of a pushpin. Hovering it opens RemNote's reference popup, where the plugin shows the figure as the provider has it now: one tab per image (the original, an upscale, redraws, explanatory images) and its description. Clicking the picture opens it in the provider's reader.
+- **Figure Rems.** Each pin leads to a small Rem, "Fig. 7 Kelvin wave pattern", kept under a **Figures** Rem at the root of the book's notes and tagged with the new **CorpusFigure** powerup. It is created the first time one of the figure's mentions is linked. No image is stored in RemNote for it.
+- **Suggested, never automatic.** When you open a document (or a PDF, for its highlights) that names figures of your corpus, a notice offers them. Its **Review** lists each mention beside its figure, and only the ones left ticked are linked. **Suggest Figure Links when a document opens: on / off** (`quick: sfl`) turns the notice off.
+
+📖 [Corpus Provider → `figure-mentions`](Corpus-Provider.md#op-figure-mentions)
+
+## v1.0.276 - December 2nd, 2026
+
+### 🔧 Changed
+
+**Corpus Provider / Find Figure in Corpus**: **Insert** now writes the figure's caption first, in bold, then a line break, then the image, the way a figure is usually noted in RemNote. The book and page follow the caption only when the Rem is not in that book's own notes.
+
+📖 [Corpus Provider → `find-figures`](Corpus-Provider.md#op-find-figures)
+
+## v1.0.275 - December 2nd, 2026
+
+### ✨ New
+
+**Corpus Provider**: Added **Find Figure in Corpus** (`quick: ffc`) and **Send Image to Corpus** (`quick: sic`), for a provider that keeps the figures and tables of your books.
+
+- **Find Figure in Corpus** shows the figures the focused Rem names ("Fig. 2.1") or speaks of, each with all its images (the book's own, an upscale, a redraw, an explanatory or mnemonic image). **Insert** stores the chosen image in RemNote as the Rem's last child, with its caption and book; you can also open the figure's passage in the provider's reader or the book's PDF at the page. The search box looks again by a number or by meaning.
+- **Send Image to Corpus** adds an image of the focused Rem to the provider's index. The provider proposes the figure it belongs to (the one the Rem names, those on the highlight's page, the ones it looks like); you choose what the image is and send it.
+
+The commands appear only when the provider offers `find-figures` and `add-figure`.
+
+📖 [Corpus Provider → `find-figures`](Corpus-Provider.md#op-find-figures) · [`add-figure`](Corpus-Provider.md#op-add-figure)
+
+## v1.0.274 - December 2nd, 2026
+
+### ✨ New
+
+**Corpus Provider**: Added **Play the Passage in the Corpus Reader** (`quick: ppr`). While you follow the queue in your provider's reader, it plays the audio of the passage found for the card on screen; running it again stops it. Give it a keyboard shortcut to listen without leaving the card.
+
+📖 [Corpus Provider → `follow-queue`](Corpus-Provider.md#op-follow-queue)
+
+## v1.0.273 - December 2nd, 2026
+
+### 🐛 Fixed
+
+**Performance / Priority Bridge**: fixed a minute of one-Rem card cache writes at startup when another plugin sent its pending card priorities through the Priority Bridge. A priority that is already set is now acknowledged without being written again, the cache is written once for the whole run of requests, and the batching of background cache updates added in v1.0.267 now also holds when each update arrives just after the previous write ended, which is what had kept it from working.
+
+📖 [Priority Bridge for Other Plugins](Priority-Bridge-for-Other-Plugins.md)
+
+## v1.0.272 - December 2nd, 2026
+
+### ✨ New
+
+**Corpus Provider**: Added **Follow the Queue in the Corpus Reader** (`quick: fqr`), a switch. While it is on, your provider's reader is told each flashcard the queue shows and when its answer is revealed, so it can open the passage the card comes from beside RemNote. The command appears only when the provider offers `follow-queue`.
+
+📖 [Corpus Provider → `follow-queue`](Corpus-Provider.md#op-follow-queue)
+
+## v1.0.271 - December 2nd, 2026
+
+### ✨ Improved
+
+**Study Dashboard**: Corpus Reader time now has two rows of its own in the Summary, **📖 Corpus reading** and **🎧 Corpus listening**, and is no longer counted in the Incremental row, so you can see at a glance where the study time went. The Total adds them.
+
+📖 [Study Dashboard → Corpus Reader time](Study-Dashboard.md#corpus-time)
+
+## v1.0.270 - December 2nd, 2026
+
+### ✨ New
+
+**Study Dashboard**: the time you spend in the Corpus Reader now counts. Two new checkboxes, **Corpus reading** and **Corpus listening**, add the time spent reading passages there and listening to their audio. Each is a row of its own under the passage's notes Rem (its heading or section), marked 📖 or 🎧, and counted with the Incremental Rems in the Summary, the hierarchy and the Graphs. Needs the desktop helper and the reader running.
+
+📖 [Study Dashboard → Corpus Reader time](Study-Dashboard.md#corpus-time)
+
+## v1.0.269 - December 2nd, 2026
+
+### ✨ Improved
+
+**Flashcard Repetition History, Card Info Bar**: reviews delivered from the Corpus Reader now show the time you really took there, as the Study Dashboard does since v1.0.268. The Repetition History asks the desktop helper when it opens; the Card Info Bar and the current card's total time in the queue session never wait for it, and use the helper's last answer (asked in the background, at most every five minutes).
+
+📖 [Study Dashboard → Cards rated outside RemNote](Study-Dashboard.md#rated-outside)
+
+## v1.0.268 - December 2nd, 2026
+
+### ✨ Improved
+
+**Study Dashboard**: a flashcard rated outside RemNote through the Local Media Bridge (`card-rate`) is written by RemNote with an answer time of 0 seconds. When the rating came from the Corpus Reader, the dashboard now reads the reader's own log through the desktop helper and counts the time you really took, so card time and speed stay true. Needs the updated `ai_ocr_helper.py`.
+
+📖 [Study Dashboard → Cards rated outside RemNote](Study-Dashboard.md#rated-outside)
+
+## v1.0.267 - December 2nd, 2026
+
+### ✨ New
+
+**Local Media Bridge**: a program that practises your flashcards outside RemNote can now record a rating on a card (`card-rate`: Again, Hard, Good or Easy on one card of a Rem). RemNote schedules the card with its own scheduler, the plugin's card data follows as after a rating in the queue, and a rating sent twice is written once. New Rems made through the bridge (`create`) can also be born with powerups, such as RemNote's Text to Speech or Hide Parent.
+
+📖 [Local Media Bridge → Operations](Local-Media-Bridge.md)
+
+### ✨ Improved
+
+**Performance**: a run of background card-priority updates (a batch tool, a cascade, Rems changed one after another) no longer rewrites the whole card cache once per Rem. Updates that arrive while the cache is being written are gathered and written together, which on a large knowledge base turns a minute of one-Rem writes into a few. The console's `[Cache] flush` line now names what queued the updates.
+
+## v1.0.264 - November 30th, 2026
+
+### ✨ New
+
+**Priority Bridge**: other plugins can now log a study session done outside RemNote, such as the time you spent on an exam an importer brings in. The Rem is made Incremental, the session is added to its Repetition History, and the Rem is dismissed right away, so the time counts in your statistics without the Rem coming up in the queue.
+
+📖 [Priority Bridge for Other Plugins → Logging a session](Priority-Bridge-for-Other-Plugins.md#log-session)
+
+## v1.0.263 - November 30th, 2026
+
+### ✨ Improved
+
+**Read Aloud → Adapted**: **Simplify formulas and tables too long to follow by ear** is now ticked by default, and unticking it is remembered with the note's draft.
+
+📖 [Read Aloud → Long formulas and tables](Read-Aloud.md#long-formulas)
+
+### 🐛 Fixed
+
+**Read Aloud**: fixed the script ending with the "Ver também" back-links from other notes when the Rem's References had been expanded in RemNote; that list is no longer read.
+
+📖 [Read Aloud → Reading rules](Read-Aloud.md#reading-rules)
+
+## v1.0.262 - November 28th, 2026
+
+### ✨ New
+
+**Toggle Text to Speech**: added `Opt+Shift+T` (`Alt+Shift+T` on Windows) to turn RemNote's Text to Speech on or off for the card on screen in the queue, or for the selected or focused Rems in the editor.
+
+📖 [Plugin Commands → Toggle Text to Speech](Plugin-Commands-Reference.md#toggle-text-to-speech)
+
+## v1.0.261 - November 28th, 2026
+
+### ✨ Improved
+
+**Read Aloud → Adapted**: the checkbox is now **Simplify formulas and tables too long to follow by ear**. Besides long formulas, a long table (more than about four rows of values, or about twelve numbers) is said by what it lists against what, the pattern its values show, at most three anchor values, and *the other values are in the table*, instead of cell by cell. Short tables, and tables of conditions (each row a value and when it applies), are still read row by row. Needs the media-bridge helper at version 23.
+
+📖 [Read Aloud → Long formulas and tables](Read-Aloud.md#long-formulas)
+
+## v1.0.260 - November 26th, 2026
+
+### ✨ Improved
+
+**Local Media Bridge**: the `priority-get` job now answers each Rem's `percentile` too, so a program outside RemNote can colour priorities exactly as the plugin's own badges do.
+
+📖 [Local Media Bridge → Jobs for other programs](Local-Media-Bridge.md#jobs)
+
+## v1.0.259 - November 26th, 2026
+
+### ✨ New
+
+**Corpus Provider**: Added **Open in Corpus Reader** (`quick: oir`), which opens your provider's own reader on the passage the focused Rem comes from; it appears only when the provider offers `open-in-reader`.
+
+📖 [Corpus Provider → open-in-reader](Corpus-Provider.md#op-open-in-reader)
+
+**Local Media Bridge**: Added four jobs for programs that show your notes outside RemNote: open a Rem, open a PDF at a page, read the priorities of many Rems, and set one with a preview of what would inherit it.
+
+📖 [Local Media Bridge → Jobs for other programs](Local-Media-Bridge.md#jobs)
+
+## v1.0.258 - November 25th, 2026
+
+### ♻️ Changed
+
+**Corpus Provider**: passages now mark what the exam asks for with the `syllabus` field (`in`, `section-out`, `book-out`), which writes *fora do edital* in the attribution; providers that still send the older `edital` field keep working.
+
+📖 [Corpus Provider → find-passages](Corpus-Provider.md#op-find-passages)
+
+## v1.0.257 - November 24th, 2026
+
+### ✨ Improved
+
+**Find Sources**: a note now searches with the heading it sits under, so *Potencialmente o maior fator relacionado ao navio* under *Margem de Resposta a Ondas* finds the passage on the wave response allowance. This applies to Check Statement, Ask Your Sources and Find Interference too.
+
+📖 [Source Pins → Descriptors and where the note sits](Source-Pins.md#find-sources-context)
+
 ## v1.0.256 - November 24th, 2026
 
 ### ✨ New

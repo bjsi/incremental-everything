@@ -682,6 +682,16 @@ export const alwaysUseLightModeOnMobileId = 'always-use-light-mode-on-mobile';
 export const lastDetectedOSKey = 'last-detected-os';
 export const isMobileDeviceKey = 'is-mobile-device'; // Stores whether current device is mobile
 
+// --- Super Light Mode (lib/super_light.ts) ---
+// Synced setting: use Super Light Mode on phones.
+export const superLightModeOnPhonesId = 'super-light-mode-on-phones';
+// Local key, per device: 'auto' | 'always' | 'never'. Overrides the setting on this device.
+export const superLightDeviceOverrideKey = 'super-light-device-override';
+// Session key: what the index resolved at activation ({ active, reason, os, phone }).
+export const superLightStatusKey = 'super-light-status';
+/** Light or Full for this run, published by the index (lib/mobileUtils resolveLightMode). */
+export const lightModeStatusKey = 'light-mode-status';
+
 // Web Platform Detection
 export const alwaysUseLightModeOnWebId = 'alwaysUseLightModeOnWeb';
 export const isWebPlatformKey = 'isWebPlatform';
@@ -814,6 +824,58 @@ export const findSourcesCommandId = 'find-sources';
 export const checkStatementCommandId = 'check-statement';
 export const askYourSourcesCommandId = 'ask-your-sources';
 export const findInterferenceCommandId = 'find-interference';
+export const openInCorpusReaderCommandId = 'open-in-corpus-reader';
+export const followQueueInCorpusReaderCommandId = 'follow-queue-in-corpus-reader';
+export const playPassageInCorpusReaderCommandId = 'play-passage-in-corpus-reader';
+export const findFigureInCorpusCommandId = 'find-figure-in-corpus';
+export const sendImageToCorpusCommandId = 'send-image-to-corpus';
+/** Find Figure in Corpus / Send Image to Corpus: the popups (lib/corpus/figures.ts). */
+export const FIND_FIGURE_POPUP = 'find_figure_popup';
+export const SEND_IMAGE_POPUP = 'send_image_popup';
+// Corpus Figure powerup: marks a "figure Rem", the Rem a figure of the corpus provider is
+// pinned to from the notes that name it (lib/corpus/figure_links.ts). Its hidden slot holds
+// the provider's lasting name for the figure. One word, so the data-rem-tags slug is certain.
+export const corpusFigurePowerupCode = 'corpusFigure';
+export const corpusFigurePowerupName = 'CorpusFigure';
+export const corpusFigurePowerupSlug = 'corpusfigure';
+export const corpusFigureRefSlotCode = 'figureRef';
+// The "Figures" Rem of a book's notes, which holds its figure Rems: tagged so CSS can dress it.
+export const corpusFiguresListPowerupCode = 'corpusFiguresList';
+export const corpusFiguresListPowerupName = 'CorpusFiguresList';
+export const corpusFiguresListPowerupSlug = 'corpusfigureslist';
+// The child of a figure Rem under which the figure's images are drawn (RemNote gives a plugin
+// no place under the root Rem of a reference popup, only under its children).
+export const corpusFigureImagesPowerupCode = 'corpusFigureImages';
+export const corpusFigureImagesPowerupName = 'CorpusFigureImages';
+// Hidden slot of the Images Rem: the provider's ids of the images stored in its text (the fallback copy).
+export const corpusFigureStoredSlotCode = 'stored';
+// Session storage: true while the provider answers figure requests (the stored images are then hidden).
+export const corpusFiguresLiveKey = 'corpusFiguresLive';
+/** Synced: figure ref → its figure Rem's id (a shortcut; the powerup is the truth). */
+export const corpusFigureRemsKey = 'corpusFigureRems';
+/** Synced: false when the suggestion of figure links on opening a document is off. */
+export const corpusFigureSuggestKey = 'corpusFigureSuggest';
+export const linkFigureMentionsCommandId = 'link-figure-mentions';
+export const linkFigureMentionsInTreeCommandId = 'link-figure-mentions-in-tree';
+export const toggleFigureSuggestionsCommandId = 'toggle-figure-link-suggestions';
+export const LINK_FIGURES_POPUP = 'link_figures_popup';
+export const FIGURE_REFERENCE_POPUP = 'figure_reference_popup';
+// A figure's image enlarged, in a floating panel that is dragged and resized (opened by a click
+// on the image under a figure Rem).
+export const FIGURE_VIEW_POPUP = 'figure_view_popup';
+// Session storage: the image the figure viewer shows (a floating widget gets no context of its own).
+export const corpusFigureViewKey = 'corpusFigureView';
+// Over a figure pin in the flashcard queue, where RemNote keeps the click on a reference to
+// itself: an unseen spot that takes the click and opens the figure viewer.
+export const FIGURE_PIN_HOTSPOT = 'figure_pin_hotspot';
+// Session storage: the figure Rem that spot stands over.
+export const corpusFigureHotspotKey = 'corpusFigureHotspot';
+// The figure a mention being typed names, offered at the caret (Tab pins it).
+export const FIGURE_SUGGEST_FLOAT = 'figure_suggest_float';
+// Session storage: that offer (a floating widget gets no context of its own).
+export const corpusFigureTypedKey = 'corpusFigureTyped';
+/** Session key: a popup asks the index widget to open a PDF at a page (registerCorpusOpenPdf). */
+export const corpusOpenPdfRequestKey = 'corpusOpenPdfRequest';
 export const findSourcesInTreeCommandId = 'find-sources-in-tree';
 export const checkStatementsInTreeCommandId = 'check-statements-in-tree';
 export const FIND_SOURCES_POPUP = 'find_sources_popup';
@@ -825,12 +887,12 @@ export const aiNotePowerupCode = 'aiNote';
 export const localizeMediaCommandId = 'localize-external-media';
 export const localizeMediaTreeCommandId = 'localize-external-media-tree';
 
-// Logos Bible Software bridge (lib/logos_bridge.ts + scripts/logos_bridge/).
+// Logos Bible Software bridge (lib/bridge/logos_bridge.ts + scripts/logos_bridge/).
 export const logosBridgeEnabledId = 'logos-bridge-enabled';
 export const logosAutoOpenId = 'logos-auto-open';
 export const openInLogosCommandId = 'open-in-logos';
 
-// Local Media Bridge (lib/media_bridge.ts + scripts/media_bridge/): uploads images
+// Local Media Bridge (lib/bridge/media_bridge.ts + scripts/media_bridge/): uploads images
 // that outside tools (the RemNote MCP) write as http://127.0.0.1:3460 links.
 export const mediaBridgeEnabledId = 'media-bridge-enabled';
 /** Secret the AI helper requires on /search (its pairing-token file); see lib/rem_search_client.ts. */

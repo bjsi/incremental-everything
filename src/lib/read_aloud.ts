@@ -31,21 +31,37 @@ import {
   READ_ALOUD_POPUP,
   readAloudTagId,
 } from './consts';
-import { MEDIA_BRIDGE_URL } from './media_bridge';
-import { runAudio } from './media_bridge_ops';
+import { storeServedMedia } from './audio_restore';
+import { MEDIA_BRIDGE_URL } from './bridge/media_bridge';
+import { runAudio } from './bridge/media_bridge_ops';
 import { showMessageDialog } from './message_dialog';
 import { showNotice } from './notice';
 import { resolvePriorityTargets } from './priority_targets';
 import { PRONUNCIATION_CAPTION_COLOR, PRONUNCIATION_POWERUP_CODE } from './pronunciation_css';
 import { buildReadAloudScript, buildRemScript, Lang, ReadAloudStats } from './read_aloud_script';
+import { prepareForSetText } from './localize_media';
 import { getIESetting } from './settings';
 
 export type { Lang, ReadAloudStats };
 
 /** The helper version with /tts/write (Adapted, Summary), ElevenLabs, /tts/play and the pronunciation folder. */
 const MIN_HELPER_VERSION = 12;
-/** The helper version that knows Adapted's simplifyLongFormulas (older ones ignore it). */
-const LONG_FORMULAS_HELPER_VERSION = 20;
+/** The helper version whose Adapted simplifyLongFormulas also covers long tables (older ones ignore
+ * the flag or simplify formulas only). */
+const LONG_FORMULAS_HELPER_VERSION = 23;
+/** The helper version with /tts batch (the Gemini API's Batch Mode, resumed across restarts). */
+const BATCH_HELPER_VERSION = 27;
+/** The helper version with /tts/update (an audio made current: its unchanged calls kept, the rest spoken anew). */
+export const UPDATE_HELPER_VERSION = 30;
+
+/** The Read aloud audio already under the read rem (not a summary's), which Generate can update. */
+export interface ExistingAudio {
+  remId: string;
+  url: string;
+  caption: string;
+  kbId?: string;
+}
+
 export interface ReadAloudContext {
   remId: string;
   title: string;
@@ -55,6 +71,7 @@ export interface ReadAloudContext {
   /** The tree as an outline (formulas as LaTeX), for the LLM modes. */
   source: string;
   stats: ReadAloudStats;
+  existingAudio?: ExistingAudio;
 }
 
 export type ReadAloudMode = 'literal' | 'adapted' | 'summary';
@@ -75,6 +92,9 @@ export interface WriteResult {
   seconds?: number;
   words?: number;
   targetWords?: number | null;
+  /** An update of the old audio's script: its lines still there word for word, of how many. */
+  keptLines?: number;
+  oldLines?: number;
   /** Added by the popup: when, and from which version of the note (sourceHash). */
   writtenAt?: number;
   sourceHash?: string;
@@ -93,6 +113,9 @@ export interface TtsEngine {
   estCostUsd: number;
   /** Measured speech rate of this engine, pauses excluded. */
   wordsPerMinute?: number;
+  /** The engine can go through Batch Mode (half price, minutes to hours); helper 27+. */
+  batch?: boolean;
+  batchCostUsd?: number;
 }
 
 export interface TtsPlan {
@@ -115,6 +138,9 @@ export interface TtsPlan {
   answerPauses?: number[];
   estSeconds?: number;
   estCostUsd?: number;
+  /** The planned engine can go through Batch Mode, at this cost. */
+  batch?: boolean;
+  batchCostUsd?: number;
   title?: string;
 }
 
@@ -130,6 +156,42 @@ export interface TtsResult {
   costUsd?: number;
   url?: string;
   saved?: string;
+  /** Made through Batch Mode. */
+  batch?: boolean;
+  /** An update (/tts/update): the old audio's calls kept, of how many, and what was spoken anew. */
+  keptCalls?: number;
+  oldCalls?: number;
+  spokenCalls?: number;
+  spokenLines?: number;
+  /** The helper's warnings, batch or not: calls Gemini refused (read by Azure), best takes that still had a
+   * problem, re-takes that cost 10%+ over one take per call. */
+  warnings?: string[];
+}
+
+/** What updating the existing audio to a script would do (/tts/update/plan; no API call). */
+export interface UpdatePlan {
+  ok: boolean;
+  /** The old audio carries its join map (made with helper 29 or later): it can be updated. */
+  hasMap?: boolean;
+  errors?: string[];
+  engine?: string;
+  voice?: string | null;
+  ready?: boolean;
+  missing?: string[];
+  oldCalls?: number;
+  keptCalls?: number;
+  spokenCalls?: number;
+  /** The new script's lines spoken anew, counted from 0 among its non-empty lines. */
+  spokenLines?: number[];
+  lines?: number;
+  keptSeconds?: number;
+  estCostUsd?: number;
+  spokenSeconds?: number;
+  wholeCostUsd?: number | null;
+  estSeconds?: number | null;
+  /** The script the old audio says, and the note's outline it was made from (when the map has it). */
+  oldScript?: string;
+  oldSource?: string | null;
 }
 
 export interface TtsTask<R = TtsResult> {
@@ -186,8 +248,17 @@ export async function startTts(
   remId: string,
   subject: string,
   /** 'pronunciation' keeps the helper's copy in its own folder. */
-  purpose: 'read-aloud' | 'pronunciation' = 'read-aloud'
+  purpose: 'read-aloud' | 'pronunciation' = 'read-aloud',
+  /** Through the Gemini API's Batch Mode: half price, but minutes to hours. */
+  batch = false,
+  /** The note's outline, kept in the mp3's join map for a later update of the script (helper 30+; older ones
+   * ignore it). */
+  source?: string
 ): Promise<string> {
+  if (batch) {
+    const problem = await helperProblem(BATCH_HELPER_VERSION, 'Batch audio');
+    if (problem) throw new Error(problem);
+  }
   const body = await postJSON<{ taskId?: string }>('/tts', {
     script,
     engine,
@@ -195,6 +266,33 @@ export async function startTts(
     remId,
     subject,
     purpose,
+    ...(batch ? { batch: true } : {}),
+    ...(source ? { source } : {}),
+  });
+  if (!body.taskId) throw new Error('the helper started no task');
+  return body.taskId;
+}
+
+export const planUpdate = (audio: ExistingAudio, script: string) =>
+  postJSON<UpdatePlan>('/tts/update/plan', { url: audio.url, kbId: audio.kbId, script });
+
+/** Make the existing audio current for `script`: the helper keeps its unchanged calls and speaks the rest. */
+export async function startUpdate(
+  audio: ExistingAudio,
+  script: string,
+  remId: string,
+  subject: string,
+  source?: string
+): Promise<string> {
+  const problem = await helperProblem(UPDATE_HELPER_VERSION, 'Updating an audio');
+  if (problem) throw new Error(problem);
+  const body = await postJSON<{ taskId?: string }>('/tts/update', {
+    url: audio.url,
+    kbId: audio.kbId,
+    script,
+    remId,
+    subject,
+    ...(source ? { source } : {}),
   });
   if (!body.taskId) throw new Error('the helper started no task');
   return body.taskId;
@@ -213,11 +311,14 @@ export async function startWrite(
   mode: 'adapted' | 'summary',
   targetWords: number | null,
   instructions: string,
-  /** Adapted: say formulas too long to follow by ear by what they compute. */
-  simplifyLongFormulas = false
+  /** Adapted: say formulas and tables too long to follow by ear by what they compute or give. */
+  simplifyLongFormulas = false,
+  /** Adapted: revise the script the existing audio says (and the outline it was made from) instead of writing
+   * anew, so its unchanged lines keep their audio. */
+  updateFrom?: { script: string; source?: string | null }
 ): Promise<string> {
   if (simplifyLongFormulas) {
-    const problem = await helperProblem(LONG_FORMULAS_HELPER_VERSION, 'Simplifying long formulas');
+    const problem = await helperProblem(LONG_FORMULAS_HELPER_VERSION, 'Simplifying long formulas and tables');
     if (problem) throw new Error(problem);
   }
   const body = await postJSON<{ taskId?: string }>('/tts/write', {
@@ -229,6 +330,7 @@ export async function startWrite(
     targetWords,
     instructions,
     simplifyLongFormulas,
+    ...(updateFrom ? { updateFrom } : {}),
   });
   if (!body.taskId) throw new Error('the helper started no task');
   return body.taskId;
@@ -322,6 +424,59 @@ async function placeAudio(
   return { remId, warning };
 }
 
+/**
+ * The updated mp3 in place of the old one, in the same audio rem (caption, tags, cards and children stay). The new
+ * file is stored in RemNote first: when that fails, the old audio is left as it was. The old file stays in
+ * RemNote's storage, unreferenced.
+ */
+export async function replaceAudio(
+  plugin: RNPlugin,
+  target: { audioRemId: string; oldUrl: string },
+  newUrl: string
+): Promise<{ ok: boolean; warning?: string }> {
+  const stored = (await storeServedMedia(plugin, [newUrl])).get(newUrl);
+  if (!stored) return { ok: false, warning: 'RemNote did not store the updated file' };
+  const rem = await plugin.rem.findOne(target.audioRemId);
+  if (!rem) return { ok: false, warning: 'the audio rem is gone' };
+  let changed = false;
+  const next = (rem.text ?? []).map((el) => {
+    if (el && typeof el === 'object' && (el as any).i === 'a' && (el as any).url === target.oldUrl) {
+      changed = true;
+      return { ...(el as any), url: stored } as RichTextInterface[number];
+    }
+    return el;
+  });
+  if (!changed) return { ok: false, warning: 'the audio rem no longer holds the old audio' };
+  await rem.setText(prepareForSetText(next));
+  return { ok: true };
+}
+
+const AUDIO_CAPTION = /^🔊\s*(Audio|Áudio)\b/;
+const SUMMARY_CAPTION = /^🔊\s*(Audio Summary|Resumo em Áudio)\b/;
+
+/** The Read aloud audio among the rem's first children (a summary's audio is not one: it is not updated). */
+export async function findReadAloudAudio(
+  plugin: RNPlugin,
+  rem: { getChildrenRem: () => Promise<{ _id: string; text?: RichTextInterface }[]> }
+): Promise<ExistingAudio | undefined> {
+  const children = (await rem.getChildrenRem()).slice(0, 4);
+  for (const child of children) {
+    const text = child.text ?? [];
+    const audio = text.find((el) => el && typeof el === 'object' && (el as any).i === 'a') as
+      | { url?: string }
+      | undefined;
+    const caption = text
+      .filter((el): el is string => typeof el === 'string')
+      .join('')
+      .trim();
+    if (typeof audio?.url === 'string' && AUDIO_CAPTION.test(caption) && !SUMMARY_CAPTION.test(caption)) {
+      const kbId = (await plugin.kb.getCurrentKnowledgeBaseData())?._id;
+      return { remId: child._id, url: audio.url, caption, ...(kbId ? { kbId } : {}) };
+    }
+  }
+  return undefined;
+}
+
 /** A script line → rich text: language prefix dropped, <en>/<pt> terms in italics. */
 function scriptLineToRichText(line: string): RichTextInterface {
   const text = line.replace(/^\[(pt|en)\]\s*/, '');
@@ -406,35 +561,78 @@ export interface ReadAloudJob {
   summaryText?: string;
   summaryModel?: string;
   queuedAt: number;
+  /** Batch Mode: kept in local storage (BATCH_JOBS_KEY) until it ends, so a reload of RemNote waits on. */
+  batch?: boolean;
+  /** Picked up again after a reload (no "queued" notice). */
+  resumed?: boolean;
+  /** An update: the new mp3 replaces the old one in this audio rem. */
+  replace?: { audioRemId: string; oldUrl: string };
 }
 
 /** Waiting stops after this long, or after this many failed polls in a row. */
 const JOB_TIMEOUT_MS = 60 * 60_000;
 const JOB_MAX_POLL_FAILURES = 10;
 const JOB_POLL_MS = 2000;
+/** Batch Mode: Google's target is 24 h and a batch expires at 48 h (the helper then tries once more). The helper
+ * keeps the task on disk across restarts, so it may be down (asleep, restarting) for a while. */
+const BATCH_TIMEOUT_MS = 100 * 3600_000;
+const BATCH_POLL_MS = 30_000;
+const BATCH_MAX_OFFLINE_MS = 12 * 3600_000;
+/** Batch jobs still waiting, on this device (plugin local storage, kept across reloads). */
+const BATCH_JOBS_KEY = 'read-aloud-batch-jobs';
 
 export async function enqueueReadAloudJob(plugin: RNPlugin, job: ReadAloudJob): Promise<void> {
+  if (job.batch) {
+    const kept = (await plugin.storage.getLocal<ReadAloudJob[]>(BATCH_JOBS_KEY)) || [];
+    await plugin.storage.setLocal(BATCH_JOBS_KEY, [...kept.filter((j) => j.id !== job.id), job]);
+  }
   const queue = (await plugin.storage.getSession<ReadAloudJob[]>(pendingReadAloudJobsKey)) || [];
   await plugin.storage.setSession(pendingReadAloudJobsKey, [...queue, job]);
 }
 
-async function waitForJob(taskId: string): Promise<TtsResult> {
-  const until = Date.now() + JOB_TIMEOUT_MS;
+/** The batch jobs a closed or reloaded RemNote left waiting: the tracker runs them again at start. */
+export async function pendingBatchJobs(plugin: RNPlugin): Promise<ReadAloudJob[]> {
+  return ((await plugin.storage.getLocal<ReadAloudJob[]>(BATCH_JOBS_KEY)) || []).map((j) => ({
+    ...j,
+    resumed: true,
+  }));
+}
+
+/** Take a batch job off the waiting list; false when it was not there (another window took it). */
+async function claimBatchJob(plugin: RNPlugin, id: string): Promise<boolean> {
+  const kept = (await plugin.storage.getLocal<ReadAloudJob[]>(BATCH_JOBS_KEY)) || [];
+  if (!kept.some((j) => j.id === id)) return false;
+  await plugin.storage.setLocal(
+    BATCH_JOBS_KEY,
+    kept.filter((j) => j.id !== id)
+  );
+  return true;
+}
+
+async function waitForJob(taskId: string, batch = false): Promise<TtsResult> {
+  const until = Date.now() + (batch ? BATCH_TIMEOUT_MS : JOB_TIMEOUT_MS);
   let failures = 0;
+  let lastContact = Date.now();
   while (Date.now() < until) {
-    await new Promise((r) => setTimeout(r, JOB_POLL_MS));
+    await new Promise((r) => setTimeout(r, batch ? BATCH_POLL_MS : JOB_POLL_MS));
     try {
       const task = await getTtsTask(taskId);
       failures = 0;
+      lastContact = Date.now();
       if (task.status === 'done') return task.result ?? { ok: false, message: 'no result' };
     } catch (err) {
       // A helper restart forgets its tasks: that answer repeats, a network blip does not.
-      if (++failures >= JOB_MAX_POLL_FAILURES) {
+      // A batch task is kept on disk by the helper, so only a long silence ends the wait.
+      const lost = batch
+        ? Date.now() - lastContact > BATCH_MAX_OFFLINE_MS
+        : ++failures >= JOB_MAX_POLL_FAILURES;
+      if (lost) {
         return { ok: false, message: `lost contact with the helper (${String(err)})` };
       }
     }
   }
-  return { ok: false, message: `the helper took more than ${JOB_TIMEOUT_MS / 60_000} minutes` };
+  const limit = batch ? `${BATCH_TIMEOUT_MS / 3600_000} hours` : `${JOB_TIMEOUT_MS / 60_000} minutes`;
+  return { ok: false, message: `the helper took more than ${limit}` };
 }
 
 /** Wait for the helper's audio, insert it (and the summary text), and say how it went. */
@@ -449,13 +647,49 @@ export async function runReadAloudJob(plugin: RNPlugin, job: ReadAloudJob): Prom
       tone: 'error',
     });
   try {
-    const result = await waitForJob(job.taskId);
+    if (job.batch && !job.resumed) {
+      await showNotice(plugin, {
+        title: 'Read aloud: sent to Google in batch',
+        message:
+          `“${name}”: half price, but Google answers in minutes or hours (at most 24 h). ` +
+          'The audio is added as the first child of the rem when it is ready; keep the media-bridge helper running.',
+        tone: 'info',
+      });
+    }
+    const result = await waitForJob(job.taskId, job.batch);
+    // A batch job is listed on this device until it ends: only one window inserts it.
+    if (job.batch && !(await claimBatchJob(plugin, job.id))) return;
     if (!result.ok) {
       await fail(result.message ?? 'the helper failed');
       return;
     }
+    const cost =
+      result.costUsd != null
+        ? `, ~US$${result.costUsd.toFixed(job.replace ? 3 : 2)}${result.batch ? ' (batch)' : ''}`
+        : '';
+    const notes: string[] = [];
+    if (job.replace) {
+      const swapped = await replaceAudio(plugin, job.replace, result.url ?? '');
+      if (swapped.ok) {
+        await showNotice(plugin, {
+          title: 'Audio updated',
+          message:
+            `“${name}”: ${result.keptCalls ?? 0} of its ${result.oldCalls ?? '?'} parts kept, ` +
+            `${result.spokenCalls ?? 0} spoken anew (${result.spokenLines ?? 0} line` +
+            `${result.spokenLines === 1 ? '' : 's'}); ${minutes(result.seconds ?? 0)}${cost}.`,
+          detail: result.warnings?.length ? result.warnings.join('; ') : undefined,
+          tone: result.warnings?.length ? 'info' : 'success',
+          openRemId: job.target.remId,
+        });
+        return;
+      }
+      notes.push(`${swapped.warning}: the updated audio was added as a new rem, above the old one`);
+    }
     const { remId, warning } = await insertAudio(plugin, job.target, result, job.mode);
-    const notes = warning ? [warning] : [];
+    if (warning) notes.push(warning);
+    // The helper's warnings (a call Gemini refused, a best take that still failed the speech check, re-takes that
+    // cost 10%+ over one take per call): shown for every job, not only batch ones, so none passes unnoticed.
+    if (result.warnings?.length) notes.push(...result.warnings);
     if (job.summaryText && remId) {
       try {
         await insertSummaryText(plugin, remId, job.target, job.summaryText, job.summaryModel);
@@ -463,7 +697,6 @@ export async function runReadAloudJob(plugin: RNPlugin, job: ReadAloudJob): Prom
         notes.push(`summary text not inserted (${String(err)})`);
       }
     }
-    const cost = result.costUsd != null ? `, ~US$${result.costUsd.toFixed(2)}` : '';
     await showNotice(plugin, {
       title: job.mode === 'summary' ? 'Audio summary added' : 'Audio added',
       message:
@@ -476,6 +709,7 @@ export async function runReadAloudJob(plugin: RNPlugin, job: ReadAloudJob): Prom
     });
   } catch (err) {
     console.error('[ReadAloud] background job failed', err);
+    if (job.batch) await claimBatchJob(plugin, job.id).catch(() => false);
     await fail(String(err));
   }
 }
@@ -656,6 +890,7 @@ export async function addPronunciation(plugin: ReactRNPlugin) {
       if (rems.length === 1 && source !== 'queue') void playAudio(result.url);
       const placed = await placeAudio(plugin, rem._id, result.url, '🔊', true);
       if (placed.warning) warnings.push(placed.warning);
+      for (const w of result.warnings ?? []) warnings.push(`“${label}”: ${w}`);
       costUsd += result.costUsd ?? 0;
       done++;
     } catch (err) {
@@ -715,6 +950,7 @@ export async function openReadAloud(plugin: RNPlugin) {
     await plugin.app.toast('Nothing to read in this rem.');
     return;
   }
-  const context: ReadAloudContext = { remId: rem._id, ...built };
+  const existingAudio = await findReadAloudAudio(plugin, rem).catch(() => undefined);
+  const context: ReadAloudContext = { remId: rem._id, ...built, ...(existingAudio ? { existingAudio } : {}) };
   await plugin.widget.openPopup(READ_ALOUD_POPUP, context);
 }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { YouTubeEmbedInfo, YouTubePlayerCommand } from '../lib/youtube_embed_bridge';
+import { YouTubeEmbedInfo, YouTubePlayerCommand } from '../lib/bridge/youtube_embed_bridge';
 import { YT_PAUSED, YT_PLAYING } from './PluginYouTubePlayer';
 
 // YouTube's playerState codes, which the shared video controls read.

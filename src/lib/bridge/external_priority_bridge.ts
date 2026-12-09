@@ -1,8 +1,9 @@
 import { AppEvents, RNPlugin } from '@remnote/plugin-sdk';
-import { setCardPriority, updateCardPriorityCache } from './card_priority';
-import { defaultCardPriorityId, enableFlashcardPrioritisationId } from './consts';
-import { findClosestAncestorWithAnyPriority } from './priority_inheritance';
-import { getIESetting } from './settings';
+import { getCardPriority, setCardPriority, updateCardPriorityCache } from '../card_priority';
+import { flushPendingCardPriorityUpdates } from '../card_priority/cache';
+import { defaultCardPriorityId, enableFlashcardPrioritisationId } from '../consts';
+import { findClosestAncestorWithAnyPriority } from '../priority_inheritance';
+import { getIESetting } from '../settings';
 
 /**
  * Card priority for other plugins (e.g. an importer creating flashcards).
@@ -34,14 +35,17 @@ import { getIESetting } from './settings';
  *                    {requestId, done: remId[], failed: remId[]}
  *                    — written as a manual priority (history event 'import').
  *
- * PROTOCOL v2 adds card videos (lib/external_card_video_bridge.ts), on keys of
+ * PROTOCOL v2 adds card videos (lib/bridge/external_card_video_bridge.ts), on keys of
  * the same `ie-bridge.v1.` family; v1 clients are unaffected. A client tells
  * them apart by the version in `pong` / `ready`.
  *
- * PROTOCOL v3 adds store-media (lib/external_media_bridge.ts): audio stored in
+ * PROTOCOL v3 adds store-media (lib/bridge/external_media_bridge.ts): audio stored in
  * RemNote under its real type, through the Local Media Bridge helper.
+ *
+ * PROTOCOL v4 adds log-session (lib/bridge/external_session_bridge.ts): a study session
+ * done outside RemNote, recorded on a Rem that is then dismissed.
  */
-export const PRIORITY_BRIDGE_VERSION = 3;
+export const PRIORITY_BRIDGE_VERSION = 4;
 export const PRIORITY_BRIDGE_KEYS = {
   ready: 'ie-bridge.v1.ready',
   ping: 'ie-bridge.v1.ping',
@@ -53,6 +57,17 @@ export const PRIORITY_BRIDGE_KEYS = {
 } as const;
 
 export type Payload = Record<string, any> | undefined;
+
+/** One cache flush for a run of set-priority requests: this long after the last one. */
+const BRIDGE_FLUSH_IDLE_MS = 2000;
+let bridgeFlushTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleBridgeFlush(plugin: RNPlugin) {
+  if (bridgeFlushTimer) clearTimeout(bridgeFlushTimer);
+  bridgeFlushTimer = setTimeout(() => {
+    bridgeFlushTimer = undefined;
+    flushPendingCardPriorityUpdates(plugin).catch((e) => console.error('[PriorityBridge] cache flush failed', e));
+  }, BRIDGE_FLUSH_IDLE_MS);
+}
 
 /** The listener receives the value itself, or wrapped as {value} (see mastery_drill_native.ts). */
 export const unwrap = (raw: any): Payload => (raw && typeof raw === 'object' && 'value' in raw && !('requestId' in raw) ? raw.value : raw);
@@ -120,20 +135,35 @@ export function registerExternalPriorityBridge(plugin: RNPlugin) {
     if (!firstTime('set', msg?.requestId)) return;
     const done: string[] = [];
     const failed: string[] = [];
-    for (const item of Array.isArray(msg!.items) ? msg!.items : []) {
+    const items = Array.isArray(msg!.items) ? msg!.items : [];
+    let written = 0;
+    for (const item of items) {
       const priority = Math.round(Number(item?.priority));
       try {
         const rem = typeof item?.remId === 'string' ? await plugin.rem.findOne(item.remId) : undefined;
         if (!rem || !Number.isFinite(priority) || priority < 0 || priority > 100) throw new Error('invalid item');
-        await setCardPriority(plugin, rem, priority, 'manual', false, { event: 'import' });
-        await updateCardPriorityCache(plugin, rem._id);
+        // A client resends what it was never acknowledged for (every start, for some): a Rem
+        // that already has this manual priority is acknowledged without a write or a flush.
+        const current = await getCardPriority(plugin, rem);
+        if (!(current?.source === 'manual' && current.priority === priority)) {
+          await setCardPriority(plugin, rem, priority, 'manual', false, { event: 'import' });
+          // Queued only: one flush for the whole request, below.
+          await updateCardPriorityCache(plugin, rem._id, false, undefined, { deferFlush: true, reason: 'priority-bridge' });
+          written += 1;
+        }
         done.push(rem._id);
       } catch (e) {
         console.error('[PriorityBridge] set-priority failed for', item, e);
         failed.push(item?.remId);
       }
     }
+    // The answer first: the client should not wait for the cache.
     await reply(plugin, PRIORITY_BRIDGE_KEYS.ack, { requestId: msg!.requestId, done, failed });
+    console.log(
+      `[PriorityBridge] set-priority ${msg!.requestId}: ${items.length} item(s), ${written} written, ` +
+        `${done.length - written} already set, ${failed.length} failed`
+    );
+    if (written > 0) scheduleBridgeFlush(plugin);
   });
 
   // Clients resend whatever they still hold once they hear this.

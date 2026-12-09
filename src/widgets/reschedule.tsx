@@ -363,11 +363,11 @@ const RescheduleInput: React.FC<{ plugin: RNPlugin; remId: string; context: 'que
       </div>
       {/* Show ancestor info if available */}
       {ancestorInfo && (
-        <div className="p-3 rounded bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
-          <div className="text-sm font-semibold text-blue-700 dark:text-blue-300">
+        <div className="p-3 rounded border border-solid rn-clr-background-light-accent rn-clr-border-accent-light">
+          <div className="text-sm font-semibold rn-clr-content-accent">
             Closest Ancestor Priority: {ancestorInfo.priority}
           </div>
-          <div className="text-xs text-blue-600 dark:text-blue-400 mt-1">
+          <div className="text-xs rn-clr-content-accent mt-1">
             {ancestorInfo.ancestorName}
           </div>
         </div>

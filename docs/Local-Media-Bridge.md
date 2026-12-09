@@ -191,6 +191,8 @@ An `outline` plan:
  "document": ["XyZ789"]}
 ```
 
+A `create` item may also carry `powerups`: powerup codes added to the new rem (`["tts"]` for RemNote's Text to Speech, `["hideParent"]`), which needs plugin bridge protocol 17. A powerup's own rem given in `tags` shows as a tag but does not count as the powerup.
+
 A `create` plan (a quote with Extra Card Detail right after an alternative, then a plain note under it):
 
 ```json
@@ -199,9 +201,30 @@ A `create` plan (a quote with Extra Card Detail right after an alternative, then
  {"key": "new:n1", "parent": "new:q1", "markdown": "Plain note under the quote"}]
 ```
 
-Each command prints the plugin's answer as JSON and exits with `0` when everything worked, `1` when something failed (the message says what), and `2` when the plugin did not answer in time. RemNote shows a toast for each operation except `get-image`; the console logs them under `[MediaBridge]`.
+Each command prints the plugin's answer as JSON and exits with `0` when everything worked, `1` when something failed (the message says what), and `2` when the plugin did not answer in time. RemNote shows a toast for each operation except `get-image` and the [jobs for other programs](#jobs); the console logs them under `[MediaBridge]`.
 
 Unlike `localize`, these commands never run late: if the plugin does not answer before the command gives up, a job still waiting is cancelled, and a job the plugin took but never finished (for example because the plugin reloaded) is reported as lost rather than run again. Check the rems and run the command again.
+
+## Jobs for other programs { #jobs }
+
+A program that shows your notes outside RemNote (a reader, a search page) can open a Rem or a PDF in RemNote and read or set priorities. These four operations have no command: the program posts a job to the helper and reads its answer.
+
+```bash
+curl -s -X POST http://127.0.0.1:3460/jobs -H 'Content-Type: application/json' \
+  -d '{"op": "open-pdf", "remIds": ["PdfRem"], "page": 51, "y": 0.4}'      # → {"jobId": "…"}
+curl -s http://127.0.0.1:3460/jobs/<jobId>                                  # → {"status": "done", "result": {…}}
+```
+
+| Job | Fields | What the plugin does |
+|---|---|---|
+| `open-rem` | `remIds: [rem]`, `pane` (optional) | Opens the Rem. `"pane": "new"` opens it beside what is on screen; without it, the focused pane changes. |
+| `open-pdf` | `remIds: [pdf rem]`, `page` (from 1), `y` (0 to 1 down the page, or `null`), `quote` (optional), `pane` (optional) | Opens the PDF at that page. With `y`, a blue line marks the spot for a few seconds. The answer has `reached: false` when the PDF has no highlights yet: it then opens where you last read it. |
+| `priority-get` | `remIds: [rems…]` (hundreds are fine) | Answers `priorities`: per Rem, `priority`, `source` (`own`, `inherited` or `default`), `from` (the ancestor it is inherited from, its text cut to 50 characters with `...`, never inside an emoji), `kind` (`IncRem` or `Card`) and `percentile`: the priority's place among all your Incremental Rems and cards, the number the plugin's own [priority colours](Colour-Coding-Reference.md#the-priority-ramp) come from, so a program can colour its badges the same way. `percentile` is missing until the plugin has ranked your priorities once after startup. |
+| `priority-set` | `remIds: [rem]`, `priority` (0 to 100), `dryRun` (optional) | Sets the Rem's own priority: its Incremental priority, else a manual [card priority](Prioritization-&-Sorting.md), which the Rems below it then inherit. With `"dryRun": true` nothing changes, and `summary` says in one sentence what would: how many cards in how many Rems would inherit the new value. |
+| `card-rate` | `remIds: [rem]`, `cardType` (`f`, `b` or a cloze id), `score` (`0` Again, `0.5` Hard, `1` Good, `1.5` Easy), `since` (optional, ms) | Records a rating on one flashcard of the Rem, for a program that practises your cards outside RemNote. RemNote dates the rating now, with no answer time (a plugin cannot pass either), and schedules the card with its own scheduler. Answers `cardId`, `date` (the date RemNote stored), `next` (the card's next time) and `reps`. With `since`, a rating of the same score already stored at or after that time is not written twice (`already: true`), which makes a resend safe. The plugin's card data for the Rem (due dates in the card cache) follows as after a rating in the queue, except in Light Mode. Needs plugin v1.0.266 (bridge protocol 17); the card data follows from v1.0.267. |
+| `figure-rem` | `remIds: []`, `figures: [{ref, label, caption, book: {id, notesRemId}}]`, or `refs: ["<book>\|<key>", …]` (the figures are then asked from the [corpus provider](Corpus-Provider.md#op-find-figures)) | Answers `rems`: per figure `ref`, the id of its figure Rem (the Rem under "Figures" in the book's notes that a [figure pin](Corpus-Provider.md#op-find-figures) refers to), made when it does not exist yet; `made` counts the new ones and `failures` lists the figures that got none (a book with no notes Rem, for instance). The caller then writes its own reference to that Rem, with `create`: a text of `[{"i": "q", "_id": "<rem id>"}]`. Needs `pluginVersion` 18. |
+
+RemNote shows no toast for these unless one fails. `GET /health` answers `pluginVersion`: the jobs need 15 or more.
 
 ## Notices from outside tools { #notice }
 
@@ -211,7 +234,15 @@ Unlike `localize`, these commands never run late: if the plugin does not answer 
 python3 media_bridge.py notice --title "Paralelos: Regra 13" --message "4 books, 1 divergence" --rem AbC123
 ```
 
-`--tone` is `success` (default), `info` or `error`; `--detail` adds a smaller line. The card never takes the focus or closes a popup you are working in, and it stays until you dismiss it. If it covers something, drag it anywhere but its buttons to move it out of the way; a new card always opens at the top right again. The command never fails its caller: when RemNote is closed it prints `"status": "queued"`, and the notice shows as soon as a RemNote window connects to the helper.
+`--tone` is `success` (default), `info` or `error`; `--detail` adds a smaller line. `--items` adds boxes of lines under the message, one line each, for a list that `--detail` would run together: a JSON list `[{"title": "…", "lines": ["…", "…"]}]`, written inline or in a file (helper version 28):
+
+```bash
+python3 media_bridge.py notice --title "Corpus Reader: audio NOT patched (sh4m)" \
+  --message "2 of the 20 re-records ordered go whole" --tone info \
+  --items '[{"title": "Recorded whole", "lines": ["3b4fa521: the change touches 20 of 30 lines", "9684be5c: a cut is not clean"]}]'
+```
+
+The card keeps the 10 newest notices, and a question waiting for its answer stays longest. A tool that has many things to report sends one notice with a list, not one notice each: the eleventh pushes the oldest out. The card never takes the focus or closes a popup you are working in, and it stays until you dismiss it. If it covers something, drag it anywhere but its buttons to move it out of the way; a new card always opens at the top right again. The command never fails its caller: when RemNote is closed it prints `"status": "queued"`, and the notice shows as soon as a RemNote window connects to the helper.
 
 ### Questions with buttons { #ask }
 
@@ -226,4 +257,4 @@ python3 media_bridge.py answer 3ac21c70f41a,138ff0c45f91 --any --wait 3600
 The answer is the label pressed, or `dismissed` when the card was closed without one (**Dismiss all**, Esc). Answers are kept in `~/.remnote-media-bridge/answers.json`, so they survive a restart of the helper; a question not yet answered disappears with the RemNote window that shows it (reloading RemNote), and the tool can ask again. Ask one thing per card: put several changes in one card only when a single answer fits them all.
 
 !!! note "Plugin and helper versions"
-    These operations need this plugin version and the matching `media_bridge.py`; **Upscale image with ChatGPT** needs helper version 3, [Read aloud](Read-Aloud.md) version 12, [Copy Rem ID](Utilities-Finding-and-Navigating.md#copy-rem-id) copies silently only with version 4, `pin`, `pin-quote` and `card` need version 5, `tag` needs version 6, `restore-audio` needs version 13, `notice` version 14, `set-text` and `remove` version 15, `heading` version 16, `portal` version 17, `ask`, `answer` and `outline` version 18, `strip-priority` and `card --practice` version 19, and `create` version 21 (`media_bridge.py status` shows the version). An older plugin still gets `localize` jobs; the others wait, and the command warns that the plugin does not know them yet. After updating the script, restart the helper (`media_bridge.py stop`, or `launchctl kickstart -k …` when it runs at login).
+    These operations need this plugin version and the matching `media_bridge.py`; **Upscale image with ChatGPT** needs helper version 3, [Read aloud](Read-Aloud.md) version 12, [Copy Rem ID](Utilities-Finding-and-Navigating.md#copy-rem-id) copies silently only with version 4, `pin`, `pin-quote` and `card` need version 5, `tag` needs version 6, `restore-audio` needs version 13, `notice` version 14, `set-text` and `remove` version 15, `heading` version 16, `portal` version 17, `ask`, `answer` and `outline` version 18, `strip-priority` and `card --practice` version 19, `create` version 21, the [jobs for other programs](#jobs) version 22,, `notice --items` version 28 (any helper of version 14 or later shows it), and [updating a Read aloud audio](Read-Aloud.md#update) version 30 (`media_bridge.py status` shows the version). An older plugin still gets `localize` jobs; the others wait, and the command warns that the plugin does not know them yet. After updating the script, restart the helper (`media_bridge.py stop`, or `launchctl kickstart -k …` when it runs at login).

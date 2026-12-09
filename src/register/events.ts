@@ -9,6 +9,7 @@ import { registerRecognitionFirst } from '../lib/recognition_first';
 import * as _ from 'remeda';
 import {
   allIncrementalRemKey,
+  allIncrementalRemSlimKey,
   priorityCalcScopeRemIdsKey,
   priorityCalcScopeCompletenessKey,
   currentSubQueueIdKey,
@@ -62,7 +63,6 @@ import { ensureShieldCoolingScanned, runShieldCoolingScan } from '../lib/priorit
 import { isPriorityQueueDoc, refreshPriorityQueue } from '../lib/priority_review_document/queue_doc';
 import {
   calculateAllPercentiles,
-  getPerformanceMode,
   calculateWeightedShield,
 } from '../lib/utils';
 import {
@@ -78,9 +78,10 @@ import {
   ShieldHistoryEntry,
 } from '../lib/shield_history';
 import { computeUnifiedShield } from '../lib/unified_shield';
-import { resetQueueSession, clearSeenItems, calculateDueIncRemCount } from '../lib/session_helpers';
+import { resetQueueSession, clearSeenItems, calculateDueIncRemCount, countDueIncRems } from '../lib/session_helpers';
 import { registerQueueCounter, clearQueueUI } from '../lib/ui_helpers';
-import { buildComprehensiveScope } from '../lib/scope_helpers';
+import { buildComprehensiveScope, buildLightScope } from '../lib/scope_helpers';
+import { SlimIncRem } from '../lib/incremental_rem/cache';
 import { safeRemTextToString } from '../lib/pdfUtils';
 import {
   flashcardHistorySpec,
@@ -91,7 +92,7 @@ import {
 } from '../lib/history_shards';
 import { recordRatingWithoutEvent, registerQueueSessionTracking, saveCurrentSession, hasActiveSession } from '../lib/queue_session';
 import { openQueueDashboard } from '../lib/queue_dashboard';
-import { shouldUseLightMode } from '../lib/mobileUtils';
+import { getEffectivePerformanceMode, lightModeIfKnown, shouldUseLightMode } from '../lib/mobileUtils';
 import { primeQueuePrefetch, flushPendingServed } from '../lib/queue_prefetch';
 import dayjs from 'dayjs';
 import { getIESetting } from '../lib/settings';
@@ -531,6 +532,8 @@ export function registerURLChangeListener(plugin: ReactRNPlugin) {
     // QueueEnter, which does not always fire (iOS). Only on the way in, so a
     // previewer selection made during the session is kept.
     const inQueue = /\/(flashcards|need_to_learn)/.test(url);
+    // What the Super Light Mode Rem-change listener goes by (QueueEnter may not fire).
+    superLightQueueOpen = inQueue;
     if (inQueue && !wasInQueue) await clearSelectionCache(plugin);
     wasInQueue = inQueue;
     if (!url.includes('/flashcards')) {
@@ -561,12 +564,161 @@ export function registerURLChangeListener(plugin: ReactRNPlugin) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Super Light Mode (lib/super_light.ts)
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether a queue is open, in Super Light Mode. Module state, read synchronously at
+ * the top of the Rem-change listener. Set by QueueEnter/QueueExit and by URLChange,
+ * since QueueEnter does not always fire on iOS and navigation fires no QueueExit.
+ */
+let superLightQueueOpen = false;
+
+/**
+ * QueueEnter / QueueExit in Super Light Mode: which queue is open, and nothing else.
+ *
+ * The full listeners build the document scope (every descendant, portal and
+ * relationship of the practised document), read both caches, prime the IncRem
+ * prefetch, and on exit save the shields. None of that has a reader here: no
+ * Incremental Rem enters the queue and no shield or relative priority is shown.
+ * The session record (lib/queue_session) and the per-card records have listeners
+ * of their own.
+ */
+function registerSuperLightQueueListeners(plugin: ReactRNPlugin) {
+  plugin.event.addListener(AppEvents.QueueEnter, undefined, async ({ subQueueId: rawSubQueueId }) => {
+    superLightQueueOpen = true;
+    const subQueueId = isNativeDrillQueue(rawSubQueueId) ? undefined : rawSubQueueId;
+    console.log('[SuperLight] QueueEnter: flashcards only, no scope or cache work. subQueueId:', subQueueId);
+    // Read by "is a queue open?" checks, and by the queue's commands for their scope.
+    await plugin.storage.setSession(currentSubQueueIdKey, subQueueId || null);
+    await plugin.storage.setSession('originalScopeId', subQueueId || null);
+    // An editor selection must not outrank the first cards (see registerURLChangeListener).
+    await clearSelectionCache(plugin);
+  });
+
+  plugin.event.addListener(AppEvents.QueueExit, undefined, async () => {
+    superLightQueueOpen = false;
+    await plugin.storage.setSession(currentSubQueueIdKey, null);
+    await plugin.storage.setSession('originalScopeId', null);
+  });
+}
+
+/**
+ * What the Rem-change listener knows of the Incremental Rems this session touched,
+ * in Super Light Mode, where there is no IncRem cache to ask.
+ *
+ * The listener needs the state from BEFORE a change: when the Incremental tag is
+ * removed by hand, the event arrives with the history slot already gone. Outside
+ * this mode the cache holds that state. Here a Rem is remembered when it is focused
+ * in the editor, and after each change to it, which covers a Rem the user is working
+ * on. A tag removed from a Rem that was never focused in this session takes its
+ * history with it; Dismiss and Done do not depend on this.
+ */
+const SUPER_LIGHT_RECENT_INCREMS_MAX = 100;
+const superLightRecentIncRems = new Map<string, IncrementalRem>();
+
+function rememberSuperLightIncRem(incRem: IncrementalRem | null | undefined) {
+  if (!incRem) return;
+  superLightRecentIncRems.delete(incRem.remId);
+  superLightRecentIncRems.set(incRem.remId, incRem);
+  if (superLightRecentIncRems.size > SUPER_LIGHT_RECENT_INCREMS_MAX) {
+    superLightRecentIncRems.delete(superLightRecentIncRems.keys().next().value as string);
+  }
+}
+
+function registerSuperLightFocusCapture(plugin: ReactRNPlugin) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  plugin.event.addListener(AppEvents.FocusedRemChange, undefined, () => {
+    if (superLightQueueOpen) return;
+    // The cursor passing over several Rems reads only the one it rests on.
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try {
+        if (superLightQueueOpen || (await isOperationSuppressed(plugin))) return;
+        const rem = await plugin.focus.getFocusedRem();
+        if (!rem) return;
+        rememberSuperLightIncRem(await getIncrementalRemFromRem(plugin, rem));
+      } catch {
+        /* a Rem not remembered only loses the hand-removal recovery */
+      }
+    }, 600);
+  });
+}
+
 /**
  * Registers logic that runs when entering the queue to precompute scopes, caches, and UI state.
  *
  * @param plugin Plugin instance for storage/settings access.
  * @param resetSessionItemCounter Callback to clear per-session card counters.
  */
+/**
+ * Queue entry in Light Mode.
+ *
+ * With no card-priority cache there are no percentiles and no shield, so what a queue
+ * entry owes the session is small: which Incremental Rems the queue covers (for the
+ * prefetch behind GetNextCard), and how many of them are due (the "+ N" counter).
+ *
+ * Full Mode's entry also did the following here, for readers that only exist in Full
+ * Mode:
+ *  - read the (empty) card cache and the whole IncRem cache, ~8 MB, where the slim list
+ *    (id, date, priority) answers both questions above;
+ *  - wrote the session cache with every due IncRem and its history in it;
+ *  - built the document scope with four relationship calls per Rem, twice for a
+ *    Priority Review Document.
+ */
+async function enterQueueInLightMode(
+  plugin: ReactRNPlugin,
+  queue: {
+    subQueueId: RemId | undefined;
+    scopeForItemSelection: RemId | null;
+    /** undefined: not a Priority Review Document's own scope; null: the whole KB. */
+    scopeForPriorityCalc: RemId | null | undefined;
+    isPriorityReviewDoc: boolean;
+  }
+): Promise<void> {
+  const { subQueueId, scopeForItemSelection, scopeForPriorityCalc, isPriorityReviewDoc } = queue;
+
+  const incRems: SlimIncRem[] =
+    (await plugin.storage.getSession<SlimIncRem[]>(allIncrementalRemSlimKey)) ??
+    (await plugin.storage.getSession<IncrementalRem[]>(allIncrementalRemKey)) ??
+    [];
+
+  if (!scopeForItemSelection) {
+    // The global queue: no document scope to wait for.
+    void primeQueuePrefetch(plugin, subQueueId);
+    registerQueueCounter(plugin, countDueIncRems(incRems));
+    return;
+  }
+
+  const itemSelectionScope = await buildLightScope(plugin, scopeForItemSelection);
+  await plugin.storage.setSession(currentScopeRemIdsKey, Array.from(itemSelectionScope));
+  // The prefetch needs only the scope. Fire-and-forget, as in Full Mode.
+  void primeQueuePrefetch(plugin, subQueueId);
+
+  // The scope priorities are judged in. In Light Mode its one reader is the Weighted
+  // Shield popup (Incremental Rems only). A Priority Review Document judges them in
+  // the scope it was made from, not in itself.
+  let priorityCalcScope = itemSelectionScope;
+  if (isPriorityReviewDoc && scopeForPriorityCalc !== undefined) {
+    priorityCalcScope =
+      scopeForPriorityCalc === null
+        ? new Set<RemId>(incRems.map((r) => r.remId))
+        : scopeForPriorityCalc === scopeForItemSelection
+          ? itemSelectionScope
+          : await buildLightScope(plugin, scopeForPriorityCalc);
+  }
+  if (priorityCalcScope.size > 0) {
+    await plugin.storage.setSession(priorityCalcScopeRemIdsKey, Array.from(priorityCalcScope));
+  }
+
+  const due = countDueIncRems(incRems, itemSelectionScope);
+  console.log(
+    `QUEUE ENTER (Light Mode): scope ${itemSelectionScope.size} Rems, ${due} due Incremental Rems.`
+  );
+  registerQueueCounter(plugin, due);
+}
+
 export function registerQueueEnterListener(
   plugin: ReactRNPlugin,
   resetSessionItemCounter: ResetSessionItemCounter
@@ -600,6 +752,16 @@ export function registerQueueEnterListener(
     await plugin.storage.setSession(currentSubQueueIdKey, subQueueId || null);
     await plugin.storage.setSession('originalScopeId', originalScopeId);
     await plugin.storage.setSession('isPriorityReviewDoc', isPriorityReviewDoc);
+
+    if (await shouldUseLightMode(plugin)) {
+      await enterQueueInLightMode(plugin, {
+        subQueueId,
+        scopeForItemSelection,
+        scopeForPriorityCalc,
+        isPriorityReviewDoc,
+      });
+      return;
+    }
 
     await flushRatedCardsNow(plugin);
     const allCardInfos = (await plugin.storage.getSession<CardPriorityInfo[]>(allCardPriorityInfoKey)) || [];
@@ -815,7 +977,9 @@ export function registerQueueEnterListener(
     // cache is still loading.
     void ensureShieldCoolingScanned(plugin, 'queue entry');
 
-    const performanceMode = await getPerformanceMode(plugin);
+    // The mode in effect, not the setting: with the setting on Full and Light Mode
+    // coming from the phone or browser rule, a document queue's counter showed "+ 0".
+    const performanceMode = await getEffectivePerformanceMode(plugin);
     const dueIncRemCount = await calculateDueIncRemCount(
       plugin,
       allIncRems,
@@ -1053,7 +1217,11 @@ function registerClusterRatings(plugin: ReactRNPlugin) {
  *
  * @param plugin Plugin instance for storage, settings, and Rem lookups.
  */
-export function registerGlobalRemChangedListener(plugin: ReactRNPlugin) {
+export function registerGlobalRemChangedListener(
+  plugin: ReactRNPlugin,
+  opts?: { superLight?: boolean }
+) {
+  const superLight = !!opts?.superLight;
   // Per-remId debounce timers: prevents cross-rem timer stomping during
   // search/navigation bursts where many different remIds fire in rapid succession.
   const remChangeDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -1064,6 +1232,26 @@ export function registerGlobalRemChangedListener(plugin: ReactRNPlugin) {
 
   // Store captured nextRepDate per remId (for manual date reset detection)
   const pendingNextRepDateMap = new Map<string, number>();
+
+  // The Rems a priority popup flagged as saved by hand ('manual_priority_pending_rems'),
+  // mirrored here so the early exit below can tell, without a call, whether the Rem
+  // it is leaving has a flag to clear. Re-read only when the list itself changes.
+  let manualFlagged = new Set<string>();
+  plugin.track(async (rp) => {
+    manualFlagged = new Set(
+      (await rp.storage.getSession<string[]>('manual_priority_pending_rems')) || []
+    );
+  });
+  const clearManualFlag = async (remId: string) => {
+    if (!manualFlagged.has(remId)) return;
+    const flagged = (await plugin.storage.getSession<string[]>('manual_priority_pending_rems')) || [];
+    if (flagged.includes(remId)) {
+      await plugin.storage.setSession(
+        'manual_priority_pending_rems',
+        flagged.filter((id) => id !== remId)
+      );
+    }
+  };
 
   plugin.event.addListener(
     AppEvents.GlobalRemChanged,
@@ -1078,7 +1266,15 @@ export function registerGlobalRemChangedListener(plugin: ReactRNPlugin) {
       // Costs no IPC per event: recordRemChangeEvent pushes to a module-level
       // ring buffer and flushes to session storage on a time throttle, so this
       // hot path (which is known to fire in the thousands) pays an array push.
-      recordRemChangeEvent(plugin, data.remId);
+      //
+      // Super Light Mode: nothing below concerns a card being reviewed, and a
+      // rating fires this event for the practised document and its decks. With a
+      // queue open the listener ends here, before any call to RemNote.
+      if (superLight) {
+        if (superLightQueueOpen) return;
+      } else {
+        recordRemChangeEvent(plugin, data.remId);
+      }
 
       // The IncRem store's dirty set (lib/incremental_rem/persistence.ts): the next
       // startup re-reads this IncRem instead of serving it from the stored copy.
@@ -1134,11 +1330,15 @@ export function registerGlobalRemChangedListener(plugin: ReactRNPlugin) {
       // fallback immediately after still covers a rem that became incremental
       // since (which, being new, has no history in the cache to recover either).
       const knownIncremental = isKnownIncRemId(data.remId);
+      // Super Light Mode has no cache: the Rems remembered in this session stand in
+      // for it (see superLightRecentIncRems).
       const allIncRems =
-        knownIncremental === false
+        superLight || knownIncremental === false
           ? []
           : (await plugin.storage.getSession<IncrementalRem[]>(allIncrementalRemKey)) || [];
-      const cachedIncRem = allIncRems.find(r => r.remId === data.remId);
+      const cachedIncRem = superLight
+        ? superLightRecentIncRems.get(data.remId)
+        : allIncRems.find(r => r.remId === data.remId);
 
       if (cachedIncRem && cachedIncRem.history && cachedIncRem.history.length > 0) {
         capturedHistory = [...cachedIncRem.history];
@@ -1149,6 +1349,24 @@ export function registerGlobalRemChangedListener(plugin: ReactRNPlugin) {
 
       if (!capturedHistory && currentIncRem && currentIncRem.history && currentIncRem.history.length > 0) {
         capturedHistory = [...currentIncRem.history];
+      }
+
+      // Light and Super Light Mode: not an Incremental Rem, none cached or remembered,
+      // and no earlier change to it waiting below (a tag just removed arrives here
+      // looking exactly like this, hence the last two checks). Everything past this
+      // point either concerns an Incremental Rem or keeps the card-priority cache,
+      // which these modes do not have, so an ordinary edit ends after the three reads
+      // above. In Light Mode it used to go on through the debounce: seven more calls
+      // per edited Rem, to conclude nothing.
+      if (
+        (superLight || lightModeIfKnown() === true) &&
+        !cachedIncRem &&
+        !currentIncRem &&
+        !existingTimer &&
+        !pendingHistoryMap.has(data.remId)
+      ) {
+        void clearManualFlag(data.remId).catch(() => {});
+        return;
       }
 
       if (capturedHistory && capturedHistory.length > 0) {
@@ -1293,6 +1511,25 @@ export function registerGlobalRemChangedListener(plugin: ReactRNPlugin) {
         pendingHistoryMap.delete(data.remId);
         pendingNextRepDateMap.delete(data.remId);
 
+        if (superLight) {
+          // The rest keeps the card-priority cache, which this mode does not have.
+          // Remember the Rem as it is now, for the next change to it.
+          if (hasIncremental && !hasDismissed) {
+            rememberSuperLightIncRem(await getIncrementalRemFromRem(plugin, rem));
+          } else {
+            superLightRecentIncRems.delete(data.remId);
+          }
+          // The priority popups flag a save made by hand; used up here as below.
+          const flagged = (await plugin.storage.getSession<string[]>('manual_priority_pending_rems')) || [];
+          if (flagged.includes(data.remId)) {
+            await plugin.storage.setSession(
+              'manual_priority_pending_rems',
+              flagged.filter((id) => id !== data.remId)
+            );
+          }
+          return;
+        }
+
         // Original logic continues below
         const inQueue = !!(await plugin.storage.getSession(currentSubQueueIdKey));
 
@@ -1387,7 +1624,7 @@ export function registerGlobalRemChangedListener(plugin: ReactRNPlugin) {
           cachedEntry.source !== targetSource
         ) {
           console.log(`[GlobalRemChanged] Detected true property drift for ${data.remId}. Triggering update.`);
-          await updateCardPriorityCache(plugin, data.remId);
+          await updateCardPriorityCache(plugin, data.remId, false, undefined, { reason: 'rem-changed' });
         }
 
       }, REM_CHANGE_DEBOUNCE_MS);
@@ -1549,10 +1786,34 @@ function registerDrillCardRatingListener(plugin: ReactRNPlugin) {
 
 export function registerEventListeners(
   plugin: ReactRNPlugin,
-  resetSessionItemCounter: ResetSessionItemCounter
+  resetSessionItemCounter: ResetSessionItemCounter,
+  opts?: { superLight?: boolean }
 ) {
   // First, so the turn is bumped before any other queue listener awaits.
   registerQueueTurnTracking(plugin);
+
+  if (opts?.superLight) {
+    // Super Light Mode (lib/super_light.ts): the queue is flashcards only, with no
+    // cache behind it. Left out: the full QueueEnter/QueueExit work, cooling in
+    // queues (off in Light Mode already), the IncRem "Next" dashboard refocus and
+    // the tag-subtree stylesheet, which reads every descendant of the open panes.
+    registerSuperLightQueueListeners(plugin);
+    registerURLChangeListener(plugin);
+    // Per-card records: Flashcard History, the Mastery Drill list, the session.
+    registerQueueCompleteCardListener(plugin);
+    registerClusterRatings(plugin);
+    registerQueueSessionTracking(plugin);
+    registerDrillCardRatingListener(plugin);
+    registerNativeDrillListeners(plugin);
+    registerRecognitionFirst(plugin);
+    // Editor side.
+    registerGlobalRemChangedListener(plugin, { superLight: true });
+    registerSuperLightFocusCapture(plugin);
+    registerGlobalOpenRemListener(plugin);
+    registerHoveredReferenceTracking(plugin);
+    return;
+  }
+
   registerQueueExitListener(plugin, resetSessionItemCounter);
   registerQueueEnterListener(plugin, resetSessionItemCounter);
   registerURLChangeListener(plugin);

@@ -8,7 +8,10 @@ import {
   noteMatchScore,
   noteTokens,
   parseInterferenceItems,
+  nameSynthesis,
+  parseSynthesis,
   sentenceAround,
+  synthesisTable,
 } from './interference_items';
 
 const ARTE_NAVAL =
@@ -159,3 +162,60 @@ assert.equal(interferenceHeader('en', new Date(2026, 10, 23)), 'Interference Che
 assert.equal(interferenceHeader('pt', new Date(2026, 10, 23)), 'Verificação de interferências (23/11/2026)');
 
 console.log('interference tests passed');
+
+// The synthesis rests on the kept items: a row needs a passage that an item quotes, and keeps
+// only that book's passages; nothing without items, or when nothing of it is left.
+{
+  const contexts = [ARTE_NAVAL, 'Stop the engines about three ship lengths from the chosen position.', 'Unquoted.'];
+  const kept = parseInterferenceItems(
+    [
+      { kind: 'similar', frame: 'Distância', there: { subject: 'Preparar', value: '~1.000 jds' }, quote: { passage: 1, excerpts: ['dada a cerca de 1.000 jds do ponto de fundeio'] } },
+      { kind: 'diverges', frame: 'Distância', there: { subject: 'engines', value: 'three ship lengths' }, quote: { passage: 2, excerpts: ['about three ship lengths'] } },
+    ],
+    contexts
+  );
+  assert.equal(kept.length, 2);
+  const books = ['arte-naval', 'crenshaw', 'arte-naval'];
+  const syn = parseSynthesis(
+    {
+      gist: '  Arte Naval gives **1.000 jds**;\n Crenshaw **three ship lengths**. ',
+      here: 'about **100 jds**',
+      rows: [
+        { passages: [2], says: 'stop the engines **three ship lengths** before', kind: 'diverges' },
+        { passages: [1, 2, 3], says: 'Preparar: **~1.000 jds**', kind: 'similar' },
+        { passages: [3], says: 'rests on no item', kind: 'converges' },
+        { passages: [1], says: '', kind: 'similar' },
+        { passages: [1], says: 'no such kind', kind: 'other' },
+      ],
+    },
+    kept,
+    (k) => books[k]
+  );
+  assert.deepEqual(syn, {
+    gist: 'Arte Naval gives **1.000 jds**; Crenshaw **three ship lengths**.',
+    here: 'about **100 jds**',
+    rows: [
+      { indexes: [1], says: 'stop the engines **three ship lengths** before', kind: 'diverges' },
+      { indexes: [0], says: 'Preparar: **~1.000 jds**', kind: 'similar' },
+    ],
+  });
+  assert.equal(parseSynthesis({ gist: 'x', rows: [] }, [], (k) => books[k]), undefined);
+  assert.equal(parseSynthesis({ gist: '', rows: [{ passages: [3], says: 'y', kind: 'similar' }] }, kept), undefined);
+  assert.equal(parseSynthesis(null, kept), undefined);
+
+  // Named from the passages; the table puts the note's own claim first and leaves out a book
+  // whose items were all rejected in the review.
+  const cites = ['Arte Naval', 'Crenshaw', 'Arte Naval'];
+  const named = nameSynthesis(syn!, (k) => cites[k]);
+  assert.deepEqual(named.rows.map((r) => r.source), ['Crenshaw', 'Arte Naval']);
+  assert.deepEqual(synthesisTable(named, 'pt', { cite: 'Miguens' }).rows, [
+    ['Miguens (esta nota)', 'about **100 jds**', ''],
+    ['Crenshaw', 'stop the engines **three ship lengths** before', '\u2260 diverge'],
+    ['Arte Naval', 'Preparar: **~1.000 jds**', '\u2248 outra coisa'],
+  ]);
+  assert.deepEqual(synthesisTable(named, 'en', undefined, new Set(['Arte Naval'])).rows, [
+    ['this note', 'about **100 jds**', ''],
+    ['Arte Naval', 'Preparar: **~1.000 jds**', '\u2248 another thing'],
+  ]);
+  assert.deepEqual(synthesisTable(named, 'en', undefined, new Set()).rows, []);
+}
