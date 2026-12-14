@@ -481,6 +481,10 @@ export const editorReviewTimerHeightsKey = 'editor-review-timer-heights';
 export const editorReviewTimerInstancesKey = 'editor-review-timer-instances';
 export const collapseTopBarCssId = 'incremental-everything-collapse-top-bar'; // CSS registration ID
 export const incrementalQueueActiveKey = 'incremental-queue-active';
+// Session key: the Incremental Rem the queue widget has just mounted for, { remId, at }. New at every
+// turn, unlike currentIncRemKey, which keeps its value through the flashcards in between
+// (see lib/corpus/follow_queue_reader.ts).
+export const queueIncRemShownKey = 'queue-inc-rem-shown';
 export const activeHighlightIdKey = 'active-highlight-id-key';
 export const currentIncrementalRemTypeKey = 'current-incremental-rem-type-key';
 export const currentScopeRemIdsKey = 'current-scope-rem-ids-key';

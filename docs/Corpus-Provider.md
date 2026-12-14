@@ -18,7 +18,7 @@ Each feature checks for its own **capability**. A provider offers only the capab
 | `semantic-search` | [Find Sources](Source-Pins.md#find-sources) | Finds the passages that say what a Rem says, by meaning: operation `find-passages` |
 | `twin-quote` | Find Sources and its kin, when they write a quote | For a quote of a work the library holds in two editions (a translation and its original), gives the other edition's own words: operation [`twin-quote`](#op-twin-quote) |
 | `open-in-reader` | [Open in Corpus Reader](#op-open-in-reader) | Gives the address of the passage a Rem comes from, in the provider's own reader |
-| `follow-queue` | [Follow the Queue in the Corpus Reader](#op-follow-queue) | Is told each flashcard the queue shows, so the provider's reader can open its passage |
+| `follow-queue` | [Follow the Queue in the Corpus Reader](#op-follow-queue) | Is told each flashcard and Incremental Rem the queue shows, so the provider's reader can open its passage |
 | `find-figures` | [Find Figure in Corpus](#op-find-figures) | Answers the figures and tables of the library a Rem names or speaks of, with their images |
 | `figure-mentions` | [Link Figure Mentions](#op-figure-mentions) | Says which figures the Rems of a document name ("Fig. 7"), so each can be pinned after its mention |
 | `add-figure` | [Send Image to Corpus](#op-add-figure) | Takes an image of a Rem into its own image index, with a role and the figure it belongs to |
@@ -172,7 +172,7 @@ The reader can talk back to RemNote (open a Rem or a PDF, show and set prioritie
 
 ### `follow-queue` { #op-follow-queue }
 
-For a provider whose reader can follow RemNote's flashcard queue. The command **Follow the Queue in the Corpus Reader** (`quick: fqr`) is a switch. While it is on, the plugin sends the card on screen each time the queue shows one, and again when its answer is revealed:
+For a provider whose reader can follow RemNote's queue. The command **Follow the Queue in the Corpus Reader** (`quick: fqr`) is a switch. While it is on, the plugin sends the card on screen each time the queue shows one, and again when its answer is revealed:
 
 ```json
 { "op": "follow-queue", "remId": "CardRem", "cardId": "Card", "ancestors": ["parent id", "grandparent id"],
@@ -181,7 +181,19 @@ For a provider whose reader can follow RemNote's flashcard queue. The command **
 
 and `{ "op": "follow-queue", "stop": true }` when the queue is left or the switch is turned off. The answer is not used (an `ok` is enough). What the reader does with it is its own business: typically it opens the passage the card comes from once `revealed` is true, so the passage does not give the answer away. The queue never waits for the provider.
 
-While the switch is on, the command **Play the Passage in the Corpus Reader** (`Alt`/`Opt` + `Shift` + `P`, `quick: ppr`) sends `{ "op": "follow-queue", "play": true }`: the reader plays, or stops, the audio of the passage it found for the card. The answer may carry `found: false` (no passage) or `audio: false` (no audio), which the plugin says in a toast. Its shortcut plays the passage without leaving the card.
+An Incremental Rem the queue shows is sent the same way, once, when it comes on screen:
+
+```json
+{ "op": "follow-queue", "remId": "IncRem", "ancestors": ["parent id", "grandparent id"],
+  "text": "the Rem's text, whole", "revealed": true,
+  "incRem": "pdf-highlight", "sourceRemId": "PdfRem", "page": 51 }
+```
+
+- `incRem`: what kind of Incremental Rem it is, which is also how to tell it from a card (it has no `cardId`): `rem` (an extract or any plain Rem), `pdf` or `html` (a document being read), `pdf-highlight`, `html-highlight`, `youtube`, `youtube-highlight`, `video`, `local-video`, `local-video-highlight`.
+- `revealed` is always true: an Incremental Rem hides nothing, so its passage may open at once.
+- `sourceRemId` and `page`: sent for `pdf-highlight` (the highlight's PDF and page, as in [`open-in-reader`](#op-open-in-reader)) and for `pdf` (the PDF being read and the page the reading has reached). `page` is left out when it is not known. For a `pdf`, the page is the place: the Rem's text is only the document's title.
+
+While the switch is on, the command **Play the Passage in the Corpus Reader** (`Alt`/`Opt` + `Shift` + `P`, `quick: ppr`) sends `{ "op": "follow-queue", "play": true }`: the reader plays, or stops, the audio of the passage it found for the card or Incremental Rem on screen. The answer may carry `found: false` (no passage) or `audio: false` (no audio), which the plugin says in a toast. Its shortcut plays the passage without leaving the card.
 
 ### `find-figures` { #op-find-figures }
 

@@ -10,6 +10,14 @@ This page documents the major changes and improvements for each version of the I
 
 📖 [Reviewing Items in the Queue → ✎ Edit](Reviewing-Items-in-the-Queue.md#extract-editor)
 
+## v1.0.311 - December 14th, 2026
+
+### ✨ New
+
+**Corpus Provider: Follow the Queue follows Incremental Rems too**: **Follow the Queue in the Corpus Reader** told the reader only the flashcards, so the reader stayed on the last card's passage while an Incremental Rem was on screen. Now each Incremental Rem the queue shows is sent as well, when it comes on screen: its text, the Rems above it and what kind it is. A PDF highlight goes with its PDF and page, and a PDF being read with the page the reading has reached, so a reader can open that page of the book. There is no answer to wait for, so the passage opens at once. **Play the Passage in the Corpus Reader** works on it as on a card.
+
+📖 [Corpus Provider → follow-queue](Corpus-Provider.md#op-follow-queue)
+
 ## v1.0.310 - December 14th, 2026
 
 ### ✨ New
