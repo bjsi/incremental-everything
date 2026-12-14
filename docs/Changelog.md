@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.312 - December 14th, 2026
+
+### 🐛 Fixed
+
+**Queue: popups show over the ✎ Edit editor**: The priority popup that **Extract with Priority** (`Opt+Shift+X`) opens from the editor over an Incremental Rem showed behind the editor. It now shows in front, and so does any other popup opened while the editor or the floating PDF source is open.
+
+📖 [Reviewing Items in the Queue → ✎ Edit](Reviewing-Items-in-the-Queue.md#extract-editor)
+
 ## v1.0.310 - December 14th, 2026
 
 ### ✨ New
