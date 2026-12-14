@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.310 - December 14th, 2026
+
+### ✨ New
+
+**Local Media Bridge: `card-rate` can start a card again**: Besides Again, Hard, Good and Easy, the `card-rate` operation now takes `reset`, RemNote's own Reset. The Corpus Reader uses it for **Start this card again in RemNote**: a tick in its card editor, for an edit that changes what a card already in RemNote asks.
+
+📖 [Local Media Bridge → Rem operations](Local-Media-Bridge.md#operations)
+
 ## v1.0.309 - December 11th, 2026
 
 ### ✨ New
