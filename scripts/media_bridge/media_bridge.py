@@ -1081,9 +1081,12 @@ def outline(path: str, chunk: int, timeout: float, dry_run: bool) -> None:
 
 
 # Inline markdown → RemNote rich text, for `create`. Handles what the quote/explanation
-# rems use: ***bold italic***, **bold**, *italic* / _italic_, `code`, \(inline LaTeX\),
+# rems use: ***bold italic***, **bold**, *italic* / _italic_, __underline__, `code`, \(inline LaTeX\),
 # ![](image url) and [[label]](/doc/ID) / [label](/doc/ID) rem references. Anything else
 # stays literal text. A backslash before * _ or ` makes that character plain text (\*not italic\*).
+# __underline__ (2026-12-14) opens before a word and closes after one, holds a letter or a digit and no "__"
+# inside ("____" and "__.....__" stay text; "\_\_name\_\_" writes the underscores themselves); bold and
+# italics go inside or around it ("__**word**__", "**__word__**").
 # A trailing " #[[Extra Card Detail]]" is NOT parsed here: use "ecd".
 _MD_TOKEN = re.compile(
     r"\\\((?P<tex>.+?)\\\)"
@@ -1092,6 +1095,7 @@ _MD_TOKEN = re.compile(
     r"|\[\[(?P<rlab>[^\]]*)\]\]\(/doc/(?P<rid>[A-Za-z0-9]+)\)"
     r"|\[(?P<rlab2>[^\]]*)\]\(/doc/(?P<rid2>[A-Za-z0-9]+)\)"
     r"|`(?P<code>[^`]+)`"
+    r"|(?<![\w\\])__(?=[^\s_])(?P<u>(?:[^_\n]|_(?!_))*?[A-Za-zÀ-ÿ0-9](?:[^_\n]|_(?!_))*?)(?<=[^\s_\\])__(?![\w_])"
     r"|\*\*\*(?P<bi>.+?)(?<!\\)\*\*\*"
     r"|\*\*(?P<b>.+?)(?<!\\)\*\*"
     r"|(?<![\w*])\*(?P<i>[^*\s](?:[^*]*[^*\s\\])?)\*(?![\w*])"
@@ -1108,7 +1112,11 @@ def md_to_rich(md: str, fmt: dict | None = None) -> list:
         if not t:
             return
         if f:
-            out.append({"i": "m", "text": t, **f})
+            last = out[-1] if out else None      # "x\_1" inside a marked run is one element, not three
+            if isinstance(last, dict) and {k: v for k, v in last.items() if k != "text"} == {"i": "m", **f}:
+                last["text"] += t
+            else:
+                out.append({"i": "m", "text": t, **f})
         elif out and isinstance(out[-1], str):
             out[-1] += t
         else:
@@ -1130,7 +1138,7 @@ def md_to_rich(md: str, fmt: dict | None = None) -> list:
             out.append({"i": "m", "text": g["code"], "code": True})
         else:
             inner, extra = next((g[k], f) for k, f in (("bi", {"b": True, "l": True}), ("b", {"b": True}),
-                                                     ("i", {"l": True}), ("i2", {"l": True})) if g[k] is not None)
+                                                     ("i", {"l": True}), ("i2", {"l": True}), ("u", {"u": True})) if g[k] is not None)
             for el in md_to_rich(inner, {**fmt, **extra}):
                 if isinstance(el, str):
                     text(el, {**fmt, **extra})
