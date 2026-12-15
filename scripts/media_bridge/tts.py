@@ -187,7 +187,7 @@ def spoken_as(lang: str) -> dict[str, str]:
 
 def respell(lang: str, text: str) -> str:
     """The text as the engine should get it in this language (see SPOKEN_AS)."""
-    for word, said in spoken_as(lang).items():
+    for word, said in sorted(spoken_as(lang).items(), key=lambda kv: -len(kv[0])):   # "MSC.1/Circ.1495(…)" first
         text = re.sub(rf"(?<![\w-]){re.escape(word)}(?![\w-])", said, text)
     return text
 

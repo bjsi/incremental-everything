@@ -231,18 +231,26 @@ def names_part(source: str, lang: str) -> str:
         table = ((_tts().config().get("names") or {}).get((lang or "")[:2]) or {})
     except Exception:  # noqa: BLE001 - no config: nothing to add
         return ""
-    found = {}
-    for key, how in table.items():
-        if key and re.search(r"(?<![\w.])" + re.escape(key) + r"(?![\w])", source or ""):
-            found.setdefault(how, key)
+    found, taken = {}, []
+    for key, how in sorted(table.items(), key=lambda kv: -len(kv[0])):   # "MSC.530(106)" before "MSC"
+        if not key:
+            continue
+        spans = [m.span() for m in re.finditer(r"(?<![\w.])" + re.escape(key) + r"(?![\w])", source or "")]
+        spans = [(a, b) for a, b in spans if not any(x <= a and b <= y for x, y in taken)]   # not inside a longer one
+        if not spans:
+            continue
+        taken += spans
+        # the name as the note writes it, when the table's entry is under another ("MSC.530(106) = MSC.530(ECDIS)")
+        found.setdefault(key, how if how.startswith(key + ":") else f"{key} = {how}")
     if not found:
         return ""
     head = {"pt": ("O artigo não é obrigatório: cite pelo nome sozinho sempre que for o natural em português "
                    "(\"Mesquita, seção 1.2:\", \"segundo Mesquita\"). Mas, quando usar artigo ou contração com um "
                    "destes nomes (o/a, do/da, no/na, pelo/pela, ao/à), siga o gênero dado; nunca o adivinhe pela forma "
-                   "do nome. Gênero: ")}.get((lang or "")[:2], "When you use one of these names with an article, use "
+                   "do nome. Uma citação marcada \"dito\" é lida assim, sem ler pontos, barras nem parênteses. "
+                   "Gênero: ")}.get((lang or "")[:2], "When you use one of these names with an article, use "
                                                                "this form (the article itself stays optional): ")
-    return head + "; ".join(found) + "."
+    return head + "; ".join(dict.fromkeys(found.values())) + "."
 
 
 def clean(text: str) -> str:
