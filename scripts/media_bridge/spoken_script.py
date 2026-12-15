@@ -30,8 +30,9 @@ rewording job the format check catches; claude-opus-5-5 for summary, which has t
 what to keep; same model for the CLI and the API). "agyModel", same shape, is the
 Antigravity model (see `agy models`; default claude-sonnet-5-5-medium for adapted,
 none for summary); "" or null turns Antigravity off for that mode. "names": {"pt": {"Mesquita":
-"o Mesquita (o autor)"}} gives, per language, how to write names the note may mention (with their article):
-the ones found in the note are added to the prompt (names_part). A file
+"Mesquita: masculino (o autor)"}} gives, per language, the gender of names the note may mention, for when the
+script uses an article with them (the article stays optional): the ones found in the note go in the prompt
+(names_part). A file
 ~/.remnote-media-bridge/read-aloud-adapted.md or read-aloud-summary.md replaces that
 mode's task instructions (the script-format rules are always added).
 
@@ -222,9 +223,10 @@ def build_prompt(mode: str, source: str, lang: str, title: str,
 
 
 def names_part(source: str, lang: str) -> str:
-    """How to name the books (or people, places) the note mentions, with their article: tts.json "names":
-    {"pt": {"Mesquita": "o Mesquita (o autor)", "Arte Naval": "o Arte Naval (o livro)"}}. Only the names found in
-    the note go in, so the writer does not guess a gender from the look of a name ("a Mesquita")."""
+    """The gender of the names (books, people) the note mentions, for when the script uses an article with them:
+    tts.json "names": {"pt": {"Mesquita": "Mesquita: masculino (o autor)"}}. The article stays optional (a name alone
+    is often what the language writes: "Mesquita, seção 1.2:"); only the names found in the note go in, so the
+    writer does not guess a gender from the look of a name ("pela Mesquita")."""
     try:
         table = ((_tts().config().get("names") or {}).get((lang or "")[:2]) or {})
     except Exception:  # noqa: BLE001 - no config: nothing to add
@@ -235,8 +237,11 @@ def names_part(source: str, lang: str) -> str:
             found.setdefault(how, key)
     if not found:
         return ""
-    head = {"pt": "Ao mencionar estes nomes, use este artigo (não adivinhe o gênero pelo nome): "}.get(
-        (lang or "")[:2], "When you mention these names, use them this way: ")
+    head = {"pt": ("O artigo não é obrigatório: cite pelo nome sozinho sempre que for o natural em português "
+                   "(\"Mesquita, seção 1.2:\", \"segundo Mesquita\"). Mas, quando usar artigo ou contração com um "
+                   "destes nomes (o/a, do/da, no/na, pelo/pela, ao/à), siga o gênero dado; nunca o adivinhe pela forma "
+                   "do nome. Gênero: ")}.get((lang or "")[:2], "When you use one of these names with an article, use "
+                                                               "this form (the article itself stays optional): ")
     return head + "; ".join(found) + "."
 
 
