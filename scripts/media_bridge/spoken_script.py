@@ -29,7 +29,9 @@ modes or {"adapted": ..., "summary": ...} (defaults: claude-sonnet-5-5 for adapt
 rewording job the format check catches; claude-opus-5-5 for summary, which has to judge
 what to keep; same model for the CLI and the API). "agyModel", same shape, is the
 Antigravity model (see `agy models`; default claude-sonnet-5-5-medium for adapted,
-none for summary); "" or null turns Antigravity off for that mode. A file
+none for summary); "" or null turns Antigravity off for that mode. "names": {"pt": {"Mesquita":
+"o Mesquita (o autor)"}} gives, per language, how to write names the note may mention (with their article):
+the ones found in the note are added to the prompt (names_part). A file
 ~/.remnote-media-bridge/read-aloud-adapted.md or read-aloud-summary.md replaces that
 mode's task instructions (the script-format rules are always added).
 
@@ -211,9 +213,31 @@ def build_prompt(mode: str, source: str, lang: str, title: str,
         parts.append("Additional instructions from the student:\n" + instructions.strip())
     if mode == "adapted" and update_from and (update_from.get("script") or "").strip():
         parts.append(update_part(update_from["script"], update_from.get("source"), source))
+    names = names_part(source, lang)
+    if names:
+        parts.append(names)
     parts.append(f"The note{f' ({title})' if title else ''}, as an outline (indentation = "
                  f"structure):\n<note>\n{source}\n</note>")
     return system, "\n\n".join(parts)
+
+
+def names_part(source: str, lang: str) -> str:
+    """How to name the books (or people, places) the note mentions, with their article: tts.json "names":
+    {"pt": {"Mesquita": "o Mesquita (o autor)", "Arte Naval": "o Arte Naval (o livro)"}}. Only the names found in
+    the note go in, so the writer does not guess a gender from the look of a name ("a Mesquita")."""
+    try:
+        table = ((_tts().config().get("names") or {}).get((lang or "")[:2]) or {})
+    except Exception:  # noqa: BLE001 - no config: nothing to add
+        return ""
+    found = {}
+    for key, how in table.items():
+        if key and re.search(r"(?<![\w.])" + re.escape(key) + r"(?![\w])", source or ""):
+            found.setdefault(how, key)
+    if not found:
+        return ""
+    head = {"pt": "Ao mencionar estes nomes, use este artigo (não adivinhe o gênero pelo nome): "}.get(
+        (lang or "")[:2], "When you mention these names, use them this way: ")
+    return head + "; ".join(found) + "."
 
 
 def clean(text: str) -> str:
