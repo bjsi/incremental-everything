@@ -106,6 +106,11 @@ A", C_{Th} is "C sub T h" / "C índice T h", r_0 is "r sub zero" / "r índice ze
 V_{corr} is "V sub corr" / "V índice corr", V_\\infty is "V sub infinity" / "V índice \
 infinito". Units are spelled out (kN: quilonewtons / \
 kilonewtons). Abbreviations a listener would not understand are expanded the first time.
+- A quotation of a book is introduced aloud by the book's or author's name ("Nayak says:", \
+"Nas palavras do Mesquita:"). Quotations of the same book that follow one another are \
+introduced once: name the book before the first, then read the others right after it, \
+each on its own line, without naming the book again. A quotation of another book, or the \
+note's own words in between, ends the run: the next quotation is introduced anew.
 - To quiz the listener: the question on one line, "[pause]" alone on the next line, then \
 the answer on its own line. The pause is the time to answer, so a question for the \
 listener is always followed by [pause] and its answer.
