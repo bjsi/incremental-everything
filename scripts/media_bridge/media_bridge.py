@@ -55,9 +55,14 @@ Endpoints (127.0.0.1:3460, CORS open, for the plugin iframe):
                                store-media bridge) to get audio stored with its real type.
   POST /jobs {op?, remIds, …}  → {jobId}   (op defaults to "localize")
   GET  /jobs/<id>              {status: queued|taken|done, result?}
-  POST /upscale {remId, url, kbId?, extra?} → {taskId}   (plugin → helper: the
-                               "Upscale image with ChatGPT" command; runs upscale_image.py,
-                               i.e. Codex CLI image generation + the fidelity check)
+  POST /upscale {remId, url, kbId?, extra?, engine?, context?} → {taskId}   (plugin →
+                               helper: the "Upscale image with ChatGPT" command; runs
+                               upscale_image.py, i.e. Codex CLI image generation + the
+                               fidelity check. engine "claude" = "Redraw image as SVG with
+                               Claude": redraw_image.py, i.e. Claude Code drawing it as an
+                               SVG + the same check; context = words that help read its labels)
+  POST /upscale/<id>/keep {remId, title?} → {ok}   the redraw is in its rem: archived with the
+                               code that builds it, where the folder "Claude Diagrams" exists
   GET  /upscale/<id>           {status: queued|running|done, stage, result?}
   POST /tts/plan {script, engine?, voice?}  what a /tts run would do: errors, every engine
                                (available = its keys are set, voices, note, estimate), the
@@ -115,7 +120,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = 30  # 30: /tts/update/plan, /tts/update (an audio made current: its unchanged calls kept, the rest spoken anew), /tts source (the note's outline, kept in the join map), 29: every mp3 tts.py makes carries its join map (tts.JOIN_TAG; tts.py joins), 28: notice --items (boxes of lines; notice needs helper 14 only, the helper passes the fields on), 27: /tts batch (Gemini API Batch Mode, resumed across restarts), 26: figure-rem (the figure Rems of corpus figures, jobs only; plugin 18), 25: create items take powerups (codes); card-rate works (plugin 17), 24: card-rate (a rating on one card, jobs only), 23: simplifyLongFormulas also says long tables by what they give, 22: open-rem, open-pdf, priority-get, priority-set (jobs only, POST /jobs), 21: create (bulk rems with Quote/Extra Card Detail/tags, placed), 3: /upscale, 4: /clipboard, 5: pin, pin-quote, card, 6: tag, 7: audio, 8: /tts, 9: /tts/plan lists engines, 10: /tts/write, ElevenLabs, 11: /tts/play, 12: /tts purpose, 13: POST /files, restore-audio, 14: notice, 15: set-text, remove, 16: heading, 17: portal, 18: ask + /answers, outline, 19: strip-priority, card --practice, 20: /tts/write simplifyLongFormulas
+VERSION = 31  # 31: /upscale engine "claude" (redraw_image.py: the figure drawn again as an SVG), 30: /tts/update/plan, /tts/update (an audio made current: its unchanged calls kept, the rest spoken anew), /tts source (the note's outline, kept in the join map), 29: every mp3 tts.py makes carries its join map (tts.JOIN_TAG; tts.py joins), 28: notice --items (boxes of lines; notice needs helper 14 only, the helper passes the fields on), 27: /tts batch (Gemini API Batch Mode, resumed across restarts), 26: figure-rem (the figure Rems of corpus figures, jobs only; plugin 18), 25: create items take powerups (codes); card-rate works (plugin 17), 24: card-rate (a rating on one card, jobs only), 23: simplifyLongFormulas also says long tables by what they give, 22: open-rem, open-pdf, priority-get, priority-set (jobs only, POST /jobs), 21: create (bulk rems with Quote/Extra Card Detail/tags, placed), 3: /upscale, 4: /clipboard, 5: pin, pin-quote, card, 6: tag, 7: audio, 8: /tts, 9: /tts/plan lists engines, 10: /tts/write, ElevenLabs, 11: /tts/play, 12: /tts purpose, 13: POST /files, restore-audio, 14: notice, 15: set-text, remove, 16: heading, 17: portal, 18: ask + /answers, outline, 19: strip-priority, card --practice, 20: /tts/write simplifyLongFormulas
 # The jobs a plugin build understands, by the protocol version it polls with.
 OPS_BY_PLUGIN_VERSION = {
     1: {"localize"},
@@ -183,6 +188,7 @@ REDELIVER_AFTER_S = 120  # a localize job taken but never answered goes back to 
 REPEATABLE_OPS = {"localize"}
 
 UPSCALE_SCRIPT = Path(__file__).resolve().parent / "upscale_image.py"
+REDRAW_SCRIPT = Path(__file__).resolve().parent / "redraw_image.py"
 TTS_SCRIPT = Path(__file__).resolve().parent / "tts.py"
 SPOKEN_SCRIPT = Path(__file__).resolve().parent / "spoken_script.py"
 UPSCALE_HOME = Path(os.environ.get("REMNOTE_UPSCALE_HOME", Path.home() / "Pictures" / "remnote-upscale"))
@@ -382,11 +388,15 @@ class Handler(BaseHTTPRequestHandler):
             task = {
                 "id": uuid.uuid4().hex[:12], "remId": str(body["remId"]), "url": body["url"],
                 "kbId": body.get("kbId"), "extra": body.get("extra") or "",
+                "engine": "claude" if body.get("engine") == "claude" else "codex", "context": str(body.get("context") or ""),
                 "status": "running", "stage": "starting", "result": None, "createdAt": time.time(),
             }
             _tasks[task["id"]] = task
             threading.Thread(target=_run_upscale, args=(task,), daemon=True).start()
             return self._json(200, {"taskId": task["id"]})
+        if m := re.fullmatch(r"/upscale/([0-9a-f]{12})/keep", url.path):
+            ok = _keep_redraw(m[1], str(body.get("remId") or ""), str(body.get("title") or ""))
+            return self._json(200 if ok else 404, {"ok": ok})
         if url.path == "/tts/play":
             path = urlparse(str(body.get("url") or "")).path
             if not path.startswith("/files/"):
@@ -516,7 +526,8 @@ class Handler(BaseHTTPRequestHandler):
 # --- upscale (plugin → helper) ------------------------------------------------------
 
 _tasks: dict[str, dict] = {}
-_upscale_lock = threading.Lock()  # one Codex image generation at a time
+# One Codex image generation, and one Claude redraw, at a time
+_upscale_locks = {"codex": threading.Lock(), "claude": threading.Lock()}
 
 
 def _publish(path: str, task_id: str) -> str:
@@ -536,27 +547,38 @@ def _run_upscale(task: dict) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         src = folder / f"original{ext}"
         src.write_bytes(data)
-        task["stage"] = "waiting for another upscale" if _upscale_lock.locked() else "generating"
-        with _upscale_lock:
+        redraw = task.get("engine") == "claude"
+        lock = _upscale_locks["claude" if redraw else "codex"]
+        task["stage"] = f"waiting for another {'redraw' if redraw else 'upscale'}" if lock.locked() else "generating"
+        with lock:
             task["stage"], task["startedAt"] = "generating", time.time()
-            cmd = [sys.executable, "-I", str(UPSCALE_SCRIPT), "upscale", str(src), "--out", str(folder)]
+            # --x=value: a text that starts with a dash is still the value
+            if redraw:
+                cmd = [sys.executable, "-I", str(REDRAW_SCRIPT), "redraw", str(src), "--out", str(folder),
+                       f"--context={task.get('context') or ''}"]
+            else:
+                cmd = [sys.executable, "-I", str(UPSCALE_SCRIPT), "upscale", str(src), "--out", str(folder)]
             if task.get("extra"):
-                cmd += ["--extra", str(task["extra"])]
+                cmd.append(f"--extra={task['extra']}")
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=1500)
         try:
             res = json.loads(proc.stdout)
         except ValueError:
-            raise RuntimeError((proc.stderr or proc.stdout or "upscale_image.py gave no answer").strip()[-600:])
-        if not res.get("upscaled"):
+            raise RuntimeError((proc.stderr or proc.stdout or f"{Path(cmd[2]).name} gave no answer").strip()[-600:])
+        made = res.get("svg" if redraw else "upscaled")
+        if not made:
             msg = res.get("error") or "no image came back"
             last = (res.get("messages") or [""])[-1]
             raise RuntimeError(f"{msg}{' — ' + last if last else ''}")
         chk = res.get("check") or {}
+        if redraw:      # what POST /upscale/<id>/keep archives, after a restart too
+            (folder / "redraw.json").write_text(json.dumps({"id": tid, "original": str(src), "svg": made, "drawing": res.get("drawing"),
+                                                            "side": chk.get("side_by_side")}), encoding="utf-8")
         task["result"] = {
             "ok": True,
             "seconds": res.get("seconds"),
             "folder": str(folder),
-            "upscaledUrl": _publish(res["upscaled"], tid),
+            "upscaledUrl": _publish(made, tid),
             "origSize": chk.get("orig_size"), "newSize": chk.get("new_size"),
             "verdict": chk.get("verdict"), "flags": chk.get("flags", []),
             "sideBySideUrl": _publish(chk["side_by_side"], tid) if chk.get("side_by_side") else None,
@@ -571,9 +593,31 @@ def _run_upscale(task: dict) -> None:
         task["result"] = {"ok": False, "message": str(err)}
     finally:
         task["status"], task["stage"] = "done", "done"
-        print(f"{time.strftime('%H:%M:%S')} upscale {tid} {task['remId']}: "
+        print(f"{time.strftime('%H:%M:%S')} {'redraw' if task.get('engine') == 'claude' else 'upscale'} {tid} {task['remId']}: "
               f"{'ok ' + str(task['result'].get('verdict')) if task['result'].get('ok') else task['result'].get('message')}",
               file=sys.stderr, flush=True)
+
+
+def _keep_redraw(tid: str, rem_id: str, subject: str) -> bool:
+    """The redraw was put into its rem: redraw_image.py archives it with the code that builds it (in the background)."""
+    for f in (UPSCALE_HOME / re.sub(r"[^A-Za-z0-9_-]", "_", rem_id)).glob("*/redraw.json"):
+        rec = json.loads(f.read_text(encoding="utf-8"))
+        if rec.get("id") == tid:
+            break
+    else:
+        return False
+
+    def work():
+        try:
+            p = subprocess.run([sys.executable, "-I", str(REDRAW_SCRIPT), "archive", rec["original"], rec["svg"],
+                                f"--drawing={rec.get('drawing') or ''}", f"--side={rec.get('side') or ''}", f"--subject={subject}",
+                                f"--name={subject or rem_id}", f"--rem={rem_id}"], capture_output=True, text=True, timeout=300)
+            said = (p.stdout or p.stderr).strip()[-300:]
+        except Exception as err:
+            said = str(err)
+        print(f"{time.strftime('%H:%M:%S')} redraw {tid} kept: {said}", file=sys.stderr, flush=True)
+    threading.Thread(target=work, daemon=True).start()
+    return True
 
 
 # --- text to speech (plugin → helper) -------------------------------------------------------

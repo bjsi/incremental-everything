@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.314 - December 16th, 2026
+
+### ✨ New
+
+**Redraw image as SVG with Claude** (`rdi`): Draws the focused Rem's diagram or graph again as an SVG: sharp at any size, its labels real text. It works beside **Upscale image with ChatGPT** and like it: the work runs in the background through the Local Media Bridge, a notice brings the original and the redraw side by side with the automatic check, and only **Replace image** touches the Rem. It uses your Claude subscription (Claude Code), not an API key. For photographs the upscale is still the one to use, and Claude says so. The code Claude wrote is kept with each run, so a redraw can be changed and built again. Needs helper version 31: restart it after updating.
+
+📖 [Local Media Bridge → Redraw a diagram as SVG with Claude](Local-Media-Bridge.md#redraw)
+
 ## v1.0.312 - December 14th, 2026
 
 ### 🐛 Fixed

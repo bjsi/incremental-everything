@@ -13,6 +13,10 @@
  * returns; the tracker (register/tracker.ts, persistent index widget) runs the rem's
  * images one after another on the helper and posts a notice whose **Review** button
  * opens the popup (widgets/upscale_image_popup) with the side-by-side and the check.
+ * "Redraw image as SVG with Claude" is the same flow with another engine: Claude does not
+ * make images, so it draws the figure again as an SVG (scripts/media_bridge/redraw_image.py,
+ * Claude Code signed in with the user's plan), for diagrams and graphs. The same check follows.
+ *
  * Only "Replace image" there touches the rem. The job and the notice live in this
  * window's session: a reload drops them (the helper's folder on disk keeps the files).
  */
@@ -24,8 +28,48 @@ import { showMessageDialog } from './message_dialog';
 import { showNotice } from './notice';
 import { getIESetting } from './settings';
 
-/** The helper version that has /upscale. */
-const MIN_HELPER_VERSION = 3;
+/** Who makes the new image: ChatGPT (an upscale) or Claude (a redraw as an SVG). */
+export type UpscaleEngine = 'codex' | 'claude';
+
+/** What differs between the two, for the messages and the popup. `minHelper`: the helper version that has it. */
+export const UPSCALE_ENGINES: Record<
+  UpscaleEngine,
+  {
+    minHelper: number;
+    title: string;
+    short: string;
+    doing: string;
+    by: string;
+    made: string;
+    seconds: number;
+    needs: string;
+  }
+> = {
+  codex: {
+    minHelper: 3,
+    title: 'Upscale image with ChatGPT',
+    short: 'Upscale image',
+    doing: 'Upscaling',
+    by: 'ChatGPT',
+    made: 'upscaled image',
+    seconds: 45,
+    needs: 'Codex CLI signed in with your ChatGPT account',
+  },
+  claude: {
+    minHelper: 31,
+    title: 'Redraw image as SVG with Claude',
+    short: 'Redraw image',
+    doing: 'Redrawing',
+    by: 'Claude',
+    made: 'redrawn image',
+    seconds: 60,
+    needs: 'Claude Code signed in with your Claude account, and Google Chrome',
+  },
+};
+
+/** The engine of a job or a review; those made before there were two are ChatGPT's. */
+export const engineOf = (context?: { engine?: UpscaleEngine } | null) =>
+  UPSCALE_ENGINES[context?.engine ?? 'codex'];
 
 export type ImageField = 'text' | 'backText';
 
@@ -39,6 +83,8 @@ export interface UpscalePopupContext {
   title: string;
   kbId?: string;
   images: UpscaleTarget[];
+  /** Absent: ChatGPT. */
+  engine?: UpscaleEngine;
 }
 
 /** What the Review button opens: the job's images with their finished results. */
@@ -66,6 +112,8 @@ export interface UpscaleCrop {
 
 export interface UpscaleResult {
   ok: boolean;
+  /** The helper's task. */
+  taskId?: string;
   message?: string;
   seconds?: number;
   folder?: string;
@@ -98,14 +146,14 @@ const remTitle = async (plugin: RNPlugin, rem: PluginRem) => {
   }
 };
 
-const helperProblem = async (): Promise<string | undefined> => {
+const helperProblem = async (minVersion: number): Promise<string | undefined> => {
   try {
     const res = await fetch(`${MEDIA_BRIDGE_URL}/health`);
     const health = await res.json();
-    if ((health?.version ?? 1) < MIN_HELPER_VERSION) {
+    if ((health?.version ?? 1) < minVersion) {
       return (
         `The media-bridge helper running on this computer is version ${health?.version ?? 1}; ` +
-        `upscaling needs ${MIN_HELPER_VERSION}. Restart it: ` +
+        `this command needs ${minVersion}. Restart it: ` +
         'launchctl kickstart -k gui/$(id -u)/com.incrementalremnote.media-bridge'
       );
     }
@@ -119,13 +167,14 @@ const helperProblem = async (): Promise<string | undefined> => {
 };
 
 /** The command: check the setup, find the focused rem's images, open the popup. */
-export async function openUpscaleImage(plugin: RNPlugin) {
+export async function openUpscaleImage(plugin: RNPlugin, engine: UpscaleEngine = 'codex') {
+  const say = UPSCALE_ENGINES[engine];
   if (!(await getIESetting(plugin, mediaBridgeEnabledId))) {
     await showMessageDialog(plugin, {
-      title: 'Upscale image needs the Local Media Bridge',
+      title: `${say.short} needs the Local Media Bridge`,
       message:
-        'Turn on the setting "Local Media Bridge" in Incremental Everything. The upscaling runs in ' +
-        'its helper program on this computer (Codex CLI signed in with your ChatGPT account).',
+        'Turn on the setting "Local Media Bridge" in Incremental Everything. The work runs in ' +
+        `its helper program on this computer (${say.needs}).`,
       tone: 'info',
     });
     return;
@@ -144,12 +193,18 @@ export async function openUpscaleImage(plugin: RNPlugin) {
     ...imageUrlsOf(rem.backText).map((url) => ({ field: 'backText' as const, url })),
   ].filter((image) => image.url);
   if (images.length === 0) {
-    await plugin.app.toast('This rem has no image to upscale.');
+    await plugin.app.toast(
+      `This rem has no image to ${engine === 'claude' ? 'redraw' : 'upscale'}.`
+    );
     return;
   }
-  const problem = await helperProblem();
+  const problem = await helperProblem(say.minHelper);
   if (problem) {
-    await showMessageDialog(plugin, { title: 'Cannot upscale', message: problem, tone: 'error' });
+    await showMessageDialog(plugin, {
+      title: `Cannot ${engine === 'claude' ? 'redraw' : 'upscale'}`,
+      message: problem,
+      tone: 'error',
+    });
     return;
   }
   const kb = await plugin.kb.getCurrentKnowledgeBaseData();
@@ -158,11 +213,12 @@ export async function openUpscaleImage(plugin: RNPlugin) {
     title: await remTitle(plugin, rem),
     kbId: kb?._id,
     images,
+    engine,
   });
   const n = images.length;
   await plugin.app.toast(
-    `🖼 Upscaling ${n === 1 ? 'the image' : `${n} images`} with ChatGPT in the background ` +
-      `(about ${45 * n} s). A notice will bring the comparison.`
+    `🖼 ${say.doing} ${n === 1 ? 'the image' : `${n} images`} with ${say.by} in the background ` +
+      `(about ${say.seconds * n} s). A notice will bring the comparison.`
   );
 }
 
@@ -198,7 +254,9 @@ async function upscaleOne(context: UpscalePopupContext, image: UpscaleTarget, ex
       try {
         const task = await getUpscaleTask(taskId);
         failures = 0;
-        if (task.status === 'done') return task.result ?? { ok: false, message: 'no result' };
+        if (task.status === 'done') {
+          return task.result ? { ...task.result, taskId } : { ok: false, message: 'no result' };
+        }
       } catch (err) {
         // A helper restart forgets its tasks: that answer repeats, a network blip does not.
         if (++failures >= JOB_MAX_POLL_FAILURES) {
@@ -213,19 +271,19 @@ async function upscaleOne(context: UpscalePopupContext, image: UpscaleTarget, ex
 }
 
 /**
- * Run a job's images one after another (ChatGPT is slow, and the helper runs Codex for
- * each), then post the notice: Review opens the popup with every result, failures
+ * Run a job's images one after another (the helper runs one at a time of each engine), then post the notice: Review opens the popup with every result, failures
  * included, so they can be tried again from there.
  */
 export async function runUpscaleJob(plugin: RNPlugin, job: UpscaleJob): Promise<void> {
   const name = job.title || 'Untitled rem';
+  const say = engineOf(job);
   const results: UpscaleResult[] = [];
   for (const image of job.images) results.push(await upscaleOne(job, image, job.extra));
 
   const ok = results.filter((r) => r.ok);
   if (!ok.length) {
     await showNotice(plugin, {
-      title: 'Upscale image: no result',
+      title: `${say.short}: no result`,
       message: `“${name}”: ${results.map((r) => r.message ?? 'failed').join('; ')}`,
       tone: 'error',
       openRemId: job.remId,
@@ -236,8 +294,8 @@ export async function runUpscaleJob(plugin: RNPlugin, job: UpscaleJob): Promise<
   const failed = results.length - ok.length;
   const parts = [
     results.length === 1
-      ? 'the upscaled image is ready to compare'
-      : `${ok.length} of ${results.length} upscaled images are ready to compare`,
+      ? `the ${say.made} is ready to compare`
+      : `${ok.length} of ${results.length} ${say.made}s are ready to compare`,
     toCheck
       ? `the check found differences in ${toCheck === 1 && ok.length === 1 ? 'it' : toCheck}`
       : 'the check found no changes',
@@ -249,12 +307,13 @@ export async function runUpscaleJob(plugin: RNPlugin, job: UpscaleJob): Promise<
     title: job.title,
     kbId: job.kbId,
     images: job.images,
+    engine: job.engine,
     results,
     noticeId,
   };
   await showNotice(plugin, {
     id: noticeId,
-    title: 'Upscale image: ready to review',
+    title: `${say.short}: ready to review`,
     message: `“${name}”: ${parts.join('; ')}. Nothing is replaced until you approve it.`,
     tone: toCheck || failed ? 'info' : 'success',
     action: { label: 'Review', popup: UPSCALE_IMAGE_POPUP, data: review },
@@ -269,7 +328,15 @@ export async function startUpscale(
   const res = await fetch(`${MEDIA_BRIDGE_URL}/upscale`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ remId: context.remId, url: image.url, kbId: context.kbId, extra }),
+    body: JSON.stringify({
+      remId: context.remId,
+      url: image.url,
+      kbId: context.kbId,
+      extra,
+      engine: context.engine,
+      // The rem's own words (often the figure's caption) help Claude read blurred labels.
+      context: context.engine === 'claude' ? context.title : undefined,
+    }),
   });
   const body = await res.json();
   if (!res.ok || !body.taskId) throw new Error(body?.error ?? `helper answered ${res.status}`);
@@ -284,7 +351,7 @@ export async function getUpscaleTask(taskId: string): Promise<UpscaleTask> {
 }
 
 /**
- * Store the upscaled image in RemNote and point the rem's image element at it,
+ * Store the new image in RemNote and point the rem's image element at it,
  * keeping everything else (caption, display width, other images). The height is
  * rescaled from the width if the aspect ratio moved at all.
  */
@@ -292,11 +359,12 @@ export async function replaceRemImage(
   plugin: RNPlugin,
   remId: string,
   image: UpscaleTarget,
-  result: UpscaleResult
+  result: UpscaleResult,
+  keep?: { engine?: UpscaleEngine; title?: string }
 ): Promise<void> {
-  if (!result.upscaledUrl) throw new Error('No upscaled image to store.');
+  if (!result.upscaledUrl) throw new Error('No new image to store.');
   const hosted = await storeImageInRemNote(plugin, result.upscaledUrl);
-  if (!hosted) throw new Error('RemNote did not take the upscaled image (see the console).');
+  if (!hosted) throw new Error('RemNote did not take the new image (see the console).');
   // Re-read: the generation took a while and the rem may have been edited since.
   const rem = await plugin.rem.findOne(remId);
   if (!rem) throw new Error('The rem is gone.');
@@ -304,7 +372,8 @@ export async function replaceRemImage(
   let swapped = 0;
   const next = current.map((element) => {
     const el = element as any;
-    if (typeof element === 'string' || el.i !== 'i' || el.url !== image.url || swapped > 0) return element;
+    if (typeof element === 'string' || el.i !== 'i' || el.url !== image.url || swapped > 0)
+      return element;
     swapped++;
     const updated = { ...el, url: hosted };
     if (typeof el.width === 'number' && result.newSize) {
@@ -312,7 +381,16 @@ export async function replaceRemImage(
     }
     return updated;
   }) as RichTextInterface;
-  if (swapped === 0) throw new Error('The image in the rem changed while upscaling; nothing was replaced.');
+  if (swapped === 0)
+    throw new Error('The image in the rem changed in the meantime; nothing was replaced.');
   if (image.field === 'text') await rem.setText(prepareForSetText(next));
   else await rem.setBackText(prepareForSetText(next));
+  // The helper archives a redraw that was kept, with the code that builds it. The rem is done either way.
+  if (keep?.engine === 'claude' && result.taskId) {
+    await fetch(`${MEDIA_BRIDGE_URL}/upscale/${result.taskId}/keep`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ remId, title: keep.title }),
+    }).catch((err) => console.warn('[upscale] the redraw was not archived', err));
+  }
 }

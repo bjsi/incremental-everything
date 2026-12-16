@@ -263,6 +263,10 @@ In the [Menu Hub](Plugin-Widgets-Reference.md#menu-hub) opened from the queue's 
   Regenerates the focused Rem's image (each image in turn, front and back) at a higher resolution with ChatGPT's image model, then shows the original beside the result with an automatic check for changes. **Replace image** swaps the new image into the Rem in place; nothing changes until you press it. Keep the popup open while it works (about 45 seconds per image). Needs the **Local Media Bridge** setting, its helper and the Codex CLI signed in with a paid ChatGPT plan.
   📖 See [Local Media Bridge → Upscale an image with ChatGPT](Local-Media-Bridge.md#upscale).
 
+- <a id="redraw-image-as-svg-with-claude"></a>**Redraw image as SVG with Claude** — `quick: rdi`
+  Draws the focused Rem's diagram or graph (each image in turn, front and back) again as an SVG, sharp at any size, then shows the original beside the result with the same check as the upscale. It runs in the background (about a minute per image); **Replace image** swaps it into the Rem in place, and nothing changes until you press it. Not for photographs: Claude says so. Needs the **Local Media Bridge** setting, its helper (version 31), Claude Code signed in with your Claude account, and Google Chrome.
+  📖 See [Local Media Bridge → Redraw a diagram as SVG with Claude](Local-Media-Bridge.md#redraw).
+
 - <a id="read-aloud"></a>**Read aloud** — `quick: ra`
   Turns the focused Rem (or document) and everything under it into a spoken audio file and adds it as the Rem's first child, stored in RemNote. A popup shows the script to be spoken, editable, with three modes (**Literal**, **Adapted** by AI, or an AI **Summary** of the length you set), the engine and voice (Gemini TTS, Azure or ElevenLabs, with your own key) and the estimated duration and cost; nothing is paid for until **Generate**. Needs the **Local Media Bridge** setting and its helper (version 12).
   📖 See [Read Aloud](Read-Aloud.md).
@@ -271,7 +275,7 @@ In the [Menu Hub](Plugin-Widgets-Reference.md#menu-hub) opened from the queue's 
   Reads the focused or selected Rems aloud, front and back only (in the queue, the card on screen), plays the audio, and adds it as each Rem's first child, captioned 🔊, with the **Extra Card Detail** powerup and the plugin's **Pronunciation** powerup (a speaking-head icon). No popup; the suggested engine and a random voice. Needs the same setup as Read aloud.
   📖 See [Read Aloud → Add pronunciation](Read-Aloud.md#pronunciation).
 
-  *Upscale image with ChatGPT*, *Read aloud* and *Add pronunciation* are registered only while the **Local Media Bridge** setting is on.
+  *Upscale image with ChatGPT*, *Redraw image as SVG with Claude*, *Read aloud* and *Add pronunciation* are registered only while the **Local Media Bridge** setting is on.
 
 - <a id="audio-playlist"></a>**Audio Playlist: Play This Branch** — `quick: apb`
   Plays every audio under the selected Rems, the Rem with the cursor or the open document, one after the other, in a floating player that remembers where you stopped. With nothing to play under the cursor, the whole document plays.

@@ -137,6 +137,32 @@ The upscaling runs in the helper on your computer, not in RemNote:
 
 The same script works from a terminal, without RemNote: `python3 upscale_image.py upscale figure.png` makes and checks an upscaled copy of a file, and `python3 upscale_image.py compare original.png new.png` only runs the check. Both print the result as JSON.
 
+## Redraw a diagram as SVG with Claude { #redraw }
+
+Claude reads images but does not make them, so it cannot upscale one. It can **draw a figure again as code**: an SVG, sharp at any size, with its labels as real text. The command **Redraw image as SVG with Claude** (`rdi`) does this for diagrams, graphs, vectors and flow lines, using your Claude subscription rather than a paid API key.
+
+| The figure | Use |
+|---|---|
+| Diagrams, graphs, line drawings | **Redraw image as SVG with Claude**, or the upscale |
+| Photographs, maps, shaded drawings | **Upscale image with ChatGPT** |
+
+It works like the [upscale](#upscale): it runs in the background (about a minute per image), a notice brings the **Review** popup with the two side by side and the same check, and only **Replace image** touches the Rem. What differs:
+
+- Claude draws the figure over a coordinate grid, and the helper then moves each curve and long line onto the ink of the original. Claude sees the result compared with the original and corrects it, up to twice.
+- It is a **new drawing**: the letters have another font, and the check reads neither formulas nor Greek letters. Compare every label before you replace the image.
+- Claude says so when a figure cannot be redrawn faithfully, such as a photograph. Use the upscale there.
+
+### Setup { #redraw-setup }
+
+1. The **Local Media Bridge** setting on and the helper running, version 31 or later (see [Setup](#setup)).
+2. [Claude Code](https://code.claude.com/docs), signed in with your Claude account (`claude`, then `/login`). The helper never uses an API key for this, and gives Claude no tools: it only sees the image and answers with the drawing. Each redraw counts against your plan's usage.
+3. Google Chrome, or another Chromium browser, which draws the SVG for the check.
+4. The same Python packages as [the upscale's check](#upscale-setup).
+
+**The code is kept too.** Every run's folder (`~/Pictures/remnote-upscale/<remId>/<date-time>/`) holds `original-drawing.svg`, the code Claude wrote before the curves were moved onto the original. And if you have a folder named `Claude Diagrams` in iCloud Drive, **Replace image** also saves the redraw there: the SVG, a PNG, the original, the comparison, and the code with a `draw.py` that builds the SVG again after you change it.
+
+From a terminal: `python3 redraw_image.py redraw figure.png --out folder` draws and checks a file, and prints the result as JSON.
+
 ## Rem operations { #operations }
 
 The same helper also carries a few operations that the RemNote MCP cannot do. The plugin runs them with its own code, so an outside tool (or an AI assistant) gets the same result as doing it by hand in RemNote:
@@ -257,4 +283,4 @@ python3 media_bridge.py answer 3ac21c70f41a,138ff0c45f91 --any --wait 3600
 The answer is the label pressed, or `dismissed` when the card was closed without one (**Dismiss all**, Esc). Answers are kept in `~/.remnote-media-bridge/answers.json`, so they survive a restart of the helper; a question not yet answered disappears with the RemNote window that shows it (reloading RemNote), and the tool can ask again. Ask one thing per card: put several changes in one card only when a single answer fits them all.
 
 !!! note "Plugin and helper versions"
-    These operations need this plugin version and the matching `media_bridge.py`; **Upscale image with ChatGPT** needs helper version 3, [Read aloud](Read-Aloud.md) version 12, [Copy Rem ID](Utilities-Finding-and-Navigating.md#copy-rem-id) copies silently only with version 4, `pin`, `pin-quote` and `card` need version 5, `tag` needs version 6, `restore-audio` needs version 13, `notice` version 14, `set-text` and `remove` version 15, `heading` version 16, `portal` version 17, `ask`, `answer` and `outline` version 18, `strip-priority` and `card --practice` version 19, `create` version 21, the [jobs for other programs](#jobs) version 22,, `notice --items` version 28 (any helper of version 14 or later shows it), and [updating a Read aloud audio](Read-Aloud.md#update) version 30 (`media_bridge.py status` shows the version). An older plugin still gets `localize` jobs; the others wait, and the command warns that the plugin does not know them yet. After updating the script, restart the helper (`media_bridge.py stop`, or `launchctl kickstart -k …` when it runs at login).
+    These operations need this plugin version and the matching `media_bridge.py`; **Upscale image with ChatGPT** needs helper version 3, **Redraw image as SVG with Claude** version 31, [Read aloud](Read-Aloud.md) version 12, [Copy Rem ID](Utilities-Finding-and-Navigating.md#copy-rem-id) copies silently only with version 4, `pin`, `pin-quote` and `card` need version 5, `tag` needs version 6, `restore-audio` needs version 13, `notice` version 14, `set-text` and `remove` version 15, `heading` version 16, `portal` version 17, `ask`, `answer` and `outline` version 18, `strip-priority` and `card --practice` version 19, `create` version 21, the [jobs for other programs](#jobs) version 22,, `notice --items` version 28 (any helper of version 14 or later shows it), and [updating a Read aloud audio](Read-Aloud.md#update) version 30 (`media_bridge.py status` shows the version). An older plugin still gets `localize` jobs; the others wait, and the command warns that the plugin does not know them yet. After updating the script, restart the helper (`media_bridge.py stop`, or `launchctl kickstart -k …` when it runs at login).

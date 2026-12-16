@@ -904,6 +904,8 @@ export const aiHelperPairingTokenId = 'ai-helper-pairing-token';
 // Upscale the focused rem's image with ChatGPT (Codex CLI) through the helper's
 // /upscale endpoint, review, replace in place (lib/upscale_image.ts).
 export const upscaleImageCommandId = 'upscale-image-chatgpt';
+// The same flow with Claude drawing the figure again as an SVG (the helper's redraw_image.py).
+export const redrawImageCommandId = 'redraw-image-claude';
 export const UPSCALE_IMAGE_POPUP = 'upscale_image_popup';
 // Read aloud: the focused rem and its descendants as a spoken script, synthesised by
 // the helper's /tts (Gemini or Azure TTS) and added as an audio rem (lib/read_aloud.ts).
