@@ -161,7 +161,7 @@ It works like the [upscale](#upscale): it runs in the background (about a minute
 
 **The code is kept too.** Every run's folder (`~/Pictures/remnote-upscale/<remId>/<date-time>/`) holds `original-drawing.svg`, the code Claude wrote before the curves were moved onto the original. And if you have a folder named `Claude Diagrams` in iCloud Drive, **Replace image** also saves the redraw there: the SVG, a PNG, the original, the comparison, and the code with a `draw.py` that builds the SVG again after you change it.
 
-From a terminal: `python3 redraw_image.py redraw figure.png --out folder` draws and checks a file, and prints the result as JSON.
+From a terminal: `python3 redraw_image.py redraw figure.png --out folder` draws and checks a file, and prints the result as JSON. Add `--extra "draw the AB streamline in red"` for something you want drawn otherwise: what it does not mention stays as printed.
 
 ## Rem operations { #operations }
 

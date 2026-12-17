@@ -14,6 +14,7 @@ the SVG comes back as text. The rounds share one conversation:
      render, the difference overlay and the changed regions, and answers OK or with a corrected SVG.
 
   redraw_image.py redraw <image> [--out DIR] [--extra "…"] [--context "caption, what it shows"] [--rounds 3]
+      --extra: what the user wants otherwise ("draw the streamline AB in red"); the rest stays as printed.
       Prints a JSON report: svg, render (PNG), drawing (Claude's own code), check, rounds, seconds, usd_api (what the API would have cost).
   redraw_image.py finish <image> <raw.svg> [--out DIR]
       Steps 2-3 alone, on an SVG that is already there (no AI).
@@ -103,13 +104,33 @@ Image 1: original on the left, your redraw on the right. Image 2: the difference
 drawn in both, red = only in the original, blue = only in yours.{crops}
 
 The check measured: {missing}% of the original's ink missing, {added}% added.{notes}
-
+{extra}
 Look at both images label by label and line by line: a wrong or missing letter, sign, subscript, arrow, dash or tick matters \
 more than a pixel of position. Thin red or blue fringes along a letter or a line are only the font or the blur: leave them. A \
 label you could not read in the original must not be guessed: copy its visible shape as the nearest character.
 
 If nothing of that kind is wrong, answer only OK. Otherwise answer with your complete SVG, corrected, in one ```svg block: \
 your own source, with its data-snap and data-arrow attributes, not the finished file."""
+
+
+# What the user wants otherwise ("draw the streamline AB in red"): told with the figure, and again at every round of
+# corrections, or the comparison with the original would talk Claude out of it.
+WISH = """
+The user asks for this, in this redraw:
+<request>
+{wish}
+</request>
+Where it differs from the rules above, the request wins; everything it does not speak of stays as faithful as they say. A line \
+you draw in another colour than the printed one keeps its place: give it data-ink="#rrggbb", the colour the line has in the \
+original, beside its data-snap, so that the program still finds the printed ink under it.
+"""
+WISH_AGAIN = """
+The user asked for this, so a difference it accounts for is meant: do not undo it, and see that it is done, and done only where \
+it was asked.
+<request>
+{wish}
+</request>
+"""
 
 
 class RedrawError(Exception):
@@ -527,6 +548,7 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
         want, arrow = node.attrib.pop("data-snap", None), node.attrib.pop("data-arrow", None)
         size = node.attrib.pop("data-head", None)
         style = node.attrib.pop("data-head-style", "barbed")
+        printed = rgb(node.attrib.pop("data-ink", None))          # drawn in another colour than the printed line's, as the user asked
         if not (want or arrow) or tag not in ("line", "path", "polyline"):
             return
         if tag == "line":
@@ -545,7 +567,7 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
         if want and not moved and colour is not None:
             reach = num(want, 1)
             reach = reach if reach > 1.5 else max(7.0, 0.011 * min(img.shape[:2]))
-            got, share = snap(img, p, colour, width, reach + width / 2, len(p) == 2)
+            got, share = snap(img, p, colour if printed is None else printed, width, reach + width / 2, len(p) == 2)
             if got is None:
                 notes.append(f"the line {where(p)} in {ink} found no printed line of that colour under it (only {share:.0%} of it): "
                              "its points or its colour are off")
@@ -683,7 +705,7 @@ def redraw(src: Path, out: Path, extra: str = "", context: str = "", rounds: int
         answer = talk.ask([view, gridded(view, w, h)], ASK.format(
             w=w, h=h, palette=palette(im),
             context=f"\nWhat the book says of the figure, only to help you read its labels (draw what the image shows, not this):\n<context>\n{context.strip()}\n</context>\n" if context.strip() else "",
-            extra=f"\nThe user asks, for this figure: {extra.strip()}\n" if extra.strip() else ""), left())
+            extra=WISH.format(wish=extra.strip()) if extra.strip() else ""), left())
         for n in range(1, rounds + 1):
             no = re.search(r"NOT_REDRAWABLE:?\s*(.*)", answer)
             if no and not take_svg(answer):
@@ -717,7 +739,8 @@ def redraw(src: Path, out: Path, extra: str = "", context: str = "", rounds: int
                 f"image {k}: {x['kind']} ink at x {x['bbox_xywh'][0]}–{x['bbox_xywh'][0] + x['bbox_xywh'][2]}, "
                 f"y {x['bbox_xywh'][1]}–{x['bbox_xywh'][1] + x['bbox_xywh'][3]}" for k, x in enumerate(crops, 3)) + "."
             notes = "".join("\n- " + t for t in got["notes"] + [f for f in c["flags"] if "hue" in f or "colour" in f])
-            answer = talk.ask(pics, CHECK.format(crops=said, missing=c["missing_pct"], added=c["added_pct"], notes=notes), left())
+            answer = talk.ask(pics, CHECK.format(crops=said, missing=c["missing_pct"], added=c["added_pct"], notes=notes,
+                                                extra=WISH_AGAIN.format(wish=extra.strip()) if extra.strip() else ""), left())
     except RedrawError as e:
         if best is None:
             res["error"] = str(e)
