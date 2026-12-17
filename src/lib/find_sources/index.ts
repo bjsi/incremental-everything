@@ -85,6 +85,14 @@ export interface FoundPassage {
   quote: string;
   /** Each verbatim part of the quote, pinned on its own; absent from older providers (then [quote]). */
   excerpts?: string[];
+  /**
+   * What the PDF holds for an excerpt, by excerpt, when the provider quotes its corrected text (formulas in LaTeX, OCR
+   * damage put right; asked for with `quotes: 'shown'`): the pin looks for these words, the quote shows the excerpt.
+   * Absent from a provider that quotes the PDF's text as it is.
+   */
+  pdfText?: Record<string, string>;
+  /** The provider's id of the passage, to ask for the PDF's words of another quote from it. */
+  chunk?: string | number;
   /** Words to bold inside the quote: what the point turns on. */
   emphasis?: string[];
   /** The one word or figure to bold-italicize. */
@@ -123,6 +131,8 @@ interface TwinAnswer {
   sectionNumber?: string | null;
   quote: string;
   excerpts: string[];
+  /** As FoundPassage.pdfText. */
+  pdfText?: Record<string, string>;
   syllabus?: string | null;
   /** The twin is the edition to put first (the Bibliography's). */
   primary?: boolean;
@@ -269,8 +279,35 @@ export interface FindSourcesWrite {
 /** The verbatim parts of a passage's quote (one, from a provider without `excerpts`). */
 export const excerptsOf = (p: FoundPassage): string[] => (p.excerpts?.length ? p.excerpts : [p.quote]);
 
-/** What is looked for and pinned in the PDF: the whole sentences when set (ReviewPassage.pinQuotes), else the excerpts. */
-const pinQuotesOf = (p: ReviewPassage): string[] => (p.pinQuotes?.length ? p.pinQuotes : excerptsOf(p));
+/** The passage's words to pin: the whole sentences when set (ReviewPassage.pinQuotes), else the excerpts. */
+const toPinOf = (p: ReviewPassage): string[] => (p.pinQuotes?.length ? p.pinQuotes : excerptsOf(p));
+
+/** The same as the PDF holds them (FoundPassage.pdfText): what is looked for and pinned. One per entry of toPinOf, in order. */
+const pinQuotesOf = (p: ReviewPassage): string[] => toPinOf(p).map((q) => p.pdfText?.[q] || q);
+
+const PDF_WORDS = 'pdf-words';
+
+/**
+ * After Claude chose other excerpts from a passage's corrected text: the PDF's words for them, asked from the provider.
+ * Nothing to do with a provider that quotes the PDF's own text. A failure only leaves the pin to look for the excerpt itself.
+ */
+async function askPdfText(plugin: ReactRNPlugin, passages: ReviewPassage[]): Promise<void> {
+  const asked = passages
+    .map((p) => ({ p, excerpts: p.pdfText && p.book.id ? toPinOf(p).filter((q) => !p.pdfText![q]) : [] }))
+    .filter((x) => x.excerpts.length);
+  if (!asked.length) return;
+  try {
+    const res = await corpusRequest<{ items?: { pdfText?: Record<string, string> }[] }>(
+      plugin,
+      PDF_WORDS,
+      { items: asked.map(({ p, excerpts }) => ({ book: p.book.id, chunk: p.chunk, excerpts })) },
+      { timeoutMs: 30_000 }
+    );
+    asked.forEach(({ p }, k) => (p.pdfText = { ...p.pdfText, ...(res.items?.[k]?.pdfText ?? {}) }));
+  } catch (e) {
+    console.warn('[FindSources] the PDF words of the chosen quotes are not known', e);
+  }
+}
 
 /**
  * A quote Rem's text, in the skills' format: ⚠️ for a diverging passage, “quote” with its
@@ -735,6 +772,8 @@ export async function runFindSourcesJob(plugin: ReactRNPlugin, job: FindSourcesJ
         plugin,
         'find-passages',
         {
+          // The corrected text's words, with the PDF's own for the pins (an older provider ignores it).
+          quotes: 'shown',
           items: [
             {
               remId: item.remId,
@@ -885,6 +924,7 @@ async function addCheck(plugin: ReactRNPlugin, rem: ReviewRem, statement: string
     rem.check = await checkStatement(plugin, statement, rem.lang, rem.passages, setting);
     rem.check.basis.forEach((k) => (rem.passages[k].basis = true));
     takeChosenQuotes(rem, rem.check.quotes);
+    await askPdfText(plugin, rem.passages);
     console.log('[CheckStatement]', rem.title, rem.check);
   } catch (e) {
     console.error('[CheckStatement] verdict failed for', rem.remId, e);
@@ -914,6 +954,7 @@ async function addAnswer(
     rem.answer = await askSources(plugin, question, rem.lang, rem.passages, followUp, setting);
     rem.answer.basis.forEach((k) => (rem.passages[k].basis = true));
     takeChosenQuotes(rem, [...rem.answer.sections, ...rem.answer.divergences].flatMap((sec) => sec.quotes));
+    await askPdfText(plugin, rem.passages);
     console.log('[AskSources]', rem.title, rem.answer);
   } catch (e) {
     console.error('[AskSources] answer failed for', rem.remId, e);
@@ -977,6 +1018,7 @@ async function addInterference(
         index: undefined,
         interference: { kind, frame: item.frame, here: item.here, there: item.there },
       };
+      await askPdfText(plugin, [row]);
       const located = await locateInRemNote(plugin, row, { peek: true });
       const { reused, ...clean } = located;
       if (reused?.length) {
@@ -1149,7 +1191,7 @@ async function twinOf(
     const res = await corpusRequest<{ items?: { twin?: TwinAnswer | null }[] }>(
       plugin,
       TWIN_QUOTE,
-      { items: [{ book: passage.book.id, excerpts: excerptsOf(passage) }] },
+      { quotes: 'shown', items: [{ book: passage.book.id, excerpts: excerptsOf(passage) }] },
       { timeoutMs: TWIN_TIMEOUT_MS }
     );
     const t = res.items?.[0]?.twin;
@@ -1161,6 +1203,7 @@ async function twinOf(
       sectionNumber: t.sectionNumber,
       quote: t.quote,
       excerpts: t.excerpts,
+      pdfText: t.pdfText,
       syllabus: t.syllabus,
       covers: '',
       score: passage.score,
@@ -1172,7 +1215,7 @@ async function twinOf(
       const results = await ensureSourcePins(
         plugin,
         located.pdfRemId,
-        t.excerpts.map((quote) => ({ quote, page: located.pdfPage ?? located.page ?? undefined })),
+        t.excerpts.map((quote) => ({ quote: t.pdfText?.[quote] || quote, page: located.pdfPage ?? located.page ?? undefined })),
         ['pdf']
       );
       pins = [...new Set(results.filter((r) => r.found).flatMap((r) => r.pins))];

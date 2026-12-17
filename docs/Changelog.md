@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.315 - December 17th, 2026
+
+### 🔧 Improved
+
+**Find Sources: quotes with their formulas, free of OCR errors**: When your corpus provider keeps a corrected version of its books' text, **Find Sources**, **Check Statement**, **Ask Your Sources** and **Find Interference** now quote that version. Formulas are drawn in the review and written as LaTeX in RemNote, and symbols the PDF's text layer scrambles come out right. The pins still land on the passage, because the provider also gives the words the PDF itself holds. Quotes already in your notes are not changed, and a provider with a single text works as before.
+
+📖 [Source Pins → What gets written](Source-Pins.md#find-sources-written) · [Corpus Provider → find-passages](Corpus-Provider.md#op-find-passages)
+
 ## v1.0.314 - December 16th, 2026
 
 ### ✨ New

@@ -98,3 +98,20 @@ assert.deepEqual(boldToRichText('mede **45°**, não **35°**.'), [
 }
 
 console.log('find_sources quote_text: ok');
+
+// --- The corrected text's quotes: formulas between \\( and \\) --------------------------------
+{
+  const quote = 'The increase over the ambient pressure \\(p_0\\) is therefore \\(\\tfrac{1}{2}\\rho V_0^2\\).';
+  // A formula becomes RemNote LaTeX, whole, and a bold phrase that runs over one leaves it out of the bold.
+  assert.deepEqual(segmentsToRichText(emphasisSegments(quote, ['ambient pressure \\(p_0\\) is'], 'p_0')), [
+    'The increase over the ',
+    { i: 'm', text: 'ambient pressure ', b: true },
+    { i: 'x', text: 'p_0' },
+    { i: 'm', text: ' is', b: true },
+    ' therefore ',
+    { i: 'x', text: '\\tfrac{1}{2}\\rho V_0^2' },
+    '.',
+  ]);
+  const q = checkedQuote({ index: 0, excerpts: ['is therefore \\(\\tfrac{1}{2}\\rho V_0^2\\)'], emphasis: [], key: '' }, quote);
+  assert.deepEqual(q?.excerpts, ['is therefore \\(\\tfrac{1}{2}\\rho V_0^2\\)']);
+}

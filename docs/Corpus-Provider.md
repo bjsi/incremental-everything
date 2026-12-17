@@ -17,6 +17,7 @@ Each feature checks for its own **capability**. A provider offers only the capab
 | `suggest-parent` | The [parent selector](Create-Incremental-Rem-from-PDF-Highlights.md#corpus-suggestion) | Names the Rem in your notes for the section the highlight comes from, so the selector can suggest it |
 | `semantic-search` | [Find Sources](Source-Pins.md#find-sources) | Finds the passages that say what a Rem says, by meaning: operation `find-passages` |
 | `twin-quote` | Find Sources and its kin, when they write a quote | For a quote of a work the library holds in two editions (a translation and its original), gives the other edition's own words: operation [`twin-quote`](#op-twin-quote) |
+| `pdf-words` | Find Sources and its kin, when Claude chooses the excerpts | For a provider that quotes a corrected text: the words the PDF holds for each excerpt, to pin it by: operation [`pdf-words`](#op-pdf-words) |
 | `open-in-reader` | [Open in Corpus Reader](#op-open-in-reader) | Gives the address of the passage a Rem comes from, in the provider's own reader |
 | `follow-queue` | [Follow the Queue in the Corpus Reader](#op-follow-queue) | Is told each flashcard and Incremental Rem the queue shows, so the provider's reader can open its passage |
 | `find-figures` | [Find Figure in Corpus](#op-find-figures) | Answers the figures and tables of the library a Rem names or speaks of, with their images |
@@ -126,6 +127,20 @@ Answer, sources first:
 
 - `twin` (optional): the passage has a twin, the same passage in the other edition of a work the library holds in two editions (a translation and its original). The plugin only looks at whether it is there (and keeps `book.id`, `book.cite` and `pair`); it then asks [`twin-quote`](#op-twin-quote) for the words it finally quotes.
 
+- **Corrected text.** The request carries `"quotes": "shown"`: a provider that keeps a corrected version of its books' text (OCR damage put right, formulas in LaTeX between `\(` and `\)`) then answers `quote`, `excerpts`, `emphasis` and `context` in **that** text, and adds `pdfText`, an object from each excerpt to the words the PDF holds for it. The quote shows the excerpt, its formulas as RemNote LaTeX; the pin looks for the PDF's words. An excerpt missing from `pdfText` is looked for as it is. Give the passage an id in `chunk`, for [`pdf-words`](#op-pdf-words). A provider with one text ignores the field and answers as above.
+
+### `pdf-words` { #op-pdf-words }
+
+For a provider that answers `pdfText`. Check Statement, Ask Your Sources and Find Interference let Claude choose other excerpts from a passage's `context`; before pinning them, the plugin asks what the PDF holds for each.
+
+```json
+{ "op": "pdf-words", "items": [ { "book": "pna-prop", "chunk": 182278, "excerpts": ["the ambient pressure \\(p_0\\) is therefore …"] } ] }
+```
+
+```json
+{ "items": [ { "pdfText": { "the ambient pressure \\(p_0\\) is therefore …": "the ambient pressure p , is therefore" } } ] }
+```
+
 ### `twin-quote` { #op-twin-quote }
 
 Asked when a quote Rem is written for a passage that has a `twin`. A work in two editions is quoted as one unit: the quote and, as a child quote Rem, the other edition's own words, each pinned to its own PDF.
@@ -143,7 +158,7 @@ Asked when a quote Rem is written for a passage that has a `twin`. A work in two
   "syllabus": "in", "primary": false } } ] }
 ```
 
-- `excerpts` of the answer: the twin's words, each copied character for character from its text, located and pinned like any excerpt.
+- `excerpts` of the answer: the twin's words, each copied character for character from its text, located and pinned like any excerpt. With `"quotes": "shown"` in the request they may be its corrected text's, with `pdfText` as in `find-passages`.
 - `primary`: the twin is the edition to write first (the one the user's exam cites); the quote asked about then goes beneath it.
 - `twin` is `null` when the book is of no such work or the words are not found; the quote is then written alone. So it is with a provider that does not offer `twin-quote`.
 

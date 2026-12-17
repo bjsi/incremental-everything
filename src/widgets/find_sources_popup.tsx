@@ -15,6 +15,7 @@ import {
   ReviewPassage,
 } from '../lib/find_sources';
 import { Verdict, VERDICTS } from '../lib/find_sources/check';
+import { Tex } from '../lib/corpus/latex';
 import { emphasisSegments, isOutsideSyllabus, OUTSIDE_SYLLABUS } from '../lib/find_sources/quote_text';
 import {
   CARD_KINDS,
@@ -465,7 +466,7 @@ function FindSourcesPopup() {
                       <div key={n} className="text-xs italic ml-3 mt-0.5" style={muted}>
                         [{q.index + 1}] “
                         {emphasisSegments(q.excerpts.join(' […] '), q.emphasis, q.key).map((seg, m) =>
-                          seg.bold ? <b key={m}>{seg.text}</b> : <React.Fragment key={m}>{seg.text}</React.Fragment>
+                          seg.bold ? <b key={m}>{seg.text}</b> : <Tex key={m} text={seg.text} />
                         )}
                         ”
                       </div>
@@ -627,7 +628,7 @@ function FindSourcesPopup() {
                             {seg.text}
                           </b>
                         ) : (
-                          <React.Fragment key={n}>{seg.text}</React.Fragment>
+                          <Tex key={n} text={seg.text} />
                         )
                       )}
                       ”
