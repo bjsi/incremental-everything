@@ -9,7 +9,9 @@ the SVG comes back as text. The rounds share one conversation:
   1. Claude gets the figure, the figure under a coordinate grid, and its colours, and answers with an SVG in the
      original's pixel coordinates.
   2. This script finishes the SVG: what is not plain drawing is dropped (no scripts, links or embedded images); every
-     line or curve marked `data-snap` is moved onto the ink of the original; every `data-arrow` gets its head.
+     line or curve marked `data-snap` is moved onto the ink of the original; every `data-arrow` gets its head. A line
+     drawn in pieces (heads along it) is joined into one path first; a snapped curve is smoothed (a spline whose knots
+     follow its bends), so that the ink's wobbles and the pieces' joints leave no bumps or corners.
   3. The SVG is rendered (Chrome headless) and compared with the original by upscale_image.py's check. Claude sees the
      render, the difference overlay and the changed regions, and answers OK or with a corrected SVG.
 
@@ -87,7 +89,9 @@ the printed ink and smooths it. Use it for every curve and every long or slanted
 Where lines run close together give data-snap="4" (how far it may look, in pixels; "1" means the default). Do not use it on a curve with a corner: split that at the corner.
 - data-arrow="end" (or "start", or "both") on a line or a path: the program draws the arrow head, its tip at that end of the \
 line. data-head="length,width" is its size in pixels, measured in the figure; data-head-style="open" for a head of two \
-strokes, "triangle" for a plain triangle, else it is barbed. Never draw a head yourself where this serves.
+strokes, "triangle" for a plain triangle, else it is barbed. Never draw a head yourself where this serves. A line with \
+heads along it (a streamline): draw it as pieces one after the other, each ending at a head's tip with data-arrow="end", the \
+next starting at that point; the program joins them into one smooth line and puts the heads back on it.
 - Text: font-family="Helvetica Neue, Arial, sans-serif", or "Times New Roman, Times, serif" where the figure's letters have \
 serifs; italic and bold as printed; font-size so that the letters have the printed height (a capital is about 0.72 of the \
 font-size). x and y are the start of the baseline; text-anchor="middle" for a centred label. A subscript or superscript is a \
@@ -535,10 +539,148 @@ def head(tip: np.ndarray, way: np.ndarray, size: tuple[float, float], style: str
     return ET.Element(f"{{{SVG}}}polygon", {"points": pt(*ps), "fill": colour, "stroke": "none"})
 
 
+JOIN_GAP = 3.0                   # px: a piece that starts this close to where the one before it ends goes on the same line
+JOIN_TURN = 40.0                 # degrees: more than this at the meeting point is a corner meant, kept
+KNOT = 0.05                      # of the figure's longer side: how far apart the smoothing spline's knots are at most
+KNOT_MIN = 20.0                  # px: the most knots apart may be no less than this, in a small figure
+KNOT_LEAST = 8.0                 # px: the least, at the tightest bend
+BEND = 0.6                       # of the radius of a bend: how far apart the knots are there
+STYLE_KEYS = ("stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "opacity", "stroke-opacity", "data-ink")
+
+
+def piece_points(node) -> np.ndarray | None:
+    tag = local(node.tag)
+    if tag == "line":
+        return np.array([[num(node.get("x1")), num(node.get("y1"))], [num(node.get("x2")), num(node.get("y2"))]])
+    if tag == "path":
+        return path_points(node.get("d") or "")
+    return None
+
+
+def join_pieces(root: ET.Element) -> int:
+    """A line drawn in pieces (to put arrow heads along it: each piece ends at a head's tip) becomes one path again, before
+    it is snapped: snapped piece by piece it had a corner at every head, and each piece's spline its own bumps. The heads
+    along it are kept in data-arrows-along ("x,y,length,width,style;…"), drawn on the smooth line by finish(). Pieces
+    that meet at a corner (a turn of more than JOIN_TURN degrees) stay apart: that corner is meant. Returns how many
+    pieces were joined into another."""
+    joined = 0
+
+    def way(p, end):
+        q = p[::-1] if end else p
+        for k in range(1, len(q)):
+            d = q[0] - q[k] if end else q[k] - q[0]
+            if np.hypot(*d) > 2:
+                return d / np.hypot(*d)
+        return None
+
+    def open_piece(n):
+        return (local(n.tag) in ("line", "path") and (n.get("data-snap") or n.get("data-arrow")) and not n.get("transform")
+                and len(n) == 0)
+
+    for parent in list(root.iter()):
+        kids = list(parent)
+        i = 0
+        while i < len(kids):
+            node = kids[i]
+            p = piece_points(node) if open_piece(node) else None
+            if p is None:
+                i += 1
+                continue
+            chain, pts = [node], [p]
+            j = i + 1
+            while j < len(kids):
+                nx = kids[j]
+                q = piece_points(nx) if open_piece(nx) else None
+                last = chain[-1]
+                if (q is None or np.hypot(*(q[0] - pts[-1][-1])) > JOIN_GAP or nx.get("data-arrow") in ("start", "both")
+                        or last.get("data-arrow") in ("start", "both") and len(chain) > 1
+                        or any(nx.get(k) != node.get(k) for k in STYLE_KEYS)):
+                    break
+                a, b = way(pts[-1], True), way(q, False)
+                if a is None or b is None or np.degrees(np.arccos(np.clip(a @ b, -1, 1))) > JOIN_TURN:
+                    break
+                chain.append(nx)
+                pts.append(q)
+                j += 1
+            if len(chain) == 1:
+                i += 1
+                continue
+            along = []
+            for nd, q in zip(chain[:-1], pts[:-1]):
+                if nd.get("data-arrow") in ("end", "both"):
+                    along.append(f"{q[-1][0]:.2f},{q[-1][1]:.2f},{nd.get('data-head', '')},{nd.get('data-head-style', 'barbed')}")
+            p = np.vstack([pts[0]] + [q[1:] for q in pts[1:]])
+            ns = node.tag[:node.tag.index("}") + 1] if node.tag.startswith("{") else ""
+            new = ET.Element(ns + "path", {k: v for k, v in node.attrib.items()
+                                        if k not in ("x1", "y1", "x2", "y2", "d", "data-arrow", "data-head", "data-head-style", "data-snap")})
+            new.set("d", "M" + " L".join(f"{x:.2f},{y:.2f}" for x, y in p))
+            new.set("fill", "none")
+            snaps = [num(nd.get("data-snap")) for nd in chain if nd.get("data-snap")]
+            if snaps:
+                new.set("data-snap", f"{max(snaps):g}")
+            ends = {"start" for _ in [0] if chain[0].get("data-arrow") in ("start", "both")} | \
+                   {"end" for _ in [0] if chain[-1].get("data-arrow") in ("end", "both")}
+            if ends:
+                new.set("data-arrow", "both" if len(ends) == 2 else ends.pop())
+                for k in ("data-head", "data-head-style"):
+                    src = chain[-1] if chain[-1].get("data-arrow") else chain[0]
+                    if src.get(k):
+                        new.set(k, src.get(k))
+            if along:
+                new.set("data-arrows-along", ";".join(along))
+            new.tail = chain[-1].tail
+            spot = kids.index(node)
+            for nd in chain:
+                parent.remove(nd)
+            parent.insert(spot, new)
+            joined += len(chain) - 1
+            kids = list(parent)
+            i = spot + 1
+    return joined
+
+
+def smoothed(tck, knot: float, width: float):
+    """The snapped spline again, as a least-squares spline whose knots follow the line's bends: `knot` pixels apart where
+    it runs nearly straight, closer where it bends tightly (a fraction of the radius there). The snap follows the ink's
+    every wobble (a crossing line, a letter, the scan): with few knots on the gentle stretches the bumps go, with more at
+    a narrow crest the crest stays. The ends stay where they were."""
+    from scipy.interpolate import make_lsq_spline, splev
+    q = np.array(splev(np.linspace(0, 1, 4000), tck)).T
+    q = along(q, 1.0)
+    s = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+    if len(q) < 12 or s[-1] < 3 * knot:
+        return tck
+    u = s / s[-1]
+    w = np.ones(len(u))
+    w[:3] = w[-3:] = 50.0
+
+    def fit(inner):
+        t = np.r_[[0.0] * 4, inner, [1.0] * 4]
+        return make_lsq_spline(u, q, t, k=3, w=w)
+
+    try:
+        spl = fit(np.linspace(0, 1, max(2, int(s[-1] / knot) + 1))[1:-1])
+        for _ in range(3):                  # each pass sees the bends a little sharper
+            d1, d2 = spl(u, 1), spl(u, 2)
+            bend = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / np.maximum(np.hypot(*d1.T), 1e-9) ** 3      # 1/radius, px
+            gap = np.clip(BEND / np.maximum(bend, 1e-9), KNOT_LEAST, knot)
+            reach = np.r_[0, np.cumsum(np.diff(s) / ((gap[1:] + gap[:-1]) / 2))]      # how many knots up to here
+            n = int(reach[-1])
+            if n < 1:
+                break
+            inner = np.interp(np.arange(1, n + 1) * reach[-1] / (n + 1), reach, u)
+            spl = fit(inner)
+    except Exception:  # noqa: BLE001
+        return tck
+    return [spl.t, [spl.c[:, 0], spl.c[:, 1]], 3]
+
+
 def finish(root: ET.Element, img: np.ndarray) -> list[str]:
     """data-snap and data-arrow carried out, in place. Returns what could not be done, for the next round."""
     from scipy.interpolate import splev
     notes: list[str] = []
+    join_pieces(root)
+    knot = max(KNOT_MIN, KNOT * max(img.shape[:2]))
 
     def where(p) -> str:
         return f"({p[0][0]:.0f},{p[0][1]:.0f})–({p[-1][0]:.0f},{p[-1][1]:.0f})"
@@ -549,7 +691,8 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
         size = node.attrib.pop("data-head", None)
         style = node.attrib.pop("data-head-style", "barbed")
         printed = rgb(node.attrib.pop("data-ink", None))          # drawn in another colour than the printed line's, as the user asked
-        if not (want or arrow) or tag not in ("line", "path", "polyline"):
+        along_at = node.attrib.pop("data-arrows-along", None)     # heads along a line join_pieces made of pieces
+        if not (want or arrow or along_at) or tag not in ("line", "path", "polyline"):
             return
         if tag == "line":
             p = np.array([[num(node.get("x1")), num(node.get("y1"))], [num(node.get("x2")), num(node.get("y2"))]])
@@ -568,14 +711,32 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
             reach = num(want, 1)
             reach = reach if reach > 1.5 else max(7.0, 0.011 * min(img.shape[:2]))
             got, share = snap(img, p, colour if printed is None else printed, width, reach + width / 2, len(p) == 2)
+            if got is None and len(p) > 2 and reach < 2 * max(7.0, 0.011 * min(img.shape[:2])):     # drawn a little farther off
+                got, share = snap(img, p, colour if printed is None else printed, width, 2 * reach + width / 2, False)
             if got is None:
                 notes.append(f"the line {where(p)} in {ink} found no printed line of that colour under it (only {share:.0%} of it): "
                              "its points or its colour are off")
             elif len(p) == 2:
                 p = got
             else:
-                curve = got
+                curve = smoothed(got, knot, width)
                 p = np.array(splev(np.linspace(0, 1, 200), curve)).T
+        if along_at:
+            line = np.array(splev(np.linspace(0, 1, 2000), curve)).T if curve is not None else along(p, 1.0)
+            s = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+            spot = list(parent).index(node)
+            for spec in along_at.split(";"):
+                part = spec.split(",")
+                if len(part) < 3:
+                    continue
+                v = [float(x) for x in part[2:-1] if x.strip()]
+                length, wide = (v + v)[:2] if v else (6 * width + 6, 4 * width + 4)
+                k = int(np.argmin(np.hypot(*(line - np.array([float(part[0]), float(part[1])])).T)))
+                back = line[int(np.searchsorted(s, max(0.0, s[k] - length)))]
+                way = line[k] - back
+                if np.hypot(*way) < 1e-6:
+                    continue
+                parent.insert(spot + 1, head(line[k], way / np.hypot(*way), (length, wide), part[-1].strip() or "barbed", ink or "#000", width))
         ends = {"end": ("end",), "start": ("start",), "both": ("start", "end")}.get(arrow or "", ())
         if ends:
             v = [float(x) for x in re.findall(r"[\d.]+", size or "")]
@@ -770,7 +931,8 @@ ARCHIVE_IMAGES = Path(os.environ.get("CLAUDE_DIAGRAMS_IMAGES_DIR", Path.home() /
 DRAW = '''"""Builds {name}.svg and {name}.png again, from drawing.svg (the code Claude wrote) and the original image.
 
 Change drawing.svg and run `python3 draw.py` in this folder. The steps are redraw_image.py's `finish` (Incremental
-RemNote, scripts/media_bridge): data-snap moves a curve onto the original's ink, data-arrow draws its head. For a small
+RemNote, scripts/media_bridge): pieces of one line are joined, data-snap moves a curve onto the original's ink and smooths it,
+data-arrow draws its head. For a small
 change (a label, a colour) edit {name}.svg itself: its text is real text.
 """
 import json
@@ -839,19 +1001,34 @@ def archive(original: Path, svg: Path, drawing: Path | None = None, side: Path |
           f"`{first}`: the figure before.\n"
         + ("- Regenerate: `python3 draw.py` in this folder, from `drawing.svg`, the code Claude wrote.\n" if code else "")
         + "- Made by **Redraw** (Claude Code draws the figure as an SVG; `redraw_image.py` of Incremental RemNote).\n", encoding="utf-8")
-    cell = lambda t: re.sub(r"\s+", " ", t).replace("|", "/").strip()        # noqa: E731
-    index = ARCHIVE / "README.md"
-    if index.is_file():
-        with index.open("rb") as f:
-            f.seek(-1, os.SEEK_END) if index.stat().st_size else None
-            gap = "" if f.read(1) in (b"\n", b"") else "\n"
-        with index.open("a", encoding="utf-8") as f:
-            f.write(f"{gap}| {time.strftime('%Y-%m-%d')} | `{folder.name}` | {cell(subject or name)}"
-                    f"{'; ' + cell(source) if source else ''} | {f'`{rem}`' if rem else '—'} |\n")
-    if ARCHIVE_IMAGES.is_dir():
+    if ARCHIVE_IMAGES.is_dir():           # local: first, so that a slow iCloud cannot keep it from being made
         shutil.copytree(folder, ARCHIVE_IMAGES / folder.name, dirs_exist_ok=True,
                         ignore=lambda d, names: [x for x in names if x in ("drawing.svg", "draw.py", "README.md")])
-    return {"ok": True, "folder": str(folder), "code": code}
+    listed = index_row(folder.name, subject or name, source, rem)
+    return {"ok": True, "folder": str(folder), "code": code, **({} if listed else {"index": "not listed: iCloud refused the index"})}
+
+
+def index_row(folder: str, subject: str, source: str = "", rem: str = "", day: str = "") -> bool:
+    """The archive's index (README.md) gets the folder's row. iCloud may refuse a file it is syncing ("Resource deadlock
+    avoided", 2026-12-17: 19 rows lost so): tried again a few times; False when it still refuses, the folder itself is kept."""
+    cell = lambda t: re.sub(r"\s+", " ", t).replace("|", "/").strip()        # noqa: E731
+    index = ARCHIVE / "README.md"
+    if not index.is_file():
+        return False
+    row = (f"| {day or time.strftime('%Y-%m-%d')} | `{folder}` | {cell(subject)}{'; ' + cell(source) if source else ''} | "
+           f"{f'`{rem}`' if rem else '—'} |\n")
+    for attempt in range(6):
+        try:
+            text = index.read_bytes()
+            if f"`{folder}`".encode() in text:
+                return True
+            with index.open("a", encoding="utf-8") as f:
+                f.write(("" if text.endswith(b"\n") or not text else "\n") + row)
+            return True
+        except OSError as e:
+            print(f"the archive's index refused ({e}); again in {attempt + 1} s", file=sys.stderr)
+            time.sleep(attempt + 1)
+    return False
 
 
 def main():
