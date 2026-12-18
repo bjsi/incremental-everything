@@ -921,6 +921,27 @@ def _fetch_stored(url: str, kb_id: str | None) -> bytes:
     return data
 
 
+DRAWN_SCRIPT = Path(__file__).resolve().parent / "drawn_image.py"
+
+
+def _fetch_stored_drawn(url: str, kb_id: str | None, drawing: dict | None) -> tuple[bytes, dict | None]:
+    """A file RemNote stores, with what was drawn on it in RemNote (drawn_image.py), cropped as RemNote shows it.
+    (bytes, report): report None when the image has no drawing; {"error": …} when the drawing could not be read,
+    and the bytes are then the file alone."""
+    blob = _fetch_stored(url, kb_id)
+    if not drawing or not (drawing.get("itemRemIds") or drawing.get("items")):
+        return blob, None
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("remnote_bridge_drawn", DRAWN_SCRIPT)
+        drawn = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(drawn)
+        data, mime, report = drawn.render(blob, drawing, kb_id)
+        return data, {**report, "mime": mime}
+    except Exception as e:  # noqa: BLE001
+        return blob, {"error": str(e)[:200]}
+
+
 def put(paths: list[str]) -> None:
     ensure_running()
     for p in paths:

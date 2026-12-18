@@ -319,6 +319,7 @@ The command **Send Image to Corpus** (`quick: sic`), run on a Rem that holds an 
 ```
 
 - `image.url`: the image as RemNote addresses it. The plugin cannot read the file, so the provider does: `%LOCAL_FILE%<name>` is `<name>` in the `files` folder of that knowledge base on this computer (`~/remnote/remnote-<knowledgeBaseId>/files/`), also served at `https://remnote-user-data.s3.amazonaws.com/<name>`; any other value is an ordinary web address.
+- `image.drawing` (only when something was drawn on the image in RemNote): the image element's `drawingData`, `{ "itemRemIds": ["…"], "items": [], "bounds": { "width": 632, "height": 812, "crop": { … } } }`. RemNote keeps the drawing apart from the file, in the item Rems' `drawing` field, which plugins cannot read; so the plugin sends where it is, and the provider draws it onto the picture before anything else, cropped to `bounds.crop`, so that what it previews and keeps is the image as the Rem shows it. A provider written in Python can call the Local Media Bridge's `_fetch_stored_drawn(url, knowledgeBaseId, drawing)` (`scripts/media_bridge/drawn_image.py` does the drawing, from the desktop app's `remnote.db`, read only). With no such database at hand, use the file alone.
 
 ```json
 { "ok": true, "preview": "data:image/jpeg;base64,…", "size": { "width": 1458, "height": 825 },
@@ -335,6 +336,7 @@ The command **Send Image to Corpus** (`quick: sic`), run on a Rem that holds an 
 - `candidates`: figures as in `find-figures`, each with `why` it is proposed (named in the Rem, on the highlight's page, looks like the image). `suggested` is preselected.
 - `place`: the passage the Rem belongs to, where an image with no figure is kept; `book` alone when there is no passage.
 - `known`: `{ imageId, role, figure }` when the very same file is already in the index.
+- `drawn` (optional): a line shown under the preview about the drawing of `image.drawing`: that it is on the picture, or why it could not be.
 
 Then the same request without `dryRun`, with the user's choice: `"role": "variant"`, `"figureId": "735"` (or `null`) and `"caption": "…"` (asked only for a role without `needsFigure`). The answer is `{ "ok": true, "summary": "kept as variant: PIANC 121, Figure 2.4" }`, shown in a toast, or `{ "ok": false, "reason": "…" }`. A Rem with several images is asked about one image at a time.
 

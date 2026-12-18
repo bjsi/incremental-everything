@@ -167,6 +167,11 @@ export function SendImagePopup() {
               {proposal.size.width} × {proposal.size.height}
             </div>
           )}
+          {proposal?.drawn && (
+            <div className="text-xs mt-1" style={muted}>
+              {proposal.drawn}
+            </div>
+          )}
           {proposal?.known && (
             <div className="text-xs mt-2 rounded px-2 py-1" style={{ background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.6)' }}>
               This file is already in the index, as {proposal.known.role}

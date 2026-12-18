@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.316 - December 17th, 2026
+
+### 🐛 Fixed
+
+**Send Image to Corpus: the image as you drew on it**: An image you had marked up in RemNote (highlighter, pen, shapes, arrows, text) went to the corpus without your marks, as the bare file, so a figure you had annotated looked like the book's own figure again. The corpus now gets the image as RemNote shows it, with the drawing and the crop, and the popup says so under the preview. This needs the RemNote desktop app on the computer the provider runs on; elsewhere the plain file is sent and the popup says the drawing could not be read.
+
+📖 [Corpus Provider → add-figure](Corpus-Provider.md#op-add-figure)
+
 ## v1.0.315 - December 17th, 2026
 
 ### 🔧 Improved
