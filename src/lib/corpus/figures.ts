@@ -1,6 +1,5 @@
 import { AppEvents, BuiltInPowerupCodes, PluginRem, ReactRNPlugin, RichTextInterface, RNPlugin } from '@remnote/plugin-sdk';
 import { FIND_FIGURE_POPUP, SEND_IMAGE_POPUP, FIGURE_VIEW_POPUP, corpusFigureViewKey, corpusOpenPdfRequestKey } from '../consts';
-import { imageUrlsOf } from '../localize_media';
 import { resolveRemTextAsTitle } from '../richTextRemRefs';
 import { ancestorIds, openSourceRemId, selectedOrFocusedRems } from '../pdf_source_pins';
 import { getPdfInfoFromHighlight, safeRemTextToString } from '../pdfUtils';
@@ -103,12 +102,41 @@ export interface FindFigureContext {
   title: string;
 }
 
+/**
+ * What was drawn on an image in RemNote (highlighter, pen, shapes, arrows, text): the image element's
+ * `drawingData`. The strokes live in the item Rems' `drawing` field, which plugins cannot read, so
+ * only the reference travels: the provider has them drawn onto the picture by the Media Bridge, from
+ * RemNote's database (scripts/media_bridge/drawn_image.py).
+ */
+export interface ImageDrawing {
+  itemRemIds?: string[];
+  items?: unknown[];
+  bounds?: { type?: string; width?: number; height?: number; crop?: { x: number; y: number; width: number; height: number } };
+}
+
 export interface SendImageContext {
   request: FigureRequest;
   title: string;
   /** The Rem's images, as RemNote addresses them. */
   urls: string[];
+  /** The drawing on each image of `urls` (same order), null when there is none. */
+  drawings?: (ImageDrawing | null)[];
   knowledgeBaseId?: string;
+}
+
+/** The Rem's images (front, then back), each once, with what was drawn on it. */
+export function imagesOf(...texts: (RichTextInterface | undefined)[]): { url: string; drawing: ImageDrawing | null }[] {
+  const out = new Map<string, ImageDrawing | null>();
+  for (const el of texts.flatMap((t) => t ?? [])) {
+    if (typeof el === 'string' || (el as any).i !== 'i') continue;
+    const url = String((el as any).url ?? '');
+    if (!url) continue;
+    const dd = (el as any).drawingData as ImageDrawing | undefined;
+    const drawing = dd && (dd.itemRemIds?.length || dd.items?.length) ? { itemRemIds: dd.itemRemIds, items: dd.items, bounds: dd.bounds } : null;
+    // The same file drawn on in one place and not in another: the drawn one is what the Rem shows.
+    if (!out.has(url) || (drawing && !out.get(url))) out.set(url, drawing);
+  }
+  return [...out].map(([url, drawing]) => ({ url, drawing }));
 }
 
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -160,14 +188,20 @@ export async function sendImageToCorpus(plugin: ReactRNPlugin) {
     await plugin.app.toast('Send Image to Corpus: put the cursor in a Rem that holds an image.');
     return;
   }
-  const urls = [...imageUrlsOf(rem.text), ...imageUrlsOf(rem.backText)].filter(Boolean);
-  if (!urls.length) {
+  const images = imagesOf(rem.text, rem.backText);
+  if (!images.length) {
     await plugin.app.toast('Send Image to Corpus: this Rem holds no image.');
     return;
   }
   const request = await figureRequest(plugin, rem);
   const kb = await plugin.kb.getCurrentKnowledgeBaseData();
-  const context: SendImageContext = { request, title: titleOf(request.text), urls: [...new Set(urls)], knowledgeBaseId: kb?._id };
+  const context: SendImageContext = {
+    request,
+    title: titleOf(request.text),
+    urls: images.map((im) => im.url),
+    drawings: images.map((im) => im.drawing),
+    knowledgeBaseId: kb?._id,
+  };
   await plugin.widget.openPopup(SEND_IMAGE_POPUP, context as unknown as Record<string, unknown>);
 }
 
@@ -268,6 +302,8 @@ export interface AddFigureProposal {
   place?: { book: string; chunk: string; how?: string; url?: string } | null;
   candidates?: CorpusFigure[];
   suggested?: { figureId?: string | null; role?: string };
+  /** What was drawn on the image in RemNote, said in words: drawn onto the picture, or why not. */
+  drawn?: string | null;
   /** The same file is already in the index. */
   known?: { imageId: string; role: string; figure: CorpusFigure } | null;
   preview?: string | null;
@@ -283,7 +319,7 @@ export interface AddFigureResult {
 
 const addPayload = (context: SendImageContext, url: string) => ({
   ...context.request,
-  image: { url },
+  image: { url, drawing: context.drawings?.[context.urls.indexOf(url)] ?? undefined },
   knowledgeBaseId: context.knowledgeBaseId,
 });
 

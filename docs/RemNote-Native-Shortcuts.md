@@ -609,6 +609,7 @@ Active only outside text editing: in the queue, the PDF viewer and drawings.
 | `Opt + Shift + M` / `Alt + Shift + M` | [Convert extracted markup to rich text](Keyboard-Shortcuts.md) | **Incremental RemNote** |  |
 | `Opt + Shift + N` / `Alt + Shift + N` | Open Create Menu | Global |  |
 | `Opt + Shift + O` / `Alt + Shift + O` | [Open Hovered Source in Floating Window](Keyboard-Shortcuts.md) | **Incremental RemNote** |  |
+| `Opt + Shift + P` / `Alt + Shift + P` | [Play the Passage in the Corpus Reader](Keyboard-Shortcuts.md) | **Incremental RemNote** |  |
 | `Opt + Shift + Q` / `Alt + Shift + Q` | [Pin Source Quote](Keyboard-Shortcuts.md) | **Incremental RemNote** |  |
 | `Opt + Shift + R` / `Alt + Shift + R` | Restore Last Closed Tab | Tabs |  |
 | `Opt + Shift + S` / `Alt + Shift + S` | Toggle Right Sidebar | Global |  |

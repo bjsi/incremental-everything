@@ -7,8 +7,11 @@
  * "Writing reviews"). So the caller keeps the true date and answer time in its own
  * log, and this op answers the date RemNote stored, which is how the two are paired.
  *
- * Job: {remIds: [rem], cardType: 'f' | 'b' | <cloze id>, score: 0 | 0.5 | 1 | 1.5,
+ * Job: {remIds: [rem], cardType: 'f' | 'b' | <cloze id>, score: 0 | 0.5 | 1 | 1.5 | 'reset',
  *       since?: ms}
+ *
+ * `reset` (v1.0.310) is RemNote's own Reset: the card starts again. The Corpus Reader asks it
+ * for a card whose edit changed what it asks ("Start this card again in RemNote").
  *
  * `since` makes a resend safe: when the card's last repetition is at or after it and
  * has the same score, the rating is taken as already recorded (the caller passes the
@@ -32,8 +35,10 @@ const SCORES: Record<string, QueueInteractionScore> = {
   '0.5': QueueInteractionScore.HARD,
   '1': QueueInteractionScore.GOOD,
   '1.5': QueueInteractionScore.EASY,
+  // "Start this card again": the Corpus Reader's tick on an edit that changes what the card asks
+  reset: QueueInteractionScore.RESET,
 };
-const SCORE_NAMES: Record<string, string> = { '0': 'Again', '0.5': 'Hard', '1': 'Good', '1.5': 'Easy' };
+const SCORE_NAMES: Record<string, string> = { '0': 'Again', '0.5': 'Hard', '1': 'Good', '1.5': 'Easy', reset: 'Reset' };
 const CARD_WAIT_MS = 12_000;
 
 /** 'f' | 'b' | the cloze id, as RemNote stores a card's type (`c`). */
@@ -54,7 +59,7 @@ export async function runCardRate(plugin: ReactRNPlugin, job: BridgeOpJob): Prom
   const want = String(job.cardType ?? '');
   const scoreKey = String(job.score);
   if (!remId || !want) return fail('card-rate needs a rem and a card type (f, b or a cloze id)');
-  if (!(scoreKey in SCORES)) return fail(`card-rate takes the scores 0, 0.5, 1 and 1.5, not “${scoreKey}”`);
+  if (!(scoreKey in SCORES)) return fail(`card-rate takes the scores 0, 0.5, 1, 1.5 and reset, not “${scoreKey}”`);
   const score = SCORES[scoreKey];
   const since = typeof job.since === 'number' && job.since > 0 ? job.since : undefined;
 

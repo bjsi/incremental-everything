@@ -50,7 +50,8 @@ paraphrased or shortened inside; you may only rejoin a word split across a line)
 what the claim needs: a sentence, a clause or a phrase; leave out cross-references, asides, \
 examples and other points. When the support sits in separate places, give each as its own \
 item, in passage order (they are shown joined with "[\u2026]"). Each item must make sense on \
-its own: keep what "these values", "it" or "such" refer to.
+its own: keep what "these values", "it" or "such" refer to. A formula is written between \\( and \\) \
+in LaTeX: copy it whole with them, never a part of it (in the JSON, every backslash is written twice).
 - "emphasis": up to 4 short phrases (at most 6 words each) inside the excerpts that carry the \
 point (the term, number, condition), copied exactly; shown in bold.
 - "key": optionally the single word or figure the point turns on most, inside one \

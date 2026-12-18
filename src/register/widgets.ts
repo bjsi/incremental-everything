@@ -108,6 +108,23 @@ const HISTORY_ROW_NO_SELECT_CSS = `
   }
 `;
 
+// Plugin popups (openPopup: priority_interval after Opt+Shift+X, and the rest) and
+// RemNote's own dialogs are not in #controlled-popup-portal either. On desktop each is
+// portaled straight into <body> as div[data-rn-portal="Dialog_DUPE_1-<name>"], holding
+// an overlay (z 45) and the dialog (.rn-dialog, z 50 inline): the float's z-50, so the
+// float, painted later, wins the tie and covers the popup. Make the portal one fixed
+// full-screen layer at 59: above the float and the selected-text bar (55), still under
+// the lifted popup portal (60), and the dialog's absolute centring is unchanged because
+// the box is the viewport, as <body> was. Tablets use #keyboard-aware-portal (already
+// lifted) and phones a bottom sheet, so this only meets desktop. Read in 1.30.16.
+const DIALOG_ABOVE_FLOAT_CSS = (floatIframe: string) => `
+  body:has(${floatIframe}) > div[data-rn-portal^="Dialog_"] {
+    position: fixed;
+    inset: 0;
+    z-index: 59;
+  }
+`;
+
 // A floating widget's wrapper is z-50, but the reader's Notes (z 12), Explain (z 20)
 // and every default popup (z 30) sit below it, in #controlled-popup-portal. While the
 // Source float is open, lift that whole portal: popups keep their order among themselves.
@@ -124,6 +141,7 @@ const SOURCE_FLOATING_POPUPS_CSS = `
   body:has(iframe[data-plugin-id="incremental-everything"][src*="widgetName=pdf_source_floating"]) #keyboard-aware-portal {
     z-index: 60 !important;
   }
+${DIALOG_ABOVE_FLOAT_CSS('iframe[data-plugin-id="incremental-everything"][src*="widgetName=pdf_source_floating"]')}
 `;
 
 // The Extract Editor is a float too, holding a real editor: its slash menu and
@@ -153,6 +171,7 @@ const EXTRACT_EDITOR_POPUPS_CSS = `
   body:has(iframe[src*="widgetName=${EXTRACT_EDITOR_FLOAT}"]) .rn-selected-text-menu {
     z-index: 55 !important;
   }
+${DIALOG_ABOVE_FLOAT_CSS(`iframe[src*="widgetName=${EXTRACT_EDITOR_FLOAT}"]`)}
 
   /* On a phone the DocumentViewer is RemNote's mobile document page, which opens with
      its own top bar (PageHeaderMobile: back arrow, breadcrumb, actions) and a spacer

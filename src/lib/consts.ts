@@ -481,6 +481,10 @@ export const editorReviewTimerHeightsKey = 'editor-review-timer-heights';
 export const editorReviewTimerInstancesKey = 'editor-review-timer-instances';
 export const collapseTopBarCssId = 'incremental-everything-collapse-top-bar'; // CSS registration ID
 export const incrementalQueueActiveKey = 'incremental-queue-active';
+// Session key: the Incremental Rem the queue widget has just mounted for, { remId, at }. New at every
+// turn, unlike currentIncRemKey, which keeps its value through the flashcards in between
+// (see lib/corpus/follow_queue_reader.ts).
+export const queueIncRemShownKey = 'queue-inc-rem-shown';
 export const activeHighlightIdKey = 'active-highlight-id-key';
 export const currentIncrementalRemTypeKey = 'current-incremental-rem-type-key';
 export const currentScopeRemIdsKey = 'current-scope-rem-ids-key';
@@ -900,6 +904,8 @@ export const aiHelperPairingTokenId = 'ai-helper-pairing-token';
 // Upscale the focused rem's image with ChatGPT (Codex CLI) through the helper's
 // /upscale endpoint, review, replace in place (lib/upscale_image.ts).
 export const upscaleImageCommandId = 'upscale-image-chatgpt';
+// The same flow with Claude drawing the figure again as an SVG (the helper's redraw_image.py).
+export const redrawImageCommandId = 'redraw-image-claude';
 export const UPSCALE_IMAGE_POPUP = 'upscale_image_popup';
 // Read aloud: the focused rem and its descendants as a spoken script, synthesised by
 // the helper's /tts (Gemini or Azure TTS) and added as an audio rem (lib/read_aloud.ts).

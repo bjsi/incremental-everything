@@ -6,6 +6,7 @@ import '../App.css';
 import '../rn_theme_vars.css';
 import { dismissNotices } from '../lib/notice';
 import {
+  engineOf,
   enqueueUpscaleJob,
   replaceRemImage,
   UpscaleResult,
@@ -82,7 +83,7 @@ function Verdict({ result }: { result: UpscaleResult }) {
 }
 
 /**
- * Upscale image with ChatGPT, the review: opened by the Review button of the notice the
+ * Upscale image with ChatGPT and Redraw image as SVG with Claude, the review: opened by the Review button of the notice the
  * background job posts (lib/upscale_image.ts), with every image's finished result. Shows
  * the original beside the result and the fidelity check, and swaps the image in the rem
  * only on "Replace image". Try again sends the image back to the background (a new notice
@@ -139,7 +140,13 @@ export function UpscaleImagePopup() {
     if (!context) return;
     setPhase({ kind: 'replacing' });
     try {
-      await replaceRemImage(plugin, context.remId, context.images[index], context.results[index]);
+      await replaceRemImage(
+        plugin,
+        context.remId,
+        context.images[index],
+        context.results[index],
+        context
+      );
       replaced.current++;
       await next();
     } catch (err) {
@@ -149,8 +156,12 @@ export function UpscaleImagePopup() {
 
   const tryAgain = async () => {
     if (!context) return;
-    const { remId, title, kbId } = context;
-    await enqueueUpscaleJob(plugin, { remId, title, kbId, images: [context.images[index]] }, extra);
+    const { remId, title, kbId, engine } = context;
+    await enqueueUpscaleJob(
+      plugin,
+      { remId, title, kbId, engine, images: [context.images[index]] },
+      extra
+    );
     retried.current++;
     await next();
   };
@@ -162,6 +173,7 @@ export function UpscaleImagePopup() {
     }
   };
 
+  const say = engineOf(context);
   const total = context?.images.length ?? 0;
   const current = phase.kind === 'loading' ? undefined : context?.results[index];
   const result = current?.ok ? current : null;
@@ -182,7 +194,7 @@ export function UpscaleImagePopup() {
       }}
     >
       <div style={{ flexShrink: 0 }}>
-        <div className="text-base font-semibold">Upscale image with ChatGPT</div>
+        <div className="text-base font-semibold">{say.title}</div>
         <div className="text-xs" style={muted}>
           {context?.title || 'Untitled rem'}
           {total > 1 ? ` — image ${index + 1} of ${total}` : ''}
@@ -201,7 +213,7 @@ export function UpscaleImagePopup() {
             className="rounded px-3 py-2 text-sm"
             style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.5)' }}
           >
-            {phase.kind === 'error' ? phase.message : `ChatGPT gave no result: ${failure}`}
+            {phase.kind === 'error' ? phase.message : `${say.by} gave no result: ${failure}`}
           </div>
         )}
 
@@ -234,7 +246,7 @@ export function UpscaleImagePopup() {
             />
             <div className="text-xs" style={muted}>
               {view === 'side'
-                ? 'Left: the original. Right: the upscaled image.'
+                ? `Left: the original. Right: the ${say.made}.`
                 : 'Grey: drawn in both. Red: only in the original. Blue: only in the new image.'}
             </div>
             {(result.crops ?? []).length > 0 && (

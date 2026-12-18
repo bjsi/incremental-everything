@@ -3,6 +3,7 @@ import {
   addPronunciationCommandId,
   mediaBridgeEnabledId,
   readAloudCommandId,
+  redrawImageCommandId,
   upscaleImageCommandId,
 } from '../lib/consts';
 import { addPronunciation, openReadAloud } from '../lib/read_aloud';
@@ -13,7 +14,7 @@ let registered = false;
 
 /**
  * The commands that need the Local Media Bridge helper ("Upscale image with ChatGPT",
- * "Read aloud", "Add pronunciation") exist only while its setting is on, so users without the helper never
+ * "Redraw image as SVG with Claude", "Read aloud", "Add pronunciation") exist only while its setting is on, so users without the helper never
  * see them: registered at startup when the setting is on, or the moment it is turned
  * on. The SDK cannot unregister a command, so turning the setting off hides them from
  * the next reload on (until then they explain that the setting is off).
@@ -30,6 +31,14 @@ export function registerMediaBridgeCommands(plugin: ReactRNPlugin) {
         "Regenerate the focused rem's image at a higher resolution (Local Media Bridge + Codex CLI), compare, replace.",
       quickCode: 'upi',
       action: async () => openUpscaleImage(plugin),
+    });
+    await plugin.app.registerCommand({
+      id: redrawImageCommandId,
+      name: 'Redraw image as SVG with Claude',
+      description:
+        "Draw the focused rem's diagram or graph again as a sharp SVG (Local Media Bridge + Claude Code), compare, replace.",
+      quickCode: 'rdi',
+      action: async () => openUpscaleImage(plugin, 'claude'),
     });
     await plugin.app.registerCommand({
       id: readAloudCommandId,

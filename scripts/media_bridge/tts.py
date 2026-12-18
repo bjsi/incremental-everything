@@ -135,6 +135,7 @@ def overrun_note(billed: float, expected: float) -> str | None:
     return (f"cost +{(billed / expected - 1) * 100:.0f}% over one take per call "
             f"(US${billed:.3f} for US${expected:.3f}): re-takes")
 VERIFY_LONG = (1.4, 3.0)   # fails when seconds > expected x 1.4 + 3
+VERIFY_LONG_MATCHED = (2.0, 5.0)   # ... or, when the transcript matches the text, > expected x 2 + 5 (a stall)
 VERIFY_SHORT = (0.6, 2.0)  # fails when seconds < expected x 0.6 - 2
 WHISPER_MODEL = Path.home() / ".incremental-remnote" / "ai-ocr" / "whisper" / "ggml-large-v3-turbo-q5_0.bin"
 # Voice activity detection keeps whisper from inventing words in silences, and no carried
@@ -186,7 +187,7 @@ def spoken_as(lang: str) -> dict[str, str]:
 
 def respell(lang: str, text: str) -> str:
     """The text as the engine should get it in this language (see SPOKEN_AS)."""
-    for word, said in spoken_as(lang).items():
+    for word, said in sorted(spoken_as(lang).items(), key=lambda kv: -len(kv[0])):   # "MSC.1/Circ.1495(…)" first
         text = re.sub(rf"(?<![\w-]){re.escape(word)}(?![\w-])", said, text)
     return text
 
@@ -566,7 +567,10 @@ def build_calls(items, engine: str, gemini_engine: str = "vertex", call_chars: i
             eng = "azure" if azure_line(it) else gemini_engine
         if eng in BLOCK_ENGINES:
             limit = call_chars or CALL_CHARS.get(eng, MAX_CALL_CHARS)
-            parts = _pieces(respell(it.lang, plain(it.text)), limit)
+            # Gemini keeps a stress mark (**words**: the reader's cloze answers); plain() drops it, and every Gemini
+            # call went out flat 2026-12-07..10 though the script held it. ElevenLabs gets the bare words.
+            said = INLINE.sub(lambda m: m.group(2), it.text) if eng in TOKEN_ENGINES else plain(it.text)
+            parts = _pieces(respell(it.lang, said), limit)
             for txt in parts:
                 last = calls[-1] if calls else None
                 # Gemini TTS tends to loop when one call repeats a passage (forum report,
@@ -996,7 +1000,8 @@ def _pt_number(n: int) -> str:
 
 
 # Portuguese forms a spelled number can take in the text but not in _pt_number
-_PT_SPELLING = {"uma": "um", "duas": "dois", "quatorze": "catorze"}
+_PT_SPELLING = {"uma": "um", "duas": "dois", "quatorze": "catorze",
+                "sessao": "secao", "sessoes": "secoes"}     # whisper hears "secao" as "sessao"
 _PT_FEMININE_HUNDREDS = re.compile(r"(?<=[a-z]{3})entas$")
 
 # British and American spellings compared as one (scripts are British, whisper American)
@@ -1054,36 +1059,92 @@ def verify_speech(text: str, wav: Path, lang: str, engine: str, vad: bool = True
     is None when it did. Words come from a local whisper transcript when available.
     vad=False transcribes without the VAD model: a second opinion on a take that failed
     with it (the VAD sometimes drops a stretch the take did say, which reads as "N words in
-    a row missing"; seen on the Corpus Reader's batch audio, 2026-12-07)."""
+    a row missing"; seen on the Corpus Reader's batch audio, 2026-12-07).
+    A take whose words all check out may run up to VERIFY_LONG_MATCHED: a list of acronyms
+    or figures is read slower than the words-per-minute estimate, and a loop or an invented
+    sentence would show as added words."""
     n = len(_norm_words(text, lang))
     secs = duration(wav)
     expected = n / WORDS_PER_MIN.get(engine, 143.0) * 60
     res = {"seconds": round(secs, 1), "expected": round(expected, 1)}
     problems = []
-    if secs > expected * VERIFY_LONG[0] + VERIFY_LONG[1]:
-        problems.append(f"{secs:.0f} s for ~{expected:.0f} s of text")
-    elif secs < expected * VERIFY_SHORT[0] - VERIFY_SHORT[1]:
-        problems.append(f"only {secs:.0f} s for ~{expected:.0f} s of text")
     heard = transcribe(wav, lang, vad)
     if heard is not None:
-        a, b = _norm_words(text, lang), _norm_words(heard, lang)
-        sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
-        same = sum(m.size for m in sm.get_matching_blocks())
-        added, missing = len(b) - same, len(a) - same
-        run_add = max([j2 - j1 for op, i1, i2, j1, j2 in sm.get_opcodes() if op in ("insert", "replace")], default=0)
-        run_miss = max([i2 - i1 for op, i1, i2, j1, j2 in sm.get_opcodes() if op in ("delete", "replace")], default=0)
-        res.update(added=added, missing=missing, words=len(a), run_added=run_add, run_missing=run_miss)
-        allowed = max(VERIFY_MIN_WORDS, VERIFY_SHARE * len(a))
-        if added > allowed:
-            problems.append(f"{added} words added")
-        if missing > allowed:
-            problems.append(f"{missing} of {len(a)} words missing")
-        if run_add >= VERIFY_RUN_ADDED and added <= allowed:
-            problems.append(f"{run_add} words in a row added")
-        if run_miss >= VERIFY_RUN_MISSING and missing <= allowed:
-            problems.append(f"{run_miss} words in a row missing")
+        res.update(compare_words(text, heard, lang))
+        problems = res.pop("problems")
+    long_ = VERIFY_LONG_MATCHED if heard is not None and not problems else VERIFY_LONG
+    if secs > expected * long_[0] + long_[1]:
+        problems.insert(0, f"{secs:.0f} s for ~{expected:.0f} s of text")
+    elif secs < expected * VERIFY_SHORT[0] - VERIFY_SHORT[1]:
+        problems.insert(0, f"only {secs:.0f} s for ~{expected:.0f} s of text")
     res["problem"] = "; ".join(problems) or None
     return res
+
+
+# Words that whisper writes as figures, symbols or one acronym ("P A P" -> "PAP", "zero oito zero zero" -> "0800",
+# "tres ponto tres" -> "3.3", "quinto" -> "5º", "dolares" -> "US$"), after _norm_words (no accents, numbers spelled).
+# On 2026-12-11 every one of 24 sampled takes still failing after two batch rounds failed on such notation only,
+# never on a word the take left out or made up (the Corpus Reader's audio, its notices of +13% and +33%).
+_NOTATION_WORDS = set("""
+zero um uma dois duas tres quatro cinco seis sete oito nove dez onze doze treze catorze quatorze quinze dezesseis
+dezessete dezoito dezenove vinte trinta quarenta cinquenta sessenta setenta oitenta noventa cem cento duzentos
+trezentos quatrocentos quinhentos seiscentos setecentos oitocentos novecentos mil milhao milhoes bilhao bilhoes e
+primeiro primeira segundo segunda terceiro terceira quarto quarta quinto quinta sexto sexta setimo setima oitavo
+oitava nono nona decimo decima vigesimo trigesimo
+one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen
+nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million billion and oh
+first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth twentieth thirtieth
+ponto traco virgula barra menos mais por cento point dash slash minus plus percent comma dot hyphen
+dolar dolares americanos real reais euro euros libra libras dollar dollars pound pounds us
+""".split())
+# Separators whisper writes as punctuation: a gap made only of these is not a word left out
+_NOTATION_SEPARATORS = {"ponto", "traco", "virgula", "barra", "point", "dash", "slash", "comma", "dot", "hyphen"}
+
+
+def _notation(words: list[str]) -> bool:
+    return all(len(w) == 1 or w.isdigit() or w in _NOTATION_WORDS for w in words)
+
+
+def compare_words(text: str, heard: str, lang: str) -> dict:
+    """The script's words against a transcript: {added, missing, words, run_added, run_missing, problems}.
+    A stretch where the two differ only in notation is not counted:
+    - the same letters once the spaces are gone ("a t p r" / "atpr", "sub net" / "subnet", "alinea" / "a linea",
+      "por que" / "porque");
+    - a script stretch made only of spelled letters, number words, ordinals, separators or currency where whisper
+      heard no more words than it holds ("zero oito zero zero" / "800", "m s c" / "msc", "quinto" / "5"), or heard
+      only such words too ("two one eight two point zero" / "2182.0", spelled "two thousand one hundred and…");
+    - separators the transcript left out ("tres ponto tres" / "3.3": "ponto" is the dot), and an "and" / "e" it
+      put in ("one hundred and twenty-three").
+    A real slip still counts: a sentence left out is a gap of ordinary words, an invented one adds ordinary words.
+    A figure read wrong ("vinte" for "trinta") is not caught: whisper's notation hides it either way."""
+    a, b = _norm_words(text, lang), _norm_words(heard, lang)
+    added = missing = run_add = run_miss = 0
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        said, got = a[i1:i2], b[j1:j2]
+        if op == "replace" and "".join(said) == "".join(got):
+            continue
+        if op == "replace" and _notation(said) and (len(got) <= len(said) or _notation(got)):
+            continue
+        if op == "delete" and all(w in _NOTATION_SEPARATORS for w in said):
+            continue
+        if op == "insert" and all(w in ("and", "e") for w in got):     # "one hundred (and) twenty-three"
+            continue
+        added, missing = added + len(got), missing + len(said)
+        run_add, run_miss = max(run_add, len(got)), max(run_miss, len(said))
+    allowed = max(VERIFY_MIN_WORDS, VERIFY_SHARE * len(a))
+    problems = []
+    if added > allowed:
+        problems.append(f"{added} words added")
+    if missing > allowed:
+        problems.append(f"{missing} of {len(a)} words missing")
+    if run_add >= VERIFY_RUN_ADDED and added <= allowed:
+        problems.append(f"{run_add} words in a row added")
+    if run_miss >= VERIFY_RUN_MISSING and missing <= allowed:
+        problems.append(f"{run_miss} words in a row missing")
+    return {"added": added, "missing": missing, "words": len(a), "run_added": run_add, "run_missing": run_miss,
+            "problems": problems}
 
 
 def check_take(text: str, wav: Path, lang: str, engine: str) -> tuple[dict, int]:

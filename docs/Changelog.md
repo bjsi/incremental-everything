@@ -2,6 +2,76 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.316 - December 17th, 2026
+
+### 🐛 Fixed
+
+**Send Image to Corpus: the image as you drew on it**: An image you had marked up in RemNote (highlighter, pen, shapes, arrows, text) went to the corpus without your marks, as the bare file, so a figure you had annotated looked like the book's own figure again. The corpus now gets the image as RemNote shows it, with the drawing and the crop, and the popup says so under the preview. This needs the RemNote desktop app on the computer the provider runs on; elsewhere the plain file is sent and the popup says the drawing could not be read.
+
+📖 [Corpus Provider → add-figure](Corpus-Provider.md#op-add-figure)
+
+## v1.0.315 - December 17th, 2026
+
+### 🔧 Improved
+
+**Find Sources: quotes with their formulas, free of OCR errors**: When your corpus provider keeps a corrected version of its books' text, **Find Sources**, **Check Statement**, **Ask Your Sources** and **Find Interference** now quote that version. Formulas are drawn in the review and written as LaTeX in RemNote, and symbols the PDF's text layer scrambles come out right. The pins still land on the passage, because the provider also gives the words the PDF itself holds. Quotes already in your notes are not changed, and a provider with a single text works as before.
+
+📖 [Source Pins → What gets written](Source-Pins.md#find-sources-written) · [Corpus Provider → find-passages](Corpus-Provider.md#op-find-passages)
+
+## v1.0.314 - December 16th, 2026
+
+### ✨ New
+
+**Redraw image as SVG with Claude** (`rdi`): Draws the focused Rem's diagram or graph again as an SVG: sharp at any size, its labels real text. It works beside **Upscale image with ChatGPT** and like it: the work runs in the background through the Local Media Bridge, a notice brings the original and the redraw side by side with the automatic check, and only **Replace image** touches the Rem. It uses your Claude subscription (Claude Code), not an API key. For photographs the upscale is still the one to use, and Claude says so. The code Claude wrote is kept with each run, so a redraw can be changed and built again. Needs helper version 31: restart it after updating.
+
+📖 [Local Media Bridge → Redraw a diagram as SVG with Claude](Local-Media-Bridge.md#redraw)
+
+## v1.0.312 - December 14th, 2026
+
+### 🐛 Fixed
+
+**Queue: popups show over the ✎ Edit editor**: The priority popup that **Extract with Priority** (`Opt+Shift+X`) opens from the editor over an Incremental Rem showed behind the editor. It now shows in front, and so does any other popup opened while the editor or the floating PDF source is open.
+
+📖 [Reviewing Items in the Queue → ✎ Edit](Reviewing-Items-in-the-Queue.md#extract-editor)
+
+## v1.0.311 - December 14th, 2026
+
+### ✨ New
+
+**Corpus Provider: Follow the Queue follows Incremental Rems too**: **Follow the Queue in the Corpus Reader** told the reader only the flashcards, so the reader stayed on the last card's passage while an Incremental Rem was on screen. Now each Incremental Rem the queue shows is sent as well, when it comes on screen: its text, the Rems above it and what kind it is. A PDF highlight goes with its PDF and page, and a PDF being read with the page the reading has reached, so a reader can open that page of the book. There is no answer to wait for, so the passage opens at once. **Play the Passage in the Corpus Reader** works on it as on a card.
+
+📖 [Corpus Provider → follow-queue](Corpus-Provider.md#op-follow-queue)
+
+## v1.0.310 - December 14th, 2026
+
+### ✨ New
+
+**Local Media Bridge: `card-rate` can start a card again**: Besides Again, Hard, Good and Easy, the `card-rate` operation now takes `reset`, RemNote's own Reset. The Corpus Reader uses it for **Start this card again in RemNote**: a tick in its card editor, for an edit that changes what a card already in RemNote asks.
+
+📖 [Local Media Bridge → Rem operations](Local-Media-Bridge.md#operations)
+
+## v1.0.309 - December 11th, 2026
+
+### ✨ New
+
+**Corpus Provider: a shortcut to play the passage**: **Play the Passage in the Corpus Reader** now has a keyboard shortcut, `Alt`/`Opt` + `Shift` + `P`. While the reader follows the queue, press it on a card to hear the audio of the passage the reader found for it, and again to stop it, without leaving the card. A shortcut you gave the command yourself in RemNote's settings still wins.
+
+📖 [Keyboard Shortcuts → Sources & Reading](Keyboard-Shortcuts.md#sources-reading) · [Corpus Provider → follow-queue](Corpus-Provider.md#op-follow-queue)
+
+### 🐛 Fixed
+
+**Read Aloud: fewer paid re-takes for notation**: The check that compares each Gemini take with its script took whisper's way of writing things for missing or added words: letters said one by one written as one acronym ("P A P" / "PAP"), figures read digit by digit ("zero oito zero zero" / "0800"), "ponto" or "point" inside a number ("3.3"), ordinals ("quinto" / "5º") and currency ("dólares" / "US$"). Such takes were redone and paid twice, and the audio carried a warning that was not true. These now count as the same words, and a take whose words all match may run longer (lists of acronyms and figures are read slowly). The thresholds for a sentence left out or made up are unchanged. In an audit of 24 takes still flagged after two rounds, all 24 had said every word.
+
+📖 [Read Aloud → Gemini's audio is checked](Read-Aloud.md#checked)
+
+## v1.0.308 - December 11th, 2026
+
+### 🐛 Fixed
+
+**Read Aloud: Gemini hears the stress marks again**: The `**words**` that mark stress in a script reached Gemini without their marks, so cloze answers were said flat. Gemini gets the marks again; Azure and ElevenLabs still read the bare words.
+
+**Local Media Bridge: escaped marks stay plain**: Text that escapes `\*`, `\_` or `` \` `` no longer opens or closes bold or italics when written into RemNote, and arrives without stray backslashes.
+
 ## v1.0.307 - December 9th, 2026
 
 ### ✨ New

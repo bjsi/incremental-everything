@@ -1497,8 +1497,8 @@ export const IE_SETTINGS_SCHEMA: Record<IESettingId, SettingSpec> = {
       'http://127.0.0.1:3460). Since RemNote 1.29 a file:// image written from outside is never ' +
       'uploaded; this does it, the same way as "Store linked images & audio in RemNote". The helper ' +
       'can also ask the plugin to move rems, remove tags, read out images and make rems Incremental. ' +
-      'It also runs "Upscale image with ChatGPT" and "Read aloud", whose commands appear only while ' +
-      'this is on. Leave off unless you use the helper.',
+      'It also runs "Upscale image with ChatGPT", "Redraw image as SVG with Claude" and "Read aloud", ' +
+      'whose commands appear only while this is on. Leave off unless you use the helper.',
   },
   [readAloudTagId]: {
     kind: 'string',

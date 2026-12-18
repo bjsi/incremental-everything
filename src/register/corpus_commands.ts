@@ -85,20 +85,21 @@ export function registerCorpusCommands(plugin: ReactRNPlugin) {
     }
     if (!followRegistered && offers(FOLLOW_QUEUE)) {
       followRegistered = true;
-      // The provider's reader follows the flashcard queue: it opens the passage each card
-      // comes from. A switch: the same command turns it off.
+      // The provider's reader follows the queue: it opens the passage each card or
+      // Incremental Rem comes from. A switch: the same command turns it off.
       registerFollowQueueInReader(plugin);
       await plugin.app.registerCommand({
         id: followQueueInCorpusReaderCommandId,
         name: 'Follow the Queue in the Corpus Reader',
-        description: "Turn on or off: your corpus provider's reader opens the passage of each flashcard the queue shows.",
+        description: "Turn on or off: your corpus provider's reader opens the passage of each flashcard and Incremental Rem the queue shows.",
         quickCode: 'fqr',
         action: async () => toggleFollowQueueInReader(plugin),
       });
       await plugin.app.registerCommand({
         id: playPassageInCorpusReaderCommandId,
         name: 'Play the Passage in the Corpus Reader',
-        description: 'While following the queue: the reader plays the audio of the passage it found for this card (again: stops it). Give it a keyboard shortcut to use it without leaving the card.',
+        description: 'While following the queue: the reader plays the audio of the passage it found for this card or Incremental Rem (again: stops it).',
+        keyboardShortcut: 'opt+shift+p',
         quickCode: 'ppr',
         action: async () => playPassageInReader(plugin),
       });

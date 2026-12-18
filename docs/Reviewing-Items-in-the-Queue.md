@@ -163,7 +163,7 @@ When the current Incremental Rem is a plain **Rem** (a text/note extract, not a 
 **✎ Edit** opens RemNote's own document editor for the Rem in a panel laid over the card, where the preview was. It is a normal editor: the Rem's text as the title, its children below, with everything you have in a document.
 
 - **Formatting and clozes:** select text for the formatting bar (bold, highlight, native cloze), or use the usual shortcuts.
-- **Commands:** `/` commands and the command palette work, and so do the plugin's own commands on the focused Rem, such as [Create Cloze Deletion](Plugin-Commands-Reference.md#core-incremental-commands) (`Opt+Z` / `Alt+Z`), Extract and the priority commands.
+- **Commands:** `/` commands and the command palette work, and so do the plugin's own commands on the focused Rem, such as [Create Cloze Deletion](Plugin-Commands-Reference.md#core-incremental-commands) (`Opt+Z` / `Alt+Z`), Extract and the priority commands. The popup they open, such as the priority popup after **Extract with Priority** (`Opt+Shift+X`), shows over the editor.
 - **Click the text to start typing.** While the editor has the cursor, the queue's own keys (Space, the number keys, arrows) are off, so nothing you type can rate or advance the card.
 - **Done** closes the editor and shows the card again; the preview already has your changes. While the editor is open, **✎ Edit** on the card reads **✓ Done** and closes it too. Drag the bar with Done to move the panel.
 - **It follows the card.** The editor closes by itself when the queue moves on (**Next**, **Dismiss**, **Reschedule**, to a flashcard or to another Incremental Rem), when you leave the queue, and when you navigate away.

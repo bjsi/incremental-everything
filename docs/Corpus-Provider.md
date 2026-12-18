@@ -17,8 +17,9 @@ Each feature checks for its own **capability**. A provider offers only the capab
 | `suggest-parent` | The [parent selector](Create-Incremental-Rem-from-PDF-Highlights.md#corpus-suggestion) | Names the Rem in your notes for the section the highlight comes from, so the selector can suggest it |
 | `semantic-search` | [Find Sources](Source-Pins.md#find-sources) | Finds the passages that say what a Rem says, by meaning: operation `find-passages` |
 | `twin-quote` | Find Sources and its kin, when they write a quote | For a quote of a work the library holds in two editions (a translation and its original), gives the other edition's own words: operation [`twin-quote`](#op-twin-quote) |
+| `pdf-words` | Find Sources and its kin, when Claude chooses the excerpts | For a provider that quotes a corrected text: the words the PDF holds for each excerpt, to pin it by: operation [`pdf-words`](#op-pdf-words) |
 | `open-in-reader` | [Open in Corpus Reader](#op-open-in-reader) | Gives the address of the passage a Rem comes from, in the provider's own reader |
-| `follow-queue` | [Follow the Queue in the Corpus Reader](#op-follow-queue) | Is told each flashcard the queue shows, so the provider's reader can open its passage |
+| `follow-queue` | [Follow the Queue in the Corpus Reader](#op-follow-queue) | Is told each flashcard and Incremental Rem the queue shows, so the provider's reader can open its passage |
 | `find-figures` | [Find Figure in Corpus](#op-find-figures) | Answers the figures and tables of the library a Rem names or speaks of, with their images |
 | `figure-mentions` | [Link Figure Mentions](#op-figure-mentions) | Says which figures the Rems of a document name ("Fig. 7"), so each can be pinned after its mention |
 | `add-figure` | [Send Image to Corpus](#op-add-figure) | Takes an image of a Rem into its own image index, with a role and the figure it belongs to |
@@ -126,6 +127,20 @@ Answer, sources first:
 
 - `twin` (optional): the passage has a twin, the same passage in the other edition of a work the library holds in two editions (a translation and its original). The plugin only looks at whether it is there (and keeps `book.id`, `book.cite` and `pair`); it then asks [`twin-quote`](#op-twin-quote) for the words it finally quotes.
 
+- **Corrected text.** The request carries `"quotes": "shown"`: a provider that keeps a corrected version of its books' text (OCR damage put right, formulas in LaTeX between `\(` and `\)`) then answers `quote`, `excerpts`, `emphasis` and `context` in **that** text, and adds `pdfText`, an object from each excerpt to the words the PDF holds for it. The quote shows the excerpt, its formulas as RemNote LaTeX; the pin looks for the PDF's words. An excerpt missing from `pdfText` is looked for as it is. Give the passage an id in `chunk`, for [`pdf-words`](#op-pdf-words). A provider with one text ignores the field and answers as above.
+
+### `pdf-words` { #op-pdf-words }
+
+For a provider that answers `pdfText`. Check Statement, Ask Your Sources and Find Interference let Claude choose other excerpts from a passage's `context`; before pinning them, the plugin asks what the PDF holds for each.
+
+```json
+{ "op": "pdf-words", "items": [ { "book": "pna-prop", "chunk": 182278, "excerpts": ["the ambient pressure \\(p_0\\) is therefore …"] } ] }
+```
+
+```json
+{ "items": [ { "pdfText": { "the ambient pressure \\(p_0\\) is therefore …": "the ambient pressure p , is therefore" } } ] }
+```
+
 ### `twin-quote` { #op-twin-quote }
 
 Asked when a quote Rem is written for a passage that has a `twin`. A work in two editions is quoted as one unit: the quote and, as a child quote Rem, the other edition's own words, each pinned to its own PDF.
@@ -143,7 +158,7 @@ Asked when a quote Rem is written for a passage that has a `twin`. A work in two
   "syllabus": "in", "primary": false } } ] }
 ```
 
-- `excerpts` of the answer: the twin's words, each copied character for character from its text, located and pinned like any excerpt.
+- `excerpts` of the answer: the twin's words, each copied character for character from its text, located and pinned like any excerpt. With `"quotes": "shown"` in the request they may be its corrected text's, with `pdfText` as in `find-passages`.
 - `primary`: the twin is the edition to write first (the one the user's exam cites); the quote asked about then goes beneath it.
 - `twin` is `null` when the book is of no such work or the words are not found; the quote is then written alone. So it is with a provider that does not offer `twin-quote`.
 
@@ -172,7 +187,7 @@ The reader can talk back to RemNote (open a Rem or a PDF, show and set prioritie
 
 ### `follow-queue` { #op-follow-queue }
 
-For a provider whose reader can follow RemNote's flashcard queue. The command **Follow the Queue in the Corpus Reader** (`quick: fqr`) is a switch. While it is on, the plugin sends the card on screen each time the queue shows one, and again when its answer is revealed:
+For a provider whose reader can follow RemNote's queue. The command **Follow the Queue in the Corpus Reader** (`quick: fqr`) is a switch. While it is on, the plugin sends the card on screen each time the queue shows one, and again when its answer is revealed:
 
 ```json
 { "op": "follow-queue", "remId": "CardRem", "cardId": "Card", "ancestors": ["parent id", "grandparent id"],
@@ -181,7 +196,19 @@ For a provider whose reader can follow RemNote's flashcard queue. The command **
 
 and `{ "op": "follow-queue", "stop": true }` when the queue is left or the switch is turned off. The answer is not used (an `ok` is enough). What the reader does with it is its own business: typically it opens the passage the card comes from once `revealed` is true, so the passage does not give the answer away. The queue never waits for the provider.
 
-While the switch is on, the command **Play the Passage in the Corpus Reader** (`quick: ppr`) sends `{ "op": "follow-queue", "play": true }`: the reader plays, or stops, the audio of the passage it found for the card. The answer may carry `found: false` (no passage) or `audio: false` (no audio), which the plugin says in a toast. Give the command a keyboard shortcut in RemNote's settings to use it without leaving the card.
+An Incremental Rem the queue shows is sent the same way, once, when it comes on screen:
+
+```json
+{ "op": "follow-queue", "remId": "IncRem", "ancestors": ["parent id", "grandparent id"],
+  "text": "the Rem's text, whole", "revealed": true,
+  "incRem": "pdf-highlight", "sourceRemId": "PdfRem", "page": 51 }
+```
+
+- `incRem`: what kind of Incremental Rem it is, which is also how to tell it from a card (it has no `cardId`): `rem` (an extract or any plain Rem), `pdf` or `html` (a document being read), `pdf-highlight`, `html-highlight`, `youtube`, `youtube-highlight`, `video`, `local-video`, `local-video-highlight`.
+- `revealed` is always true: an Incremental Rem hides nothing, so its passage may open at once.
+- `sourceRemId` and `page`: sent for `pdf-highlight` (the highlight's PDF and page, as in [`open-in-reader`](#op-open-in-reader)) and for `pdf` (the PDF being read and the page the reading has reached). `page` is left out when it is not known. For a `pdf`, the page is the place: the Rem's text is only the document's title.
+
+While the switch is on, the command **Play the Passage in the Corpus Reader** (`Alt`/`Opt` + `Shift` + `P`, `quick: ppr`) sends `{ "op": "follow-queue", "play": true }`: the reader plays, or stops, the audio of the passage it found for the card or Incremental Rem on screen. The answer may carry `found: false` (no passage) or `audio: false` (no audio), which the plugin says in a toast. Its shortcut plays the passage without leaving the card.
 
 ### `find-figures` { #op-find-figures }
 
@@ -292,6 +319,7 @@ The command **Send Image to Corpus** (`quick: sic`), run on a Rem that holds an 
 ```
 
 - `image.url`: the image as RemNote addresses it. The plugin cannot read the file, so the provider does: `%LOCAL_FILE%<name>` is `<name>` in the `files` folder of that knowledge base on this computer (`~/remnote/remnote-<knowledgeBaseId>/files/`), also served at `https://remnote-user-data.s3.amazonaws.com/<name>`; any other value is an ordinary web address.
+- `image.drawing` (only when something was drawn on the image in RemNote): the image element's `drawingData`, `{ "itemRemIds": ["…"], "items": [], "bounds": { "width": 632, "height": 812, "crop": { … } } }`. RemNote keeps the drawing apart from the file, in the item Rems' `drawing` field, which plugins cannot read; so the plugin sends where it is, and the provider draws it onto the picture before anything else, cropped to `bounds.crop`, so that what it previews and keeps is the image as the Rem shows it. A provider written in Python can call the Local Media Bridge's `_fetch_stored_drawn(url, knowledgeBaseId, drawing)` (`scripts/media_bridge/drawn_image.py` does the drawing, from the desktop app's `remnote.db`, read only). With no such database at hand, use the file alone.
 
 ```json
 { "ok": true, "preview": "data:image/jpeg;base64,…", "size": { "width": 1458, "height": 825 },
@@ -308,6 +336,7 @@ The command **Send Image to Corpus** (`quick: sic`), run on a Rem that holds an 
 - `candidates`: figures as in `find-figures`, each with `why` it is proposed (named in the Rem, on the highlight's page, looks like the image). `suggested` is preselected.
 - `place`: the passage the Rem belongs to, where an image with no figure is kept; `book` alone when there is no passage.
 - `known`: `{ imageId, role, figure }` when the very same file is already in the index.
+- `drawn` (optional): a line shown under the preview about the drawing of `image.drawing`: that it is on the picture, or why it could not be.
 
 Then the same request without `dryRun`, with the user's choice: `"role": "variant"`, `"figureId": "735"` (or `null`) and `"caption": "…"` (asked only for a role without `needsFigure`). The answer is `{ "ok": true, "summary": "kept as variant: PIANC 121, Figure 2.4" }`, shown in a toast, or `{ "ok": false, "reason": "…" }`. A Rem with several images is asked about one image at a time.
 

@@ -29,7 +29,10 @@ modes or {"adapted": ..., "summary": ...} (defaults: claude-sonnet-5-5 for adapt
 rewording job the format check catches; claude-opus-5-5 for summary, which has to judge
 what to keep; same model for the CLI and the API). "agyModel", same shape, is the
 Antigravity model (see `agy models`; default claude-sonnet-5-5-medium for adapted,
-none for summary); "" or null turns Antigravity off for that mode. A file
+none for summary); "" or null turns Antigravity off for that mode. "names": {"pt": {"Mesquita":
+"Mesquita: masculino (o autor)"}} gives, per language, the gender of names the note may mention, for when the
+script uses an article with them (the article stays optional): the ones found in the note go in the prompt
+(names_part). A file
 ~/.remnote-media-bridge/read-aloud-adapted.md or read-aloud-summary.md replaces that
 mode's task instructions (the script-format rules are always added).
 
@@ -103,6 +106,11 @@ A", C_{Th} is "C sub T h" / "C índice T h", r_0 is "r sub zero" / "r índice ze
 V_{corr} is "V sub corr" / "V índice corr", V_\\infty is "V sub infinity" / "V índice \
 infinito". Units are spelled out (kN: quilonewtons / \
 kilonewtons). Abbreviations a listener would not understand are expanded the first time.
+- A quotation of a book is introduced aloud by the book's or author's name ("Nayak says:", \
+"Nas palavras do Mesquita:"). Quotations of the same book that follow one another are \
+introduced once: name the book before the first, then read the others right after it, \
+each on its own line, without naming the book again. A quotation of another book, or the \
+note's own words in between, ends the run: the next quotation is introduced anew.
 - To quiz the listener: the question on one line, "[pause]" alone on the next line, then \
 the answer on its own line. The pause is the time to answer, so a question for the \
 listener is always followed by [pause] and its answer.
@@ -211,9 +219,43 @@ def build_prompt(mode: str, source: str, lang: str, title: str,
         parts.append("Additional instructions from the student:\n" + instructions.strip())
     if mode == "adapted" and update_from and (update_from.get("script") or "").strip():
         parts.append(update_part(update_from["script"], update_from.get("source"), source))
+    names = names_part(source, lang)
+    if names:
+        parts.append(names)
     parts.append(f"The note{f' ({title})' if title else ''}, as an outline (indentation = "
                  f"structure):\n<note>\n{source}\n</note>")
     return system, "\n\n".join(parts)
+
+
+def names_part(source: str, lang: str) -> str:
+    """The gender of the names (books, people) the note mentions, for when the script uses an article with them:
+    tts.json "names": {"pt": {"Mesquita": "Mesquita: masculino (o autor)"}}. The article stays optional (a name alone
+    is often what the language writes: "Mesquita, seção 1.2:"); only the names found in the note go in, so the
+    writer does not guess a gender from the look of a name ("pela Mesquita")."""
+    try:
+        table = ((_tts().config().get("names") or {}).get((lang or "")[:2]) or {})
+    except Exception:  # noqa: BLE001 - no config: nothing to add
+        return ""
+    found, taken = {}, []
+    for key, how in sorted(table.items(), key=lambda kv: -len(kv[0])):   # "MSC.530(106)" before "MSC"
+        if not key:
+            continue
+        spans = [m.span() for m in re.finditer(r"(?<![\w.])" + re.escape(key) + r"(?![\w])", source or "")]
+        spans = [(a, b) for a, b in spans if not any(x <= a and b <= y for x, y in taken)]   # not inside a longer one
+        if not spans:
+            continue
+        taken += spans
+        # the name as the note writes it, when the table's entry is under another ("MSC.530(106) = MSC.530(ECDIS)")
+        found.setdefault(key, how if how.startswith(key + ":") else f"{key} = {how}")
+    if not found:
+        return ""
+    head = {"pt": ("O artigo não é obrigatório: cite pelo nome sozinho sempre que for o natural em português "
+                   "(\"Mesquita, seção 1.2:\", \"segundo Mesquita\"). Mas, quando usar artigo ou contração com um "
+                   "destes nomes (o/a, do/da, no/na, pelo/pela, ao/à), siga o gênero dado; nunca o adivinhe pela forma "
+                   "do nome. Uma citação marcada \"dito\" é lida assim, sem ler pontos, barras nem parênteses. "
+                   "Gênero: ")}.get((lang or "")[:2], "When you use one of these names with an article, use "
+                                                               "this form (the article itself stays optional): ")
+    return head + "; ".join(dict.fromkeys(found.values())) + "."
 
 
 def clean(text: str) -> str:
