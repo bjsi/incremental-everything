@@ -109,8 +109,11 @@ kilonewtons). Abbreviations a listener would not understand are expanded the fir
 - A quotation of a book is introduced aloud by the book's or author's name ("Nayak says:", \
 "Nas palavras do Mesquita:"). Quotations of the same book that follow one another are \
 introduced once: name the book before the first, then read the others right after it, \
-each on its own line, without naming the book again. A quotation of another book, or the \
-note's own words in between, ends the run: the next quotation is introduced anew.
+each on its own line, without naming the book again. When only the note's own words stand \
+between two quotations of the same book, introduce the second one shortly, never with the \
+full name or reference again: "The circular also says:", "Nayak also says:", "From the \
+same book:", "Mesquita também diz:", "Do mesmo livro:". After a quotation of another book, \
+name the book in full.
 - To quiz the listener: the question on one line, "[pause]" alone on the next line, then \
 the answer on its own line. The pause is the time to answer, so a question for the \
 listener is always followed by [pause] and its answer.
@@ -248,7 +251,7 @@ def names_part(source: str, lang: str) -> str:
         # the name as the note writes it, when the table's entry is under another ("MSC.530(106) = MSC.530(ECDIS)")
         found.setdefault(key, how if how.startswith(key + ":") else f"{key} = {how}")
     if not found:
-        return ""
+        return cites_part(source, lang)
     head = {"pt": ("O artigo não é obrigatório: cite pelo nome sozinho sempre que for o natural em português "
                    "(\"Mesquita, seção 1.2:\", \"segundo Mesquita\"). Mas, quando usar artigo ou contração com um "
                    "destes nomes (o/a, do/da, no/na, pelo/pela, ao/à), siga o gênero dado; nunca o adivinhe pela forma "
@@ -256,6 +259,109 @@ def names_part(source: str, lang: str) -> str:
                    "Gênero: ")}.get((lang or "")[:2], "When you use one of these names with an article, use "
                                                                "this form (the article itself stays optional): ")
     return head + "; ".join(dict.fromkeys(found.values())) + "."
+
+
+def cites_part(source: str, lang: str) -> str:
+    """How to say the references the note cites, for a language with no "names" table: the respellings of tts.json
+    "spokenAs" that name a kind and a subject ("MSC.1/Circ.1580" -> "Circular MSC 1580, on DP Systems")."""
+    tts, found, left = _tts(), {}, source or ""
+    try:
+        table = tts.spoken_as((lang or "")[:2])
+    except Exception:  # noqa: BLE001 - no config: nothing to add
+        return ""
+    for key, said in sorted(table.items(), key=lambda kv: -len(kv[0])):
+        if tts.CITE_SAID.match(said) and key in left:
+            found[key] = said
+            left = left.replace(key, " ")
+    if not found:
+        return ""
+    return ("Say these references exactly like this, never with their dots, slashes or brackets: "
+            + "; ".join(f'{key} ⇒ "{said}"' for key, said in found.items()) + ".")
+
+
+# --- what a script must not say ---------------------------------------------------------------
+
+# How a model speaks of its own work in the middle of a script ("Wait — I must output only the script. Corrected
+# script:"): it would be read aloud. Counted only where the note does not say it.
+RE_REMARK = re.compile(r"""(?imx)
+    \bhmm+\b | ^\W*(?:\[\w\w\]\s*)?wait\b\W*(?:$|[,.:;—–-]\s*(?:no\b|i\b|let\b|the\b|that\b|this\b|correct|["“'‘]))
+  | \b(?:let\ me|i(?:['’]ll|\ (?:should|must|will|need\ to|have\ to)))\ (?:not\ |only\ |just\ )?
+      (?:redo|rewrite|re-write|finali[sz]e|keep\ the\ format|write|output|produce|include|mark|add\ anything|give\ (?:it|the)
+        |correct|fix|say\ the\ words|start\ over)\b
+  | \b(?:final|corrected?|revised|clean)\ (?:script|version)\b(?=\s*(?::|below|follows|from|$))
+  | \bhere(?:\ is|['’]s)\ the\ (?:final\ |corrected\ |clean\ |whole\ |full\ )?script\b
+  | \b(?:output|produce)\ (?:only\ the\ script|the\ script\ only)\b
+  | \b(?:not|need(?:s|ed)?)\ (?:be\ )?(?:to\ be\ )?marked\b | \bportuguese\ (?:term\S*\ )?in\ a?\ ?portuguese\ lines?\b
+  | \bthe\ (?:instructions?|brief|prompt)\ (?:says?|asks?|requires?)\b
+  | ^\W*(?:\[\w\w\]\s*)?(?:correction|correcting|correção)\s*[:,—–]
+  | \b(?:segue|aqui\ está)\ o\ (?:roteiro|script)\b | \b(?:roteiro|script)\ (?:final|corrigido|completo)\s*[:.]
+""")
+REMARK_TRIES = 2       # a script with the model's remarks is written again this many times; then the writing fails
+
+
+def remark(script: str, source: str = "") -> str | None:
+    """The model's own remark in a script (RE_REMARK), one the note does not say; None: only the text."""
+    plain = " ".join((source or "").lower().split())
+    for m in RE_REMARK.finditer(script.replace("**", "")):
+        words = re.sub(r"^(?:\W*\[\w\w\])?\W*", "", " ".join(m.group().lower().split()))
+        if words not in plain:
+            return " ".join(m.group().split())
+    return None
+
+
+_KINDS = {"circular": ("circular", "f"), "resolução": ("resolution", "f"), "lei": ("law", "f"), "decreto": ("decree", "m"),
+          "portaria": ("ordinance", "f")}
+
+
+def _known_names() -> dict[str, tuple[str, str]]:
+    """{a book's name or spoken reference, in small letters: (which book it is, what it is: "a Circular", "o autor")},
+    from tts.json's "names" and "spokenAs"."""
+    tts, out = _tts(), {}
+    try:
+        names, langs = tts.config().get("names") or {}, tts.config().get("spokenAs") or {}
+    except Exception:  # noqa: BLE001
+        return out
+    for lang in {*langs, *names}:
+        for key, said in tts.spoken_as(lang).items():
+            if cite := tts.CITE_SAID.match(said):
+                out[said.lower()] = out[key.lower()] = (cite["name"], cite["kind"])
+    for table in names.values():
+        for key, how in table.items():
+            what = re.search(r"\(([^()]*)\)(?:, dito|$)", how)
+            out.setdefault(key.lower(), (how.split(":")[0].lower(), what[1] if what else ""))
+    return out
+
+
+def short_again(script: str, keep: set[str] | frozenset[str] = frozenset()) -> str:
+    """The script with a book named in full once in a row: a line that introduces a quotation by the name of the book
+    introduced last ("Circular MSC 1580, on DP Systems says:") gets a short introduction ("The circular also says:").
+    Only names tts.json knows; the lines of `keep` (an old script's, whose audio is reused) stay as they are."""
+    known = _known_names()
+    if not known:
+        return script
+    intro = re.compile(r"^(\s*(?:\[(\w\w)\]\s*)?)((?:the|o|a|os|as)\s+)?(nas palavras d[oae]s?\s+|in the words of\s+)?(?:<en>|<pt>)?("
+                       + "|".join(re.escape(n) for n in sorted(known, key=len, reverse=True))
+                       + r")(?:</en>|</pt>)?,?(?:\s+(?:says|states|diz|dizem|afirma))?\s*:", re.I)
+    out, last = [], None
+    for line in script.split("\n"):
+        if m := intro.match(line):
+            book, what = known[m[5].lower()]
+            if book == last and line.strip() not in keep:
+                pt, kind = m[2] == "pt", what.split(" ")[-1].lower()
+                en, gender = _KINDS.get(kind) or next(((e, g) for e, g in _KINDS.values() if e == kind), ("", ""))
+                if en:
+                    noun = next(k for k, v in _KINDS.items() if v[0] == en).capitalize()
+                    said = f"{'A' if gender == 'f' else 'O'} {noun} também diz:" if pt else f"The {en} also says:"
+                elif m[4]:
+                    said = "Do mesmo texto:" if pt else "From the same text:"
+                else:
+                    name = (m[3] or "") + m[5]
+                    many = (m[3] or "").strip().lower() in ("os", "as")
+                    said = f"{name[0].upper()}{name[1:]} também {'dizem' if many else 'diz'}:" if pt else f"{name[0].upper()}{name[1:]} also says:"
+                line = m[1] + said + line[m.end():]
+            last = book
+        out.append(line)
+    return "\n".join(out)
 
 
 def clean(text: str) -> str:
@@ -471,6 +577,16 @@ def write(mode: str, source: str, lang: str = "pt", title: str = "",
     fallback = "; ".join(failures) or None
     route = res["via"]
     script = clean(res["text"])
+    for _ in range(REMARK_TRIES):
+        said = remark(script, source)
+        if not said:
+            break
+        log("the script holds the AI's own remarks: writing it again")
+        script = clean(call(f"{user}\n\nYour last answer held a remark of yours on the script ({said!r}), and the voice would have "
+                            "read it aloud. Settle every doubt before you answer. Answer with the finished script only: no first "
+                            "try, no correction, no word about the script or these rules.", route)["text"])
+    if said := remark(script, source):
+        raise LLMError(f"the AI's own remarks stay in the script ({said!r}): press the button again")
     errors = tts.check(script)
     if errors:
         log(f"fixing {len(errors)} problem{'s' if len(errors) != 1 else ''}")
@@ -478,7 +594,7 @@ def write(mode: str, source: str, lang: str = "pt", title: str = "",
                  + "\n".join(errors) + "\n\nAnswer with the whole corrected script only.")
         try:
             fixed = clean(call(retry, route)["text"])
-            if len(tts.check(fixed)) < len(errors):
+            if len(tts.check(fixed)) < len(errors) and not remark(fixed, source):
                 script, errors = fixed, tts.check(fixed)
         except LLMError:
             pass  # keep the first answer; the popup shows what is left to fix
@@ -491,10 +607,12 @@ def write(mode: str, source: str, lang: str = "pt", title: str = "",
         try:
             shorter = clean(call(retry, route)["text"])
             n = word_count(shorter)
-            if n < words and len(tts.check(shorter)) <= len(errors):
+            if n < words and len(tts.check(shorter)) <= len(errors) and not remark(shorter, source):
                 script, words, errors = shorter, n, tts.check(shorter)
         except LLMError:
             pass
+    kept = set(tts.script_lines(update_from["script"])) if update_from and (update_from.get("script") or "").strip() else set()
+    script = short_again(script, kept)
     out = {"script": script, "errors": errors, "words": words, "targetWords": target_words, "via": res["via"], "model": res["model"],
            "costUsd": round(cost, 3), "seconds": round(time.time() - started)}
     if fallback:

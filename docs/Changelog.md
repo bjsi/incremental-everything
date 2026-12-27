@@ -2,6 +2,22 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.321 - December 27th, 2026
+
+### 🐛 Fixed
+
+**Read Aloud: a reference is not said twice** (helper version 32): A reference that `tts.json` respells with its kind and subject repeated what the note already said: *Resolution A.601(15)* was read "Resolution Resolution A 601, on Manoeuvring Information", and *MSC.1/Circ.1580 on DP Systems* named its subject twice. Each is now said once. In English, the AI that writes the script is also told how to say these references, as it already was in Portuguese.
+
+**Read Aloud: the AI's own remarks never reach the audio** (helper version 32): The AI sometimes left a remark on its work in the script ("Wait — I must output only the script"), and the voice read it aloud. Such a script is now written again, up to twice; if the remark is still there, the popup says so instead of offering the script. Words your note says itself are never taken for a remark.
+
+### ✨ Improved
+
+**Read Aloud: a book is named in full once** (helper version 32): In **Adapted** and **Summary** scripts, when a quotation is of the same book as the one before it, it is introduced shortly ("The circular also says:", "From the same book:", "Mesquita também diz:") instead of with the full name or reference again. After a quotation of another book, the name comes in full.
+
+Restart the helper after updating. Audios you already have do not change.
+
+📖 [Read Aloud → Quotations and references](Read-Aloud.md#quotations)
+
 ## v1.0.320 - December 26th, 2026
 
 ### 🐛 Fixed
