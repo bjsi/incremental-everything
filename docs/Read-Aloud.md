@@ -180,6 +180,23 @@ python3 tts.py joins note.mp3
 | Italic words in the other language | Marked as foreign terms (for example `<en>fairway</en>` in a Portuguese line), so Azure pronounces them in their own language. Acronyms are never marked. |
 | *fora do edital* in an English line (a passage the exam does not ask for) | Said in English, *out of the exam syllabus*, in the line's own voice; a Portuguese line keeps *fora do edital*. The helper makes the swap even in a script you edited by hand. |
 
+### Quotations and references { #quotations }
+
+These apply to the scripts the AI writes (**Adapted** and **Summary**), with the helper at version 32 or later:
+
+| In the notes | Read aloud as |
+|---|---|
+| The first quotation of a book | Introduced by the book's or author's name: *Nayak says:*, *Nas palavras do Mesquita:*. |
+| Another quotation of the same book, after some words of your own | Introduced shortly: *The circular also says:*, *From the same book:*, *Mesquita também diz:*. |
+| Another quotation of the same book, right after the first | Read straight on, with no introduction. |
+| A quotation after one of another book | Introduced by the full name again. |
+
+If the AI repeats a full name all the same, the helper shortens it, for the names it knows from `tts.json` ([`names` and `spokenAs`](#options)). When you [update an audio](#update), the lines kept from the old script stay as they are, so their audio is reused.
+
+A reference with a respelling in `spokenAs` is said with its kind and subject, and only once: with `"A.601(15)": "Resolution A 601, on Manoeuvring Information"`, both *A.601(15)* and *Resolution A.601(15)* are read "Resolution A 601, on Manoeuvring Information". This part holds for every mode and for [Add pronunciation](#pronunciation).
+
+**The AI's own remarks** ("Wait — I must output only the script", "Corrected script:") are looked for in every script it writes. A script that holds one is written again, up to twice; if the remark stays, the popup says so and no script is offered. Words the note says itself do not count.
+
 ### The script format { #script-format }
 
 The script in the popup is plain text, one idea per line:
@@ -223,6 +240,8 @@ Anything an engine would read out wrongly (markdown, LaTeX, links, page numbers,
 | `azureVoices` | `["en-US-AndrewMultilingualNeural"]` | The Azure voices offered. |
 | `elevenModel` | `eleven_multilingual_v2` | The ElevenLabs model. |
 | `mixedAzureTerms` | `1` | How many Portuguese terms an English line needs to go to Azure in [Gemini + Azure](#mixed). |
+| `spokenAs` | `{"pt": {"IMO": "Imo"}}` | How a word, an acronym or a reference is said, by language: `{"en": {"MSC.1/Circ.1580": "Circular MSC 1580, on DP Systems"}}`. The script keeps what is written; only the voice gets the respelling. A reference written as *kind name, on subject* (*sobre* in Portuguese) also follows the rules of [Quotations and references](#quotations). |
+| `names` | — | The books and people your notes cite, by language, with the gender the script should use and what each one is: `{"pt": {"Mesquita": "Mesquita: masculino (o autor)"}}`. Only the names found in the note are given to the AI. |
 | `llmModel` | `claude-sonnet-5-5` for Adapted, `claude-opus-5-5` for Summary | The Claude model (CLI and API): one model for both modes, or `{"adapted": …, "summary": …}`. |
 | `agyModel` | `claude-sonnet-5-5-medium` for Adapted, none for Summary | The model tried first through Antigravity (see `agy models`), in the same shape; `""` or `null` skips Antigravity for that mode. |
 | `geminiUsdPerMTokens`, `elevenUsdPerMChars` | list prices | Your own prices, for the estimates. |

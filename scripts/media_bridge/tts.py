@@ -185,11 +185,41 @@ def spoken_as(lang: str) -> dict[str, str]:
     return table
 
 
+def _first_case(word: str) -> bool:
+    """A word whose first letter goes either way: a capital or small letter followed by a small one ("Euleriano",
+    "popa"), not an acronym ("IMO", "MSC.137(…)", "MN")."""
+    return len(word) > 1 and word[0].isalpha() and word[1].islower()
+
+
 def respell(lang: str, text: str) -> str:
-    """The text as the engine should get it in this language (see SPOKEN_AS)."""
+    """The text as the engine should get it in this language (see SPOKEN_AS). Case counts, except a word's first
+    letter (_first_case): "Euleriano" also respells "euleriano", the said form taking the same first letter
+    ("oileriano"; 2026-12-19, a card's "O método euleriano" was read as written).
+    A reference said with its kind and subject ("A.601(15)" -> "Resolution A 601, on Manoeuvring Information") does not
+    say twice what the text around it already says: "Resolution A.601(15)", "MSC.1/Circ.1580 on DP Systems"."""
     for word, said in sorted(spoken_as(lang).items(), key=lambda kv: -len(kv[0])):   # "MSC.1/Circ.1495(…)" first
-        text = re.sub(rf"(?<![\w-]){re.escape(word)}(?![\w-])", said, text)
+        if _first_case(word) and said:
+            pat = rf"(?<![\w-])[{re.escape(word[0].upper())}{re.escape(word[0].lower())}]{re.escape(word[1:])}(?![\w-])"
+            text = re.sub(pat, lambda m, s=said: (s[0].upper() if m.group(0)[0].isupper() else s[0].lower()) + s[1:], text)
+        elif word in text:
+            pat = rf"(?<![\w-]){re.escape(word)}(?![\w-])"
+            if cite := CITE_SAID.match(said):
+                pat += _SUBJECT_AGAIN.format(re.escape(cite["subject"]))
+            text = re.sub(pat, lambda m, s=said: _after(m.string[:m.start()], s), text)
     return text
+
+
+# A respelling that says what a reference is and what it is about: "Circular MSC 1580, on DP Systems".
+CITE_SAID = re.compile(r"(?P<kind>[^\W\d]+) (?P<name>[^,]*\d[^,]*), (?:on|sobre) (?P<subject>.+)$")
+# The subject said again right after the reference: " on DP Systems", ", sobre <en>DP Systems</en>", " (DP Systems)".
+_SUBJECT_AGAIN = (r"(?:\s*,?\s*\(?(?:on|about|sobre)\s+(?:(?:the|o|a)\s+)?(?:<(?:en|pt)>)?{0}(?:</(?:en|pt)>)?\)?(?!\w)"
+                  r"|\s*\((?:<(?:en|pt)>)?{0}(?:</(?:en|pt)>)?\))?")
+
+
+def _after(before: str, said: str) -> str:
+    """`said` without its first word when the text just before it ends with that word: "Resolution" + "Resolution A 601"."""
+    first, _, rest = said.partition(" ")
+    return rest if rest and re.search(rf"(?<!\w){re.escape(first)}\s+$", before, re.I) else said
 
 
 INLINE = re.compile(r"<(pt|en)>(.*?)</\1>", re.S)

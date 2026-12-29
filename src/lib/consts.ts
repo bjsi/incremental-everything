@@ -472,6 +472,9 @@ export const cardInfoBarHeightKey = 'card-info-bar-height';
 // the tested cluster member's Extra Card Details, and index.tsx hides RemNote's own.
 export const clusterExtraDetailCssId = 'incremental-everything-cluster-extra-detail';
 export const clusterExtraDetailOverrideKey = 'cluster-extra-detail-override';
+// Super Light Mode: card_info_bar_light sets it while the card on screen is not the
+// cluster member RemNote loaded; index.tsx then registers cluster_extra_detail.
+export const clusterExtraDetailNeededKey = 'cluster-extra-detail-needed';
 // Same arrangement for the pinned Editor Review Timer: its instances write their
 // heights (per document id) and index.tsx moves RemNote's sticky headers below it.
 export const editorReviewTimerHeadersCssId = 'incremental-everything-editor-review-timer-headers';

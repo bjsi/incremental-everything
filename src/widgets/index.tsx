@@ -37,9 +37,9 @@ import {
 } from '../register/queue_display_commands';
 import { registerMcScissors } from '../lib/mc_scissors';
 import { registerTrueFalseClusterTracker, registerTrueFalseCommands, registerTrueFalsePowerups } from '../register/true_false';
-import { autoRefreshPriorityQueueId, enableHideInQueueIntegrationId, enableFlashcardPrioritisationId, pdfHighlightBordersReloadKey, priorityBandColorsReloadKey, priorityColorScaleKey, cardInfoBarHeightKey, clusterExtraDetailOverrideKey, editorReviewTimerHeightsKey } from '../lib/consts';
+import { autoRefreshPriorityQueueId, enableHideInQueueIntegrationId, enableFlashcardPrioritisationId, pdfHighlightBordersReloadKey, priorityBandColorsReloadKey, priorityColorScaleKey, cardInfoBarHeightKey, clusterExtraDetailNeededKey, clusterExtraDetailOverrideKey, editorReviewTimerHeightsKey } from '../lib/consts';
 import { registerCardInfoBarDockCss } from '../lib/card_info_bar_dock';
-import { registerClusterExtraDetailCss } from '../lib/cluster_extra_detail';
+import { clusterExtraDetailOnDemand, registerClusterExtraDetailCss } from '../lib/cluster_extra_detail';
 import { registerEditorReviewTimerHeadersCss } from '../lib/editor_review_timer_sticky';
 import { refreshKbPriorityQueueAtStartup } from '../lib/priority_review_document/queue_doc';
 import { bandVerboseLogsEnabled } from '../lib/priority_bands';
@@ -248,14 +248,18 @@ async function onActivate(plugin: ReactRNPlugin) {
   });
 
   // cluster_extra_detail draws the tested Card Cluster member's Extra Card Details and
-  // asks for RemNote's own block (the loaded member's) to be hidden meanwhile. The
-  // widget is not registered in Super Light Mode (register/widgets.ts).
-  if (!superLight) {
-    plugin.track(async (rp) => {
-      const override = await rp.storage.getSession<boolean>(clusterExtraDetailOverrideKey);
-      await registerClusterExtraDetailCss(plugin, override);
-    });
-  }
+  // asks for RemNote's own block (the loaded member's) to be hidden meanwhile. In Super
+  // Light Mode the widget is registered only while the bar under the card says this
+  // card needs it, and that alone hides RemNote's block (lib/cluster_extra_detail.ts).
+  const clusterDetailOnDemand = superLight ? clusterExtraDetailOnDemand(plugin) : null;
+  plugin.track(async (rp) => {
+    const override = await rp.storage.getSession<boolean>(clusterExtraDetailOverrideKey);
+    const needed = clusterDetailOnDemand
+      ? !!(await rp.storage.getSession<boolean>(clusterExtraDetailNeededKey))
+      : false;
+    await registerClusterExtraDetailCss(plugin, !!override || needed);
+    await clusterDetailOnDemand?.(needed);
+  });
 
   // The pinned Editor Review Timer sits where RemNote draws its sticky headers, so
   // they are moved below it by the height the timer reports (lib/editor_review_timer_sticky).

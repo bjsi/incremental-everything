@@ -11,7 +11,15 @@ the SVG comes back as text. The rounds share one conversation:
   2. This script finishes the SVG: what is not plain drawing is dropped (no scripts, links or embedded images); every
      line or curve marked `data-snap` is moved onto the ink of the original; every `data-arrow` gets its head. A line
      drawn in pieces (heads along it) is joined into one path first; a snapped curve is smoothed (a spline whose knots
-     follow its bends), so that the ink's wobbles and the pieces' joints leave no bumps or corners.
+     follow its bends), so that the ink's wobbles and the pieces' joints leave no bumps or corners. No curve is left in
+     straight pieces: a line's ink is told from that of the drawing's other line colours (two curves of like colour, gold
+     beside orange), where several printed lines of its colour are in reach the snap keeps to one of them along the whole
+     line, its ends keep its course where they meet a frame or other curves, a snap that still wavers, or finds no ink,
+     gives a smooth line through Claude's points, and so does a curve Claude
+     left unmarked (only data-straight="1" keeps a broken line's pieces). A long label is set at its printed width
+     (textLength), where the book's face runs narrower or wider than Helvetica or Times. A label holding
+     φ (\varphi, looped) or ϕ (\phi, crossed) is drawn as outlines from Arial or Times New Roman, which keep Unicode's
+     shapes: Helvetica draws both crossed, Palatino swaps them.
   3. The SVG is rendered (Chrome headless) and compared with the original by upscale_image.py's check. Claude sees the
      render, the difference overlay and the changed regions, and answers OK or with a corrected SVG.
 
@@ -86,7 +94,14 @@ Colours and widths as attributes (stroke, fill, stroke-width).
 - data-snap="1" on a line, or on a path that is ONE smooth open curve drawn with a stroke: give 6 to 15 points of it \
 (M x,y L x,y L x,y …) within about 5 pixels of the printed line, in order, from one end to the other, and the program moves it onto \
 the printed ink and smooths it. Use it for every curve and every long or slanted line. The ends must be right: they are kept. \
-Where lines run close together give data-snap="4" (how far it may look, in pixels; "1" means the default). Do not use it on a curve with a corner: split that at the corner.
+Where lines run close together give data-snap="4" (how far it may look, in pixels; "1" means the default). A circle's or an ellipse's arc (A) may be snapped too. Do not use it on a curve with a corner: split that at the corner.
+- Every curved line is drawn as a curve: give it data-snap, and enough points (one at each crest, trough and bend) that a smooth line through them has the printed shape, and ONE path from end to end: a crest or a trough is no corner, so never split a curve there (the pieces would meet in a point). Never leave a curve as straight pieces. Only a line that is printed as straight pieces (a broken line, a polygon's sides) keeps them: mark that one data-straight="1".
+- A line that runs across an axis, an edge or another line is ONE line, as printed: hatching across an axis, a streamline across a body's outline. Never draw it in a piece on each side: the pieces would not meet. Draw each hatch line from where it starts to where it stops, and draw the hatch lines parallel and evenly spaced as printed.
+- A right-angle mark is two short sides, an L, set in the corner between the two lines that meet at a right angle: one \
+end on each line, its corner away from where they cross, as large as printed (measure it). Never a box beside the lines.
+- A small picture in a figure (a ship, a buoy, a person, an instrument) is drawn with its printed outline: the parts that \
+make it what it is (a ship's hull with its sheer, stern and raked bow, its house, masts and funnel), in their printed \
+places and proportions, at its printed tilt. Never a plain box or slab in its place.
 - data-arrow="end" (or "start", or "both") on a line or a path: the program draws the arrow head, its tip at that end of the \
 line. data-head="length,width" is its size in pixels, measured in the figure; data-head-style="open" for a head of two \
 strokes, "triangle" for a plain triangle, else it is barbed. Never draw a head yourself where this serves. A line with \
@@ -96,6 +111,15 @@ next starting at that point; the program joins them into one smooth line and put
 serifs; italic and bold as printed; font-size so that the letters have the printed height (a capital is about 0.72 of the \
 font-size). x and y are the start of the baseline; text-anchor="middle" for a centred label. A subscript or superscript is a \
 <tspan> with its own font-size and dy; bring dy back after it. Real characters (ψ, θ, ∞, ∇, ′), never LaTeX.
+- Phi has two shapes, and they are two characters: φ (U+03C6, LaTeX \\varphi) is the open, looped one, drawn in one stroke \
+like a loop on a stem; ϕ (U+03D5, LaTeX \\phi) is a closed circle crossed by a straight vertical stroke. Look at the printed \
+letter and write the character of its shape: the program draws each one in that shape whatever the font (a font may show \
+them otherwise in your render; trust the character, not that render). The same for θ (closed, with a bar) and ϑ (open, \
+cursive), ε (looped, like a reversed 3) and ϵ (lunate, like €), ρ and ϱ, π and ϖ.
+- A square root is drawn, never typed: ONE path for the sign and its bar together (M the start of the short tick L the \
+bottom of the V L the top of the long stroke L the end of the bar), the bar running at the printed height over exactly what \
+it covers, and the radicand as text from just after the sign to the end of the bar (size the text so that it fills it). \
+Never the character √, and never a bar drawn apart from the sign. A fraction bar is a line of its own, beside the root's.
 {extra}
 If the figure is a photograph, a shaded drawing, a map or anything else that lines, shapes and text cannot give back \
 faithfully, do not draw it: answer only NOT_REDRAWABLE: and the reason in a few words.
@@ -339,12 +363,44 @@ def num(v, default: float = 0.0) -> float:
 
 
 # ---------------------------------------------------------------- geometry
-def path_points(d: str) -> np.ndarray | None:
-    """One open subpath as points, curves sampled. None: more than one subpath, closed, or with arcs."""
+def arc_points(cur: np.ndarray, rx: float, ry: float, rot: float, large: bool, sweep: bool, end: np.ndarray) -> np.ndarray:
+    """An SVG elliptical arc (A rx ry rotation large-arc sweep x y) from `cur` as points, about every 4 px, `cur` left out
+    (the SVG spec's conversion to a centre, F.6.5; radii too small for the two ends are scaled up as there)."""
+    rx, ry = abs(rx), abs(ry)
+    if rx < 1e-9 or ry < 1e-9 or np.hypot(*(end - cur)) < 1e-9:
+        return end[None]
+    c, s = np.cos(np.radians(rot)), np.sin(np.radians(rot))
+    h = (cur - end) / 2
+    x1, y1 = c * h[0] + s * h[1], -s * h[0] + c * h[1]
+    lam = x1 ** 2 / rx ** 2 + y1 ** 2 / ry ** 2
+    if lam > 1:
+        rx, ry = rx * np.sqrt(lam), ry * np.sqrt(lam)
+    num_ = rx ** 2 * ry ** 2 - rx ** 2 * y1 ** 2 - ry ** 2 * x1 ** 2
+    k = np.sqrt(max(num_, 0.0) / (rx ** 2 * y1 ** 2 + ry ** 2 * x1 ** 2)) * (-1 if large == sweep else 1)
+    cx1, cy1 = k * rx * y1 / ry, -k * ry * x1 / rx
+    mid = (cur + end) / 2
+    centre = np.array([c * cx1 - s * cy1, s * cx1 + c * cy1]) + mid
+    t1 = np.arctan2((y1 - cy1) / ry, (x1 - cx1) / rx)
+    t2 = np.arctan2((-y1 - cy1) / ry, (-x1 - cx1) / rx)
+    dt = t2 - t1
+    if sweep and dt < 0:
+        dt += 2 * np.pi
+    elif not sweep and dt > 0:
+        dt -= 2 * np.pi
+    n = int(np.clip(np.ceil(abs(dt) * max(rx, ry) / 4), 4, 720))
+    t = t1 + dt * np.linspace(0, 1, n + 1)[1:]
+    ex, ey = rx * np.cos(t), ry * np.sin(t)
+    out = np.c_[c * ex - s * ey, s * ex + c * ey] + centre
+    out[-1] = end
+    return out
+
+
+def path_points(d: str, arcs: bool = True) -> np.ndarray | None:
+    """One open subpath as points, curves and arcs sampled. None: more than one subpath, closed, or (arcs=False) with arcs."""
     toks = re.findall(r"[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", d or "")
     pts: list[np.ndarray] = []
     i, cmd, cur, ctrl = 0, "", np.zeros(2), None
-    size = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2}
+    size = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, **({"A": 7} if arcs else {})}
 
     def bez(*p):
         t = np.linspace(0, 1, 17)[1:, None]
@@ -364,6 +420,11 @@ def path_points(d: str) -> np.ndarray | None:
         a = np.array([float(t) for t in toks[i:i + n]])
         i += n
         rel = cmd.islower()
+        if up == "A":                       # a circle's or an ellipse's arc (Fig. 101 of mesquita-ondas: circles to snap)
+            e = a[5:7] + (cur if rel else 0)
+            pts.extend(arc_points(cur, a[0], a[1], a[2], bool(a[3]), bool(a[4]), e)); ctrl = None
+            cur = pts[-1]
+            continue
         if up == "H":
             p = np.array([a[0] + (cur[0] if rel else 0), cur[1]])
             pts.append(p); cur, ctrl = p, None
@@ -414,9 +475,11 @@ def tight(p: np.ndarray, width: float) -> np.ndarray:
     return turn * 2 * max(width, 2.0) > 1
 
 
-def ink_offsets(img: np.ndarray, p: np.ndarray, colour: np.ndarray, width: float, reach: float, near: np.ndarray) -> np.ndarray:
+def ink_offsets(img: np.ndarray, p: np.ndarray, colour: np.ndarray, width: float, reach: float, near: np.ndarray,
+                rivals: np.ndarray | None = None) -> np.ndarray:
     """For each point, how far along its normal the centre of a line of this colour lies (nan: none found there).
-    Of several lines in reach, the one nearest to `near`."""
+    Of several lines in reach, the one nearest to `near`. `rivals`: the drawing's other line colours; a pixel clearly
+    nearer one of them in hue than this colour is not this line's ink (two curves of like colour, Fig. 78 of mesquita-ondas)."""
     from scipy.ndimage import map_coordinates
     n = normals(p)
     o = np.arange(-reach, reach + 0.01, 0.5)
@@ -430,7 +493,21 @@ def ink_offsets(img: np.ndarray, p: np.ndarray, colour: np.ndarray, width: float
     proj = (diff * axis).sum(-1) / length ** 2
     off = np.sqrt(np.maximum((diff ** 2).sum(-1) - (proj * length) ** 2, 0)) / length
     ink = np.clip(proj, 0, 1) * np.clip(1 - off / 0.7, 0, 1) * (proj < 1.6)
+    if rivals is not None and len(rivals):
+        # how far each pixel is from the blends of the background with this colour, and with each rival: a pixel goes to the
+        # nearest, a faint edge as much as a full one (its hue is what counts, not its lightness)
+        mine = np.sqrt(((diff - np.clip(proj, 0, 1.6)[..., None] * axis) ** 2).sum(-1))     # it may print stronger (as above)
+        for d in rivals:
+            ax = d - bg
+            ln2 = np.maximum((ax ** 2).sum(-1), 1e-6)
+            cos = (ax * axis).sum(-1) / np.sqrt(ln2) / length
+            if np.median(cos) > RIVAL_COS:      # the same hue, only stronger or fainter (two greys): no telling them apart
+                continue
+            t = np.clip((diff * ax).sum(-1) / ln2, 0, 1)
+            theirs = np.sqrt(((diff - t[..., None] * ax) ** 2).sum(-1))
+            ink = ink * (mine <= theirs + RIVAL_MARGIN)
     found = np.full(len(p), np.nan)
+    options: list[tuple[int, np.ndarray]] = []         # each point's lines of this colour in reach: their centres
     for i in range(len(p)):
         if length[i] < 35:                      # the line's colour is the background's here
             continue
@@ -438,15 +515,36 @@ def ink_offsets(img: np.ndarray, p: np.ndarray, colour: np.ndarray, width: float
         if not on.any():
             continue
         edges = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
-        best = None
-        for a, b in edges.reshape(-1, 2):
-            if a == 0 or b == len(o) or (b - a) * 0.5 > 2 * width + 4:      # cut by the window, or not a line across
-                continue
-            c = (ink[i, a:b] * o[a:b]).sum() / ink[i, a:b].sum()
-            if best is None or abs(c - near[i]) < abs(best - near[i]):
-                best = c
-        if best is not None:
-            found[i] = best
+        cs = [(ink[i, a:b] * o[a:b]).sum() / ink[i, a:b].sum() for a, b in edges.reshape(-1, 2)
+              if not (a == 0 or b == len(o) or (b - a) * 0.5 > 2 * width + 4)]      # cut by the window, or not a line across
+        if cs:
+            options.append((i, np.array(cs)))
+    # Of several lines in reach, the one the line runs on: chosen along the whole line at once (the fewest and smallest
+    # jumps from point to point, then nearest to `near`), not point by point, which flips between two lines of one colour
+    # when the drawing runs between them (Fig. 105 of mesquita-ondas, 2026-12-20: a curve jagged from one to the other).
+    if options:
+        cost = [np.abs(options[0][1] - near[options[0][0]]) * TRACK_NEAR]
+        back = []
+        for (i, cs), (j, prev) in zip(options[1:], options[:-1]):
+            step = np.abs(cs[:, None] - prev[None, :]) + cost[-1][None, :]
+            k = step.argmin(1)
+            back.append(k)
+            cost.append(step[np.arange(len(cs)), k] + np.abs(cs - near[i]) * TRACK_NEAR)
+        k = int(cost[-1].argmin())
+        for n in range(len(options) - 1, -1, -1):
+            found[options[n][0]] = options[n][1][k]
+            if n:
+                k = int(back[n - 1][k])
+        # a short stretch after a jump, where only the other line was in reach (a line's ends, a narrow window): not
+        # this line, so left unknown and filled from its neighbours
+        at = np.array([i for i, _ in options])
+        cut = np.flatnonzero(np.abs(np.diff(found[at])) > 1.5 * width + 2) + 1
+        runs = np.split(np.arange(len(at)), cut)
+        if len(runs) > 1:
+            longest = max(len(r) for r in runs)
+            for r in runs:
+                if len(r) < min(8, longest):
+                    found[at[r]] = np.nan
     return found
 
 
@@ -463,10 +561,32 @@ def settle(d: np.ndarray, keep: float = 1.5) -> np.ndarray:
     return out
 
 
+TRACK_NEAR = 0.05                # how much being near the drawn line counts against a jump, choosing among lines in reach
 NOISE = 0.5                      # px: how much a scan's line wobbles about the line it prints
 
 
-def snap(img: np.ndarray, p: np.ndarray, colour, width: float, reach: float, straight: bool):
+def steady_ends(d: np.ndarray, width: float, step: float = 3.0) -> np.ndarray:
+    """A line's last few samples, where it meets a frame, a legend or the other curves of a chart, find their ink: held on
+    the course the line had just before (a straight run of its offsets), when they leave it by more than the line is wide
+    (the end bent into a hook, Fig. 78 of mesquita-ondas)."""
+    k = max(3, int(np.ceil((2 * width + 6) / step)))
+    if len(d) < 4 * k:
+        return d
+    d = d.copy()
+    i = np.arange(len(d))
+    for tip, before in ((i[:k], i[k:3 * k]), (i[-k:], i[-3 * k:-k])):
+        known = before[~np.isnan(d[before])]
+        if len(known) < k:
+            continue
+        a, b = np.polyfit(known, d[known], 1)
+        course = a * tip + b
+        seen = ~np.isnan(d[tip])
+        if np.any(np.abs(d[tip][seen] - course[seen]) > max(width, 2.0)):
+            d[tip] = course
+    return d
+
+
+def snap(img: np.ndarray, p: np.ndarray, colour, width: float, reach: float, straight: bool, rivals: np.ndarray | None = None):
     """The rough points moved onto the printed line. Returns (points or spline, share of it found)."""
     from scipy.interpolate import splev, splprep
     if not straight and len(p) > 3:             # through the points as a curve: across a zigzag, the way to look jumps at a crest
@@ -478,7 +598,9 @@ def snap(img: np.ndarray, p: np.ndarray, colour, width: float, reach: float, str
     if len(q) < 6:
         return None, 0.0
     i = np.arange(len(q))
-    d = settle(ink_offsets(img, q, colour, width, reach, np.zeros(len(q))), 3.0)
+    d = settle(ink_offsets(img, q, colour, width, reach, np.zeros(len(q)), rivals), 3.0)
+    if not straight:
+        d = steady_ends(d, width)
     ok = ~np.isnan(d)
     if ok.mean() < 0.35:
         return None, float(ok.mean())
@@ -496,7 +618,7 @@ def snap(img: np.ndarray, p: np.ndarray, colour, width: float, reach: float, str
         if look:
             q = along(np.array(splev(np.linspace(0, 1, 4 * len(q)), tck)).T, 3.0)
             i = np.arange(len(q))
-            d = settle(ink_offsets(img, q, colour, width, min(reach, 2 * width + 4), np.zeros(len(q))), 1.5)
+            d = steady_ends(settle(ink_offsets(img, q, colour, width, min(reach, 2 * width + 4), np.zeros(len(q)), rivals), 1.5), width)
             ok = ~np.isnan(d)
             if ok.mean() < 0.35:
                 return None, float(ok.mean())
@@ -553,7 +675,7 @@ def piece_points(node) -> np.ndarray | None:
     if tag == "line":
         return np.array([[num(node.get("x1")), num(node.get("y1"))], [num(node.get("x2")), num(node.get("y2"))]])
     if tag == "path":
-        return path_points(node.get("d") or "")
+        return path_points(node.get("d") or "", arcs=False)       # pieces are joined as straight runs: an arc stays whole
     return None
 
 
@@ -639,7 +761,7 @@ def join_pieces(root: ET.Element) -> int:
     return joined
 
 
-def smoothed(tck, knot: float, width: float):
+def smoothed(tck, knot: float, width: float, least: float = KNOT_LEAST):
     """The snapped spline again, as a least-squares spline whose knots follow the line's bends: `knot` pixels apart where
     it runs nearly straight, closer where it bends tightly (a fraction of the radius there). The snap follows the ink's
     every wobble (a crossing line, a letter, the scan): with few knots on the gentle stretches the bumps go, with more at
@@ -663,7 +785,7 @@ def smoothed(tck, knot: float, width: float):
         for _ in range(3):                  # each pass sees the bends a little sharper
             d1, d2 = spl(u, 1), spl(u, 2)
             bend = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / np.maximum(np.hypot(*d1.T), 1e-9) ** 3      # 1/radius, px
-            gap = np.clip(BEND / np.maximum(bend, 1e-9), KNOT_LEAST, knot)
+            gap = np.clip(BEND / np.maximum(bend, 1e-9), min(least, knot), knot)
             reach = np.r_[0, np.cumsum(np.diff(s) / ((gap[1:] + gap[:-1]) / 2))]      # how many knots up to here
             n = int(reach[-1])
             if n < 1:
@@ -673,6 +795,77 @@ def smoothed(tck, knot: float, width: float):
     except Exception:  # noqa: BLE001
         return tck
     return [spl.t, [spl.c[:, 0], spl.c[:, 1]], 3]
+
+
+GENTLE = 35.0                    # degrees: a polyline whose every turn is less than this is a curve drawn in pieces
+
+
+def through(p: np.ndarray):
+    """A smooth spline through the points themselves (centripetal, so that it does not overshoot between uneven points):
+    the curve Claude meant by them, when there is no printed ink to put it on."""
+    from scipy.interpolate import splprep
+    keep = np.r_[True, np.hypot(*np.diff(p, axis=0).T) > 0.5]
+    p = p[keep]
+    if len(p) < 3:
+        return None
+    u = np.r_[0, np.cumsum(np.sqrt(np.hypot(*np.diff(p, axis=0).T)))]
+    try:
+        return splprep(p.T, u=u / u[-1], s=0, k=min(3, len(p) - 1))[0]
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def turns(p: np.ndarray) -> np.ndarray:
+    """The turn at each inner point of a polyline, in degrees."""
+    v = np.diff(p, axis=0)
+    v = v[np.hypot(*v.T) > 0.5]
+    if len(v) < 2:
+        return np.zeros(0)
+    a = np.unwrap(np.arctan2(v[:, 1], v[:, 0]))
+    return np.degrees(np.abs(np.diff(a)))
+
+
+def inflections(tck) -> int:
+    """How many times the curve changes the side it bends to, counting only bends tighter than a radius of its own
+    length that last over 3% of it: a ripple counts, the slight bow of a nearly straight stretch does not."""
+    from scipy.interpolate import splev
+    u = np.linspace(0, 1, 800)
+    p, d1, d2 = (np.array(splev(u, tck, der=k)).T for k in (0, 1, 2))
+    length = float(np.hypot(*np.diff(p, axis=0).T).sum())
+    if length < 1:
+        return 0
+    k = (d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]) / np.maximum(np.hypot(*d1.T), 1e-9) ** 3
+    sign = np.where(np.abs(k) > 1 / length, np.sign(k), 0)
+    runs, last, start = [], 0, 0
+    for i, v in enumerate(np.r_[sign, 0]):
+        if v != last:
+            if last and (i - start) >= 0.03 * len(u):
+                runs.append(last)
+            last, start = v, i
+    return sum(1 for a, b in zip(runs, runs[1:]) if a != b)
+
+
+def apart(a, b) -> float:
+    """How far the spline `a` gets from the spline `b` at most, in pixels."""
+    from scipy.interpolate import splev
+    from scipy.spatial import cKDTree
+    pa = np.array(splev(np.linspace(0, 1, 600), a)).T
+    pb = np.array(splev(np.linspace(0, 1, 4000), b)).T
+    return float(cKDTree(pb).query(pa)[0].max())
+
+
+def as_path(node, d: str):
+    """The element as a <path> with this outline (a <line> or <polyline> cannot hold a curve)."""
+    if local(node.tag) != "path":
+        for k in ("x1", "y1", "x2", "y2", "points"):
+            node.attrib.pop(k, None)
+        node.tag = f"{{{SVG}}}path"
+    node.set("d", d)
+
+
+RIVAL_COS = float(np.cos(np.radians(4.0)))     # a rival colour must differ in hue by this much from the line's own
+RIVAL_MARGIN = 6.0               # a pixel goes to a rival only when it is clearly nearer it (colour levels)
+SAME_COLOUR = 8.0                # two drawn colours nearer than this are one
 
 
 def finish(root: ET.Element, img: np.ndarray) -> list[str]:
@@ -685,6 +878,27 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
     def where(p) -> str:
         return f"({p[0][0]:.0f},{p[0][1]:.0f})–({p[-1][0]:.0f},{p[-1][1]:.0f})"
 
+    # the drawing's line colours, gathered before any line is moved: a line's ink is told from its neighbours' by them
+    drawn: list[np.ndarray] = []
+
+    def gather(node, above):
+        here = {k: v for k in ("stroke", "stroke-width", "fill") if (v := prop(node, k, above))}
+        for child in list(node):
+            if len(child) and local(child.tag) != "text":
+                gather(child, here)
+            elif local(child.tag) != "text":    # a fill is an area and a label too small: no line the snap could follow
+                for c in (rgb(prop(child, "stroke", here)), rgb(child.get("data-ink"))):
+                    if c is not None and all(np.sqrt(((c - d) ** 2).sum()) >= SAME_COLOUR for d in drawn):
+                        drawn.append(c)
+    gather(root, {})
+
+    def rivals_of(c):
+        """The drawing's other line colours, which this line's ink is told from (none of its own colour)."""
+        if c is None:
+            return None
+        others = [d for d in drawn if np.sqrt(((c - d) ** 2).sum()) >= SAME_COLOUR]
+        return np.array(others) if others else None
+
     def one(node, parent, above, moved):
         tag = local(node.tag)
         want, arrow = node.attrib.pop("data-snap", None), node.attrib.pop("data-arrow", None)
@@ -692,6 +906,10 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
         style = node.attrib.pop("data-head-style", "barbed")
         printed = rgb(node.attrib.pop("data-ink", None))          # drawn in another colour than the printed line's, as the user asked
         along_at = node.attrib.pop("data-arrows-along", None)     # heads along a line join_pieces made of pieces
+        pieces_meant = node.attrib.pop("data-straight", None)     # a polyline whose straight pieces are printed so
+        if not (want or arrow or along_at) and tag in ("path", "polyline") and not pieces_meant and not moved:
+            unmarked_curve(node, tag, above)
+            return
         if not (want or arrow or along_at) or tag not in ("line", "path", "polyline"):
             return
         if tag == "line":
@@ -710,16 +928,47 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
         if want and not moved and colour is not None:
             reach = num(want, 1)
             reach = reach if reach > 1.5 else max(7.0, 0.011 * min(img.shape[:2]))
-            got, share = snap(img, p, colour if printed is None else printed, width, reach + width / 2, len(p) == 2)
-            if got is None and len(p) > 2 and reach < 2 * max(7.0, 0.011 * min(img.shape[:2])):     # drawn a little farther off
-                got, share = snap(img, p, colour if printed is None else printed, width, 2 * reach + width / 2, False)
+            look = colour if printed is None else printed
+            wide = 2 * max(7.0, 0.011 * min(img.shape[:2]))
+            # with the other colours told apart first; then without (Claude's colour may be farther from the print's hue
+            # than a neighbour's is); each time a wider look too, for a line drawn farther off than it said
+            for rivals in (rivals_of(look), None):
+                got, share = snap(img, p, look, width, reach + width / 2, len(p) == 2, rivals)
+                if got is None and len(p) > 2 and reach < wide:      # twice as far, and as far as a careless drawing goes:
+                    tries = [snap(img, p, look, width, far + width / 2, False, rivals)      # the one that finds more of it
+                             for far in sorted({2 * reach, max(2 * reach, wide)})]
+                    found = [t for t in tries if t[0] is not None]
+                    got, share = max(found, key=lambda t: t[1]) if found else max(tries, key=lambda t: t[1])
+                if got is not None or rivals is None:
+                    break
             if got is None:
+                curve = through(p) if len(p) > 2 else None          # never left as straight pieces: a curve through its points
                 notes.append(f"the line {where(p)} in {ink} found no printed line of that colour under it (only {share:.0%} of it): "
-                             "its points or its colour are off")
+                             "its points or its colour are off" + ("; it is drawn as a smooth curve through your points, "
+                                                                   "not on the printed one" if curve is not None else ""))
+                if curve is not None:
+                    p = np.array(splev(np.linspace(0, 1, 200), curve)).T
             elif len(p) == 2:
                 p = got
             else:
-                curve = smoothed(got, knot, width)
+                # no ripple the drawing did not have: where the snap followed a neighbouring line or the scan's grain (a
+                # tail along an axis, a curve under another), the knots go farther apart until the bends are the drawing's
+                # (never farther from the ink than the line is wide: a ripple goes, a crest or a trough stays)
+                meant = through(p)
+                most = inflections(meant) if meant is not None else None
+                curve, spread = smoothed(got, knot, width), 1.0
+                while most is not None and spread < 8 and inflections(curve) > most:
+                    spread *= 1.6
+                    wider = smoothed(got, knot * spread, width, KNOT_LEAST * spread)
+                    if wider is got or apart(wider, got) > max(width, 3.0):
+                        break
+                    curve = wider
+                if most is not None and inflections(curve) > most + 1:
+                    # still waving between two lines of its colour (curves that meet and part, Fig. 105 of mesquita-ondas):
+                    # a smooth line through the drawing's own points is nearer the print than a wavy one on it
+                    curve = meant
+                    notes.append(f"the line {where(p)} in {ink} wavers between printed lines of its colour: it is drawn as a "
+                                 "smooth curve through your points; put a point at each of its bends, on its own line")
                 p = np.array(splev(np.linspace(0, 1, 200), curve)).T
         if along_at:
             line = np.array(splev(np.linspace(0, 1, 2000), curve)).T if curve is not None else along(p, 1.0)
@@ -758,7 +1007,7 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
             if hi - lo > 0.5:
                 if curve is not None:
                     t = np.linspace(0, 1, 200)
-                    node.set("d", beziers(curve, np.interp(lo, s, t), np.interp(hi, s, t), hi - lo))
+                    as_path(node, beziers(curve, np.interp(lo, s, t), np.interp(hi, s, t), hi - lo))
                     curve = None
                     p = None
                 else:
@@ -773,7 +1022,7 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
                 parent.remove(node)
                 return
         if curve is not None:
-            node.set("d", beziers(curve, 0, 1, float(np.hypot(*np.diff(p, axis=0).T).sum())))
+            as_path(node, beziers(curve, 0, 1, float(np.hypot(*np.diff(p, axis=0).T).sum())))
         elif p is not None and (ends or (want and len(p) == 2)):
             if tag == "line":
                 for k, v in zip(("x1", "y1", "x2", "y2"), p.ravel()):
@@ -783,8 +1032,34 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
             else:
                 node.set("d", "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in p))
 
+    def unmarked_curve(node, tag, above):
+        """A path or polyline of several points with only gentle turns and no fill, not marked data-snap: a curve Claude
+        drew in straight pieces (Fig. 99 of mesquita-ondas, 2026-12-20). Drawn smooth through its points, and told."""
+        if (prop(node, "fill", above) or "black").strip() not in ("none", "transparent"):
+            return
+        if tag == "polyline":
+            v = [float(x) for x in re.findall(r"[-+]?[\d.]+", node.get("points") or "")]
+            p = np.array(v[:len(v) // 2 * 2]).reshape(-1, 2)
+        else:
+            d = node.get("d") or ""
+            if re.search(r"[^MLml\d\s,.eE+-]", d) or len(re.findall(r"[Mm]", d)) != 1:     # only one run of straight pieces
+                return
+            p = path_points(d)
+        if p is None or len(p) < 4:
+            return
+        t = turns(p)
+        if not len(t) or t.max() >= GENTLE or t.sum() < 10:
+            return
+        curve = through(p)
+        if curve is None:
+            return
+        as_path(node, beziers(curve, 0, 1, float(np.hypot(*np.diff(p, axis=0).T).sum())))
+        notes.append(f"the line {where(p)} in {prop(node, 'stroke', above)} is a curve drawn in straight pieces with no "
+                     "data-snap: it is drawn smooth through your points; give it data-snap so that it goes onto the printed "
+                     "line, or data-straight=\"1\" if its pieces are printed straight")
+
     def walk(node, above, moved):
-        here = {k: v for k in ("stroke", "stroke-width") if (v := prop(node, k, above))}
+        here = {k: v for k in ("stroke", "stroke-width", "fill") if (v := prop(node, k, above))}
         moved = moved or bool(node.get("transform"))
         for child in list(node):
             if len(child) and local(child.tag) != "text":
@@ -792,7 +1067,355 @@ def finish(root: ET.Element, img: np.ndarray) -> list[str]:
             else:
                 one(child, node, here, moved or bool(child.get("transform")))
     walk(root, {}, False)
+    notes += typed_roots(root)
+    notes += shaped_letters(root)
+    fitted_labels(root, img)
     return notes
+
+
+def typed_roots(root: ET.Element) -> list[str]:
+    """A label that types √ instead of drawing the root: told at the next round. A font's √ is short, and its bar, drawn
+    apart, never meets it (Fig. 89 of mesquita-ondas, 2026-12-20: four roots, every bar floating off its sign)."""
+    words = [re.sub(r"\s+", " ", "".join(t.itertext())).strip() for t in root.iter() if local(t.tag) == "text"]
+    return [f"the label \"{w}\" types the character √: draw that root as ONE path, sign and bar together, over its radicand, "
+            "and leave the √ out of the text" for w in words if "√" in w]
+
+
+# ------------------------------------------------- letters whose shape the font decides
+# Unicode gives φ (U+03C6, LaTeX \varphi) the open, looped shape and ϕ (U+03D5, LaTeX \phi) the circle crossed by a straight
+# stroke, but fonts disagree: Helvetica Neue and Helvetica draw both crossed, Palatino and Symbol swap them. So a label that
+# holds one is drawn as outlines, its letters taken from a font that keeps Unicode's shapes (Arial, or Times New Roman for a
+# serif label): every screen then shows the letter the book printed (Fig. 61 of mesquita-ondas, 2026-12-20, came out with
+# the crossed phi where the book has the looped one). Arial has Helvetica's widths, so the label keeps its length.
+SHAPED = "\u03c6\u03d5"
+FONTS_DIR = Path(os.environ.get("REDRAW_FONTS_DIR", "/System/Library/Fonts/Supplemental"))
+FACES = {"sans": {"": "Arial.ttf", "b": "Arial Bold.ttf", "i": "Arial Italic.ttf", "bi": "Arial Bold Italic.ttf"},
+         "serif": {"": "Times New Roman.ttf", "b": "Times New Roman Bold.ttf", "i": "Times New Roman Italic.ttf",
+                   "bi": "Times New Roman Bold Italic.ttf"}}
+SAFE_FAMILY = {"sans": "Arial, 'Liberation Sans', Arimo, sans-serif", "serif": "'Times New Roman', 'Liberation Serif', Tinos, serif"}
+TEXT_PROPS = ("font-family", "font-size", "font-weight", "font-style", "text-anchor", "fill")
+_fonts: dict = {}
+
+
+def _face(kind: str, face: str):
+    if (kind, face) not in _fonts:
+        from fontTools.ttLib import TTFont
+        f = FONTS_DIR / FACES[kind][face]
+        _fonts[kind, face] = TTFont(str(f)) if f.exists() else None
+    return _fonts[kind, face]
+
+
+def _kind(family: str) -> str:
+    first = (family or "").split(",")[0].strip().strip("'\"").lower()
+    return "serif" if first == "serif" or any(w in first for w in ("times", "georgia", "palatino", "garamond", "stix", "cambria",
+                                                                    "computer modern", "latin modern")) else "sans"
+
+
+def _text_props(node, above: dict) -> dict:
+    return {**above, **{k: v for k in TEXT_PROPS if (v := prop(node, k, {}))}}
+
+
+def _layout(node, above: dict):
+    """The <text> `node`'s glyphs placed as SVG lays them out with the bundled faces (Arial has Helvetica's widths, Times New
+    Roman Times'): a list of chunks [anchor, [(glyph set, glyph name, scale, x, y, fill)], x0], an absolute x starting a
+    chunk that text-anchor places on its own. None when its layout is more than this can follow."""
+    unsure = ("rotate", "textLength", "lengthAdjust", "dominant-baseline", "alignment-baseline", "baseline-shift",
+              "letter-spacing", "word-spacing", "writing-mode", "font-variant")
+    one = lambda v: None if v is None else (float(v) if re.fullmatch(r"\s*[-+]?[\d.]+(?:px)?\s*", v) else False)  # noqa: E731
+
+    # the runs of text in order, each with its style and the moves before it
+    items: list = []
+
+    def runs(n, st):
+        if any(n.get(a) or prop(n, a, {}) for a in unsure):
+            raise ValueError
+        st = _text_props(n, st)
+        move = {k: one(n.get(k)) for k in ("x", "y", "dx", "dy")}
+        if any(v is False for v in move.values()):
+            raise ValueError
+        items.append(("move", move))
+        if n.text:
+            items.append(("text", n.text, st))
+        for c in n:
+            if local(c.tag) != "tspan":
+                raise ValueError
+            runs(c, st)
+            if c.tail:
+                items.append(("text", c.tail, st))
+
+    try:
+        runs(node, above)
+    except ValueError:
+        return None
+    # white space as SVG lays it out by default: runs of it are one space, none at the start or the end
+    texts = [i for i in items if i[0] == "text"]
+    prev_space = True
+    for k, it in enumerate(items):
+        if it[0] != "text":
+            continue
+        t = re.sub(r"\s+", " ", unicodedata.normalize("NFC", it[1]))
+        if prev_space and t.startswith(" "):
+            t = t[1:]
+        if t:
+            prev_space = t.endswith(" ")
+        items[k] = ("text", t, it[2])
+    if texts:
+        for k in range(len(items) - 1, -1, -1):
+            if items[k][0] == "text" and items[k][1]:
+                items[k] = ("text", items[k][1].rstrip(" "), items[k][2])
+                break
+
+    # the glyphs placed, chunk by chunk (an absolute x starts a chunk, which text-anchor places on its own)
+    x = y = 0.0
+    chunks: list = []           # [anchor, [(glyph set, glyph name, scale, x, y, fill)], width]
+    anchor = (prop(node, "text-anchor", {}) or above.get("text-anchor") or "start").strip()
+    for it in items:
+        if it[0] == "move":
+            m = it[1]
+            if m["x"] is not None:
+                x = m["x"]
+                chunks.append([anchor, [], x])
+            if m["y"] is not None:
+                y = m["y"]
+            x += m["dx"] or 0.0
+            y += m["dy"] or 0.0
+            continue
+        _, t, st = it
+        size = one(st.get("font-size") or "16")
+        if not size:
+            return None
+        face = ("b" if (st.get("font-weight") or "").strip() in ("bold", "bolder", "600", "700", "800", "900") else "") + \
+               ("i" if (st.get("font-style") or "").strip() in ("italic", "oblique") else "")
+        font = _face(_kind(st.get("font-family", "")), face)
+        if font is None:
+            return None
+        cmap, gs, hmtx = font.getBestCmap(), font.getGlyphSet(), font["hmtx"]
+        s = size / font["head"].unitsPerEm
+        if not chunks:
+            chunks.append([anchor, [], x])
+        for ch in t:
+            g = cmap.get(ord(ch))
+            if g is None:
+                return None
+            chunks[-1][1].append((gs, g, s, x, y, st.get("fill")))
+            x += hmtx[g][0] * s
+    if not any(c[1] for c in chunks):
+        return None
+    return chunks
+
+
+def _outline_text(node, above: dict):
+    """The <text> `node` as a <g> of outlines, or None when its layout is more than this can follow (then nothing changes)."""
+    from fontTools.pens.svgPathPen import SVGPathPen
+    from fontTools.pens.transformPen import TransformPen
+    ntos = lambda v: f"{v:.2f}".rstrip("0").rstrip(".")      # noqa: E731
+    chunks = _layout(node, above)
+    if chunks is None:
+        return None
+
+    out = ET.Element(f"{{{SVG}}}g")
+    for k, v in node.attrib.items():          # what the label is drawn with stays; what lays it out is done here
+        if local(k) not in ("x", "y", "dx", "dy", "style", "text-anchor") and not local(k).startswith("font"):
+            out.set(k, v)
+    keep = {k: v for k in ("fill", "fill-opacity", "opacity", "stroke", "stroke-width")
+            if (v := prop(node, k, {})) is not None}
+    for k, v in keep.items():
+        out.set(k, v)
+    out.set("data-text", re.sub(r"\s+", " ", "".join(node.itertext())).strip())
+    out.set("aria-label", out.get("data-text"))
+    for a, glyphs, x0 in chunks:
+        if not glyphs:
+            continue
+        width = glyphs[-1][3] + glyphs[-1][0][glyphs[-1][1]].width * glyphs[-1][2] - x0
+        shift = {"middle": -width / 2, "end": -width}.get(a, 0.0)
+        by_fill: dict = {}
+        for gs, g, s, gx, gy, fill in glyphs:
+            pen = SVGPathPen(gs, ntos=ntos)
+            gs[g].draw(TransformPen(pen, (s, 0, 0, -s, gx + shift, gy)))
+            if pen.getCommands():
+                by_fill.setdefault(fill, []).append(pen.getCommands())
+        for fill, ds in by_fill.items():
+            p = ET.SubElement(out, f"{{{SVG}}}path", {"d": " ".join(ds)})
+            if fill and fill != keep.get("fill"):
+                p.set("fill", fill)
+    return out
+
+
+def shaped_letters(root: ET.Element) -> list[str]:
+    """Every label holding φ or ϕ drawn as outlines (see SHAPED). Where that cannot be done, the label at least gets a font
+    that keeps Unicode's shapes on most screens, and a note says so."""
+    notes: list[str] = []
+
+    def walk(node, above):
+        for i, child in enumerate(list(node)):
+            tag = local(child.tag)
+            if tag == "text":
+                if not any(c in SHAPED for c in "".join(child.itertext())):
+                    continue
+                st = {k: v for k, v in above.items() if k in TEXT_PROPS}
+                g = _outline_text(child, st)
+                if g is not None:
+                    g.tail = child.tail
+                    node.remove(child)
+                    node.insert(i, g)
+                else:
+                    kind = _kind(_text_props(child, above).get("font-family", ""))
+                    for n in child.iter():
+                        if n.get("font-family") or n is child:
+                            n.set("font-family", SAFE_FAMILY[kind])
+                    notes.append(f"the label \"{''.join(child.itertext()).strip()}\" holds φ or ϕ but could not be drawn as "
+                                 f"outlines: it is set in {SAFE_FAMILY[kind].split(',')[0]}, which shows them as Unicode has them")
+            elif tag in ("g", "svg"):
+                walk(child, _text_props(child, above))
+    walk(root, _text_props(root, {}))
+    return notes
+
+
+FIT_LEAST = 2.5                  # ems: a label at least this long is set at its printed width (a short one is left as it is)
+FIT_OFF = 0.05                   # a label this much wider or narrower than its print is fitted
+FIT_MOST = 0.25                  # more than this off, the ink found is not the label's: left as it is
+
+
+def _ink_span(chunk) -> tuple[float, float, float, float] | None:
+    """A chunk's ink from its pen start, as laid out: (left, right, advance, widest gap between its glyphs' ink)."""
+    from fontTools.pens.boundsPen import BoundsPen
+    _, glyphs, x0 = chunk
+    spans = []
+    for gs, g, sc, gx, _gy, _f in glyphs:
+        pen = BoundsPen(gs)
+        gs[g].draw(pen)
+        if pen.bounds:
+            spans.append((gx - x0 + pen.bounds[0] * sc, gx - x0 + pen.bounds[2] * sc))
+    if not spans:
+        return None
+    spans.sort()
+    gap, reach = 0.0, spans[0][1]
+    for a, b in spans[1:]:
+        gap, reach = max(gap, a - reach), max(reach, b)
+    lo, hi = spans[0][0], reach
+    gs, g, sc, gx, _gy, _f = glyphs[-1]
+    adv = gx + gs[g].width * sc - x0
+    return (float(lo), float(hi), float(adv), float(gap)) if hi > lo and adv > 0 else None
+
+
+def fitted_labels(root: ET.Element, img: np.ndarray) -> int:
+    """A long label set at its printed width. Claude sets text in Helvetica or Times, which run wider or narrower than the
+    book's faces (a condensed sans): a formula came out 10% wider than printed and slid out from under the brackets over it
+    (Fig. 91 of mesquita-ondas, 2026-12-20). Each label of one line is laid out as the browser will show it, its printed ink
+    (the pixels of its colour, in its line, at its place) measured, and where the two differ by more than FIT_OFF the label
+    gets textLength (glyphs and spacing squeezed or stretched together, the height kept) and its x moves by the little the
+    print says. Left as it is when the ink found is in doubt: too far off, too short a label, a colour too near the paper's."""
+    h, w = img.shape[:2]
+    done = 0
+
+    def fit(node, above) -> bool:
+        if node.get("transform") or node.get("textLength") or node.get("rotate") or node.get("x") is None:
+            return False
+        chunks = _layout(node, above)
+        if not chunks or len(chunks) != 1 or not chunks[0][1]:
+            return False
+        span = _ink_span(chunks[0])
+        st = _text_props(node, above)
+        size = num(st.get("font-size"), 16.0)
+        colour = rgb(st.get("fill") or "#000000")
+        if span is None or colour is None or size < 6:
+            return False
+        lo, hi, adv, gap = span
+        a = chunks[0][0]
+        x = num(node.get("x"))
+        start = x - {"middle": adv / 2, "end": adv}.get(a, 0.0)
+        e0, e1 = start + lo, start + hi
+        ew = e1 - e0
+        if ew < FIT_LEAST * size:
+            return False
+        y = num(node.get("y"))
+        r0, r1 = int(max(0, y - 0.8 * size)), int(min(h, y + 0.3 * size))
+        c0, c1 = int(max(0, e0 - 0.35 * ew - size)), int(min(w, e1 + 0.35 * ew + size))
+        if r1 - r0 < 4 or c1 - c0 < 8:
+            return False
+        band = img[r0:r1, c0:c1, :3]
+        bg = np.median(band.reshape(-1, 3), axis=0)
+        axis = colour - bg
+        length = float(np.sqrt((axis * axis).sum()))
+        if length < 60:                       # the label's colour too near its ground's: its ink cannot be told
+            return False
+        diff = band - bg
+        t = (diff * axis).sum(-1) / length ** 2
+        off = np.sqrt(((diff - np.clip(t, 0, 1)[..., None] * axis) ** 2).sum(-1))
+        ink = (t > 0.45) & (off < 0.35 * length)
+        # a column whose own ground is not the label's (past the end of the bar it is set on) holds none of its ink
+        ground = np.sqrt(((np.median(band, axis=0) - bg) ** 2).sum(-1)) < 0.35 * length
+        cols = np.nonzero((ink.sum(0) >= 1) & ground)[0]
+        if not len(cols):
+            return False
+        # its words apart by no more than its widest space (wider in print around = and +: Fig. 91's formula)
+        groups = np.split(cols, np.nonzero(np.diff(cols) > max(3.0, 0.45 * size, 2.0 * gap))[0] + 1)
+        # every word over the label's own place (a word space wider in print than in Helvetica keeps its word in)
+        mine = [g for g in groups if g[-1] + c0 + 1 > e0 + 0.1 * size and g[0] + c0 < e1 - 0.1 * size]
+        if not mine:
+            return False
+        p0, p1 = mine[0][0] + c0, mine[-1][-1] + c0 + 1
+        pw = p1 - p0
+        if min(p1, e1) - max(p0, e0) < 0.6 * min(pw, ew):
+            return False
+        ratio = pw / ew
+        if abs(ratio - 1) > FIT_MOST or abs(ratio - 1) < FIT_OFF or abs(pw - ew) < max(4.0, 0.25 * size):
+            return False
+        new_start = p0 - lo * ratio
+        new_x = new_start + {"middle": adv * ratio / 2, "end": adv * ratio}.get(a, 0.0)
+        if abs(new_x - x) > 0.6 * size:       # the print puts it elsewhere: not sure the ink is its own
+            return False
+        # never set into another label's place: ink there is that label's (the VL/ν fraction 16 px past "Reynolds Number",
+        # Fig. 3 of pna-resist, 2026-12-21, was taken for a word of it, and the words were stretched over the fraction)
+        top, bottom = y - 0.8 * size, y + 0.3 * size
+        for b in boxes:
+            if b[0] is node or min(bottom, b[4]) - max(top, b[3]) < 0.25 * min(bottom - top, b[4] - b[3]):
+                continue                    # a label above or below (the next line of a stack) is no neighbour
+            if min(p1, b[2]) - max(p0, b[1]) > max(0.0, min(e1, b[2]) - max(e0, b[1])) + 2:
+                return False
+        node.set("x", f"{new_x:.1f}")
+        node.set("textLength", f"{adv * ratio:.1f}")
+        node.set("lengthAdjust", "spacingAndGlyphs")
+        return True
+
+    def placed(node, above):
+        """Where a label's ink will be: (node, left, right, top, bottom), or None when its layout is more than this can follow."""
+        if node.get("transform"):
+            return None
+        chunks = _layout(node, above)
+        if not chunks:
+            return None
+        size = num(_text_props(node, above).get("font-size"), 16.0)
+        xs, ys = [], []
+        for ch in chunks:
+            span = _ink_span(ch) if ch[1] else None
+            if span is None:
+                continue
+            lo, hi, adv, _gap = span
+            start = ch[2] - {"middle": adv / 2, "end": adv}.get(ch[0], 0.0)
+            xs += [start + lo, start + hi]
+            ys += [g[4] for g in ch[1]]
+        return (node, min(xs), max(xs), min(ys) - 0.8 * size, max(ys) + 0.3 * size) if xs else None
+
+    def walk(node, above, act, moved=False):
+        for child in list(node):
+            tag = local(child.tag)
+            if tag == "text":
+                try:
+                    act(child, {k: v for k, v in above.items() if k in TEXT_PROPS}, moved)
+                except Exception:       # a label this cannot follow keeps its width (and has no place for the others)
+                    pass
+            elif tag in ("g", "svg", "a"):
+                walk(child, _text_props(child, above), act, moved or bool(child.get("transform")))
+
+    boxes: list = []                    # every label's place as laid out, before any is fitted (one in a moved group is elsewhere)
+    walk(root, _text_props(root, {}), lambda n, st, moved: None if moved else boxes.append(b) if (b := placed(n, st)) else None)
+
+    def fit_one(n, st, _moved):
+        nonlocal done
+        done += fit(n, st)
+    walk(root, _text_props(root, {}), fit_one)
+    return done
 
 
 # ---------------------------------------------------------------- render
@@ -932,8 +1555,8 @@ DRAW = '''"""Builds {name}.svg and {name}.png again, from drawing.svg (the code 
 
 Change drawing.svg and run `python3 draw.py` in this folder. The steps are redraw_image.py's `finish` (Incremental
 RemNote, scripts/media_bridge): pieces of one line are joined, data-snap moves a curve onto the original's ink and smooths it,
-data-arrow draws its head. For a small
-change (a label, a colour) edit {name}.svg itself: its text is real text.
+data-arrow draws its head, a label holding φ or ϕ becomes outlines (fonts disagree on their shapes). For a small
+change (a label, a colour) edit {name}.svg itself: its text is real text, but for those labels (their words in data-text).
 """
 import json
 import shutil

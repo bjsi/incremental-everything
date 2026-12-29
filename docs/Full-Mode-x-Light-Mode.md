@@ -184,7 +184,8 @@ Light Mode leaves out the card-priority cache, and that is enough for most phone
 | Incremental Rem cache | Loaded at startup | Not loaded, and the copy stored on the device is deleted |
 | Incremental Rems in the queue | Yes | **No: the queue is for flashcards only** |
 | Work when a queue opens or closes | The document's scope is gathered | None |
-| Bar under the flashcard | Priority, review figures, FSRS | The absolute priority only |
+| Bar under the flashcard | Priority, review figures, FSRS | The absolute priority, repetitions (lapses), time spent and card age |
+| [Extra details in a Card Cluster](Plugin-Widgets-Reference.md#cluster-extra-details) | Corrected on every card | Corrected on cards with a priority; loaded only when needed |
 | Relative priorities, "top x%" | Not shown in the bar | Not shown anywhere; badges take their colour from the absolute value |
 | Lists over the whole knowledge base | Open | A short notice instead (see below) |
 | Bridges to desktop helpers, startup scans | Run | Do not run |

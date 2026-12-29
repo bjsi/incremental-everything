@@ -10,7 +10,11 @@ import React from 'react';
 import '../style.css';
 import '../App.css';
 import { withHoverTips } from '../components/HoverTipLayer';
-import { extraCardDetailsOf, setClusterExtraDetailOverride } from '../lib/cluster_extra_detail';
+import {
+  extraCardDetailsOf,
+  setClusterExtraDetailNeeded,
+  setClusterExtraDetailOverride,
+} from '../lib/cluster_extra_detail';
 import { clusterExtraDetailOverrideKey } from '../lib/consts';
 
 // Extra details for the Card Cluster member being tested (lib/cluster_extra_detail).
@@ -36,6 +40,9 @@ function ClusterExtraDetail() {
       if (!testedRemId || testedRemId === ctx?.remId) {
         // RemNote's block is right. Clear a switch a torn-down instance left on.
         await setClusterExtraDetailOverride(plugin, false);
+        // Super Light Mode: asked for by an earlier card, and this one has no bar to
+        // say otherwise (no priority).
+        await setClusterExtraDetailNeeded(plugin, false);
         return;
       }
       const rem = await plugin.rem.findOne(testedRemId);

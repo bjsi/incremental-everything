@@ -356,6 +356,8 @@ function getTotalTime(history: IncrementalRep[]): number {
 
 // ─── After-the-fact history editing ─────────────────────────────────────────
 
+const POPUP_MAX_HEIGHT = '850px';
+
 type DialogMode = 'add' | 'edit';
 
 interface DialogTarget {
@@ -587,8 +589,12 @@ function HistoryEntryDialog({
     };
 
     const overlayStyle: React.CSSProperties = {
-        position: 'absolute',
-        inset: 0,
+        // In flow, over the history in the same grid cell (popupStyle), so a
+        // short history does not cut the form down to its own height.
+        gridArea: '1 / 1',
+        maxHeight: POPUP_MAX_HEIGHT,
+        minWidth: 0,
+        boxSizing: 'border-box',
         backgroundColor: 'var(--rn-clr-background-primary)',
         display: 'flex',
         flexDirection: 'column',
@@ -955,14 +961,24 @@ function RepetitionHistoryPopup() {
 
     const containerStyle: React.CSSProperties = {
         width: '500px',
-        maxHeight: '850px',
+        maxHeight: POPUP_MAX_HEIGHT,
         backgroundColor: 'var(--rn-clr-background-primary)',
         borderRadius: '12px',
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
         fontFamily: 'inherit',
-        position: 'relative', // anchors the add/edit overlay
+    };
+
+    // One grid cell shared by the history and the add/edit form: the popup is as
+    // tall as the taller of the two, and both stretch to fill it.
+    const popupStyle: React.CSSProperties = {
+        display: 'grid',
+        gridTemplateColumns: '500px',
+        width: '500px',
+        borderRadius: '12px',
+        overflow: 'hidden',
+        position: 'relative',
     };
 
     const headerStyle: React.CSSProperties = {
@@ -1187,7 +1203,8 @@ function RepetitionHistoryPopup() {
     };
 
     return (
-        <div style={containerStyle}>
+        <div style={popupStyle}>
+        <div style={{ ...containerStyle, gridArea: '1 / 1' }}>
             <div style={headerStyle}>
                 <div style={headerTopRowStyle}>
                     <div style={headerTitleStyle}>
@@ -1798,6 +1815,7 @@ function RepetitionHistoryPopup() {
                     )}
                 </div>
             )}
+        </div>
 
             {dialog && remId && (
                 <HistoryEntryDialog

@@ -5,9 +5,13 @@
 //
 // RemNote mounts this slot again for every card, and each mount loads the widget's
 // whole bundle. The full bar follows some twenty session keys and both caches; this
-// one reads the Rem's own priority slots and shows the absolute value. No percentile,
-// no shield, no review figures. Its imports are kept few on purpose: what is imported
-// here is parsed on every card.
+// one reads the Rem's own priority slots and shows the absolute value, and the review
+// figures that come with the card it has to look up anyway. No percentile, no shield,
+// no FSRS. Its imports are kept few on purpose: what is imported here is parsed on
+// every card.
+//
+// It also says when the card is not the Card Cluster member RemNote loaded, so that
+// the right Extra Card Details are shown (lib/cluster_extra_detail.ts).
 //
 // Two things it shares with the full bar, because other code depends on them:
 //  - it broadcasts the card on screen (clusterVisibleCardId / clusterVisibleRemId),
@@ -21,6 +25,7 @@ import { AppEvents, renderWidget, usePlugin, useTrackerPlugin } from '@remnote/p
 import '../rn_theme_vars.css';
 import { pendingCardPriorityKey } from '../lib/consts';
 import { reportCardInfoBarHeight } from '../lib/card_info_bar_dock';
+import { setClusterExtraDetailNeeded } from '../lib/cluster_extra_detail';
 import { PendingCardPriority, pendingCardPriorityFor } from '../lib/card_priority/pending_priority';
 import {
   isHiddenSlotMigrated,
@@ -33,6 +38,7 @@ import {
   PrioritySource,
   SOURCE_SLOT,
 } from '../lib/card_priority/types';
+import { computeReviewStats, ReviewStats } from '../lib/review_stats';
 import { percentileToHslColor } from '../lib/utils';
 
 /** How often the widget context is asked for the card, to follow Card Cluster members. */
@@ -51,24 +57,45 @@ function CardInfoBarLight() {
   // Inside a Card Cluster the slot stays mounted across the members and its context
   // keeps the first Rem; only the context's cardId moves on, with no QueueLoadCard.
   // Hence the poll, as in the full bar.
-  const [current, setCurrent] = React.useState<{ remId?: string; cardId?: string }>({});
+  const [current, setCurrent] = React.useState<{ remId?: string; cardId?: string; stats?: ReviewStats }>({});
 
   React.useEffect(() => {
     let mounted = true;
     let lastCardId: string | undefined;
+    // The Rem of lastCardId, once looked up.
+    let lastRemId: string | undefined;
+    let lastClusterPair: string | undefined;
 
     const applyCardId = async (cardId: string) => {
       if (!mounted || cardId === lastCardId) return;
       lastCardId = cardId;
+      lastRemId = undefined;
       const card = await plugin.card.findOne(cardId);
-      if (!mounted) return;
-      setCurrent({ remId: card?.remId, cardId });
+      if (!mounted || cardId !== lastCardId) return;
+      lastRemId = card?.remId;
+      setCurrent({
+        remId: card?.remId,
+        cardId,
+        stats: card ? computeReviewStats(card.repetitionHistory, card.nextRepetitionTime) : undefined,
+      });
+    };
+
+    // The context's remId is the member RemNote loaded, its cardId the one on screen.
+    // Both from one context read: QueueLoadCard is ahead of the context.
+    const applyCluster = async (loadedRemId: string | undefined, cardId: string) => {
+      if (!mounted || !loadedRemId || !lastRemId || cardId !== lastCardId) return;
+      const pair = `${loadedRemId}|${lastRemId}`;
+      if (pair === lastClusterPair) return;
+      lastClusterPair = pair;
+      await setClusterExtraDetailNeeded(plugin, loadedRemId !== lastRemId);
     };
 
     const fromContext = async () => {
       try {
         const ctx: any = await plugin.widget.getWidgetContext().catch(() => null);
-        if (mounted && ctx?.cardId) await applyCardId(ctx.cardId);
+        if (!mounted || !ctx?.cardId) return;
+        await applyCardId(ctx.cardId);
+        await applyCluster(ctx.remId, ctx.cardId);
       } catch {
         /* the next tick asks again */
       }
@@ -166,6 +193,7 @@ function CardInfoBarLight() {
 
   const remId = current.remId;
   const color = percentileToHslColor(shown.priority);
+  const stats = current.stats && current.stats.reps > 0 ? current.stats : null;
   const setByHand = shown.source === 'manual' || shown.source === 'incremental';
 
   return (
@@ -177,7 +205,8 @@ function CardInfoBarLight() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: '8px',
+          flexWrap: 'wrap',
+          gap: '2px 8px',
           minHeight: '36px',
           padding: '6px 12px',
           boxSizing: 'border-box',
@@ -206,6 +235,13 @@ function CardInfoBarLight() {
         >
           P{shown.priority}
         </span>
+        {stats && (
+          <span style={{ fontSize: '11px', color: 'var(--rn-clr-content-secondary)', whiteSpace: 'nowrap' }}>
+            <strong>{stats.reps}</strong> Reps <span style={{ color: '#ef4444' }}>({stats.lapses})</span>
+            {' · '}⏳ <strong>{stats.totalMinutes}</strong> min{' · '}
+            <strong>{stats.cardAgeText}</strong> age
+          </span>
+        )}
       </div>
     </div>
   );

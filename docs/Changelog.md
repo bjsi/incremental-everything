@@ -2,6 +2,76 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.322 - December 29th, 2026
+
+### 🐛 Fixed
+
+**Corpus provider: requests say which knowledge base they come from**: The AI helper dropped the knowledge base's id (`kbId`) before calling your [corpus provider](Corpus-Provider.md), so a provider serving several knowledge bases could not tell which one was asking. Every operation except `status` now carries it. Source finders get the same request as before. Thanks to d3lta0ne for the report ([#342](https://github.com/bjsi/incremental-everything/issues/342)). Update `ai_ocr_helper.py` and restart the AI helper.
+
+📖 [Corpus Provider → Which knowledge base is asking](Corpus-Provider.md#kb-id)
+
+## v1.0.321 - December 27th, 2026
+
+### 🐛 Fixed
+
+**Read Aloud: a reference is not said twice** (helper version 32): A reference that `tts.json` respells with its kind and subject repeated what the note already said: *Resolution A.601(15)* was read "Resolution Resolution A 601, on Manoeuvring Information", and *MSC.1/Circ.1580 on DP Systems* named its subject twice. Each is now said once. In English, the AI that writes the script is also told how to say these references, as it already was in Portuguese.
+
+**Read Aloud: the AI's own remarks never reach the audio** (helper version 32): The AI sometimes left a remark on its work in the script ("Wait — I must output only the script"), and the voice read it aloud. Such a script is now written again, up to twice; if the remark is still there, the popup says so instead of offering the script. Words your note says itself are never taken for a remark.
+
+### ✨ Improved
+
+**Read Aloud: a book is named in full once** (helper version 32): In **Adapted** and **Summary** scripts, when a quotation is of the same book as the one before it, it is introduced shortly ("The circular also says:", "From the same book:", "Mesquita também diz:") instead of with the full name or reference again. After a quotation of another book, the name comes in full.
+
+Restart the helper after updating. Audios you already have do not change.
+
+📖 [Read Aloud → Quotations and references](Read-Aloud.md#quotations)
+
+## v1.0.320 - December 26th, 2026
+
+### 🐛 Fixed
+
+**Super Light Mode: the right Extra details in a Card Cluster**: On a phone in Super Light Mode, every member of a Card Cluster showed the Extra details of the member RemNote had loaded. The fix for this RemNote bug was left out of that mode to save memory. It now works there too, for cards with a priority: the bar under the card notices when another member is on screen, and only then does the plugin load what shows that member's own Extra details. Other cards load nothing more than before.
+
+📖 [Plugin Widgets Reference → Card Cluster Extra Details](Plugin-Widgets-Reference.md#cluster-extra-details)
+
+### ✨ Improved
+
+**Super Light Mode: review figures in the bar**: The slim bar under a flashcard now also shows the card's repetitions (lapses in red), the time spent on it and its age. They come with the card the bar already reads, so they cost no extra request.
+
+📖 [Full Mode vs Light Mode → Super Light Mode](Full-Mode-x-Light-Mode.md#super-light-mode)
+
+## v1.0.319 - December 23rd, 2026
+
+### 🐛 Fixed
+
+**Local Media Bridge: `card --practice off` no longer says it failed**: Switching a Rem's cards off through the bridge worked, but the answer was `"ok": false` with "RemNote did not keep the change" (and `--practice on` always answered `ok`, kept or not). The plugin checked the change on a field the Rem it reads back does not have. It now asks RemNote's own **Enable Cards** state, waiting a few seconds for the change to show. Install this version in RemNote; the helper (`media_bridge.py`) is unchanged.
+
+**Local Media Bridge: `tag` with a built-in powerup**: The docs now say that `tag` takes the Rem of a built-in powerup too. Given **Disable Descendant Cards**, it switches off the cards of many Rems at once, and `untag … powerup:u` brings them back. This already worked.
+
+📖 [Local Media Bridge → Rem operations](Local-Media-Bridge.md#operations)
+
+## v1.0.318 - December 21st, 2026
+
+### 🐛 Fixed
+
+**Repetition History: the Add session form opens at its full height**: On a Rem with a short history, **➕ Session** (and **✏️ Edit** on a record) opened in a popup only as tall as the history, so you had to scroll to reach the note, the reschedule option and the buttons. The popup now grows to fit the whole form.
+
+📖 [Plugin Widgets Reference → Recording and correcting records](Plugin-Widgets-Reference.md#recording-and-correcting-records)
+
+## v1.0.317 - December 20th, 2026
+
+### 🐛 Fixed
+
+**Redraw image as SVG with Claude: φ and ϕ as printed**: A redraw could show the wrong phi. The open, looped φ (`\varphi`) came out as ϕ (`\phi`, a circle crossed by a stroke), or the other way round, because fonts disagree on the two letters: Helvetica, the redraw's font, draws both crossed. A label holding either is now drawn as outlines in its own shape, the same on every screen, and Claude is told which character is which. Redraws already in your notes are not changed: redraw them again, or run `draw.py` in their Claude Diagrams folder.
+
+**Redraw image as SVG with Claude: square roots drawn whole**: A redraw could type the √ sign as a character and draw its bar as a separate line, so the bar floated beside the sign and missed the text under it. Claude is now asked to draw each root as one line, sign and bar together, over exactly what it covers; a redraw that still types √ is sent back to Claude in the correction round.
+
+**Redraw image as SVG with Claude: curves drawn as curves**: A redraw could draw a curve as a chain of straight pieces, notch a wave at its crests, or let it jag between two printed lines of the same colour (a family of curves in one chart). Every curve is now smooth: it keeps to one printed line along its whole length, even beside a curve of a like colour (gold next to orange, two blues), its ends no longer hook where it meets the frame or the other curves, and where it cannot be laid on the print it is drawn smooth through Claude's points. Claude is also asked to draw each curve as one line, with a point at every crest and bend. A line that crosses an axis or an edge, such as hatching, is drawn as one line, no longer in a piece on each side. Circles and their arcs are laid on the print too. Claude is asked to draw a right-angle mark as the printed L in the corner of the two lines (not a box beside them), and a small picture such as a ship with its printed outline (hull, house, masts, bow) instead of a plain slab. Long labels and formulas are set at their printed width: the book's narrower face no longer makes them run past the brackets, arrows or lines placed around them.
+
+📖 [Local Media Bridge → Redraw a diagram as SVG with Claude](Local-Media-Bridge.md#redraw)
+
+**Read aloud: respellings at the start of a sentence or inside one**: A word respelled in `tts.json` (`spokenAs`) is now respelled whether its first letter is a capital or not: "Euleriano" also covers "euleriano". Acronyms still match exactly. Restart the helper after updating.
+
 ## v1.0.316 - December 17th, 2026
 
 ### 🐛 Fixed

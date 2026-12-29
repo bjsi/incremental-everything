@@ -50,6 +50,7 @@ import { buildUnifiedRanking, unifiedPercentileAt, unifiedRankingFor } from '../
 import { getPendingCacheUpdate } from '../lib/card_priority/cache';
 import { PendingCardPriority, pendingCardPriorityFor } from '../lib/card_priority/pending_priority';
 import { reportCardInfoBarHeight } from '../lib/card_info_bar_dock';
+import { computeReviewStats } from '../lib/review_stats';
 import { PERFORMANCE_MODE_FULL, PERFORMANCE_MODE_LIGHT, calculateWeightedShield, formatStabilityDays, getRetrievabilityColor } from '../lib/utils';
 import { getEffectivePerformanceMode } from '../lib/mobileUtils';
 import { PriorityBadge, WeightedShieldTooltip } from '../components';
@@ -355,59 +356,10 @@ export function CardInfoBar() {
   }, [currentIds.cardId, currentIds.remId]);
 
   // --- Compute review stats from repetition history ---
-  const historyStats = useMemo(() => {
-    if (!cardRepData?.history || cardRepData.history.length === 0) {
-      return { reps: 0, totalMinutes: 0, lapses: 0, cardAgeText: '0 days', costText: '' };
-    }
-
-    const sorted = [...cardRepData.history].sort((a: any, b: any) => a.date - b.date);
-    const lastResetIndex = sorted.map((h: any) => h.score).lastIndexOf(QueueInteractionScore.RESET);
-    const historyAfterReset = lastResetIndex !== -1 ? sorted.slice(lastResetIndex + 1) : sorted;
-
-    const firstRepDate = historyAfterReset.length > 0 ? historyAfterReset[0].date : null;
-    const cardAgeMs = firstRepDate ? Date.now() - firstRepDate : 0;
-    const cardAgeDays = Math.max(0, Math.floor(cardAgeMs / (1000 * 60 * 60 * 24)));
-    const cardAgeText = formatStabilityDays(cardAgeDays);
-
-    // Count only gradeable repetitions (Again, Hard, Good, Easy)
-    const gradeable = historyAfterReset.filter(
-      (h: any) => {
-        const s = h.score;
-        return s === QueueInteractionScore.AGAIN ||
-          s === QueueInteractionScore.HARD ||
-          s === QueueInteractionScore.GOOD ||
-          s === QueueInteractionScore.EASY;
-      }
-    );
-    const reps = gradeable.length;
-    const lapses = gradeable.filter((h: any) => h.score === QueueInteractionScore.AGAIN).length;
-
-    let costText = '';
-    const totalMs = gradeable.reduce((acc: number, h: any) => acc + (h.responseTime || 0), 0);
-    const totalMinutes = Math.round(totalMs / 6000) / 10; // ms → min, 1 decimal
-
-    const nextRepDate = cardRepData?.nextRepetitionTime ? new Date(cardRepData.nextRepetitionTime) : null;
-    const isNextRepInFuture = nextRepDate && nextRepDate.getTime() > Date.now();
-
-    if (firstRepDate && totalMinutes > 0) {
-      if (isNextRepInFuture) {
-        const coverageMs = nextRepDate.getTime() - firstRepDate;
-        const coverageYears = coverageMs / (1000 * 60 * 60 * 24 * 365);
-        if (coverageYears > 0) {
-          const cost = totalMinutes / coverageYears;
-          costText = `${cost.toFixed(1)} min/year`;
-        }
-      } else {
-        const ageYears = cardAgeMs / (1000 * 60 * 60 * 24 * 365);
-        if (ageYears > 0) {
-          const cost = totalMinutes / ageYears;
-          costText = `${cost.toFixed(1)} min/year`;
-        }
-      }
-    }
-
-    return { reps, totalMinutes, lapses, cardAgeText, costText };
-  }, [cardRepData?.history, cardRepData?.nextRepetitionTime]);
+  const historyStats = useMemo(
+    () => computeReviewStats(cardRepData?.history, cardRepData?.nextRepetitionTime),
+    [cardRepData?.history, cardRepData?.nextRepetitionTime]
+  );
 
   // --- Compute FSRS state ---
   const fsrsState: FSRSState | null = useMemo(() => {

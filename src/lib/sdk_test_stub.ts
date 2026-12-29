@@ -26,3 +26,8 @@ export enum BuiltInPowerupCodes {
 /** Read at load time by powerupSlotFilter (reached through card_priority). Empty is
     enough: no test exercises the slot filter. */
 export const PowerupSlotCodeMap = {};
+
+/** The widget locations the lib modules register at. */
+export enum WidgetLocation {
+    FlashcardExtraDetail = 'FlashcardExtraDetail',
+}

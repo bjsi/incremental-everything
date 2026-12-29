@@ -654,6 +654,7 @@ const REM_TYPES: Record<string, SetRemType> = {
 const DIRECTIONS = ['forward', 'backward', 'both', 'none'] as const;
 type Direction = (typeof DIRECTIONS)[number];
 const TYPE_NAMES = ['default', 'concept', 'descriptor'];
+const PRACTICE_WAIT_MS = 4_000;
 
 /**
  * Set a rem's type (concept / descriptor / default) and practice direction
@@ -688,7 +689,17 @@ export async function runCard(plugin: ReactRNPlugin, job: BridgeOpJob): Promise<
       const after = (await plugin.rem.findOne(remId)) ?? rem;
       const nowType = TYPE_NAMES[after.type as number] ?? String(after.type);
       const nowDirection = await after.getPracticeDirection();
-      const nowPractice = !(after as unknown as { forget?: boolean }).forget;
+      // Read back through RemNote's own getter: a Rem object from the SDK has no `forget` field, so
+      // reading it there always said "practice on" (until v1.0.318 `--practice off` was reported as
+      // not kept although it was). The write is acknowledged before the getter follows: wait for it.
+      let nowPractice = await after.getEnablePractice();
+      if (enablePractice !== undefined) {
+        const deadline = Date.now() + PRACTICE_WAIT_MS;
+        while (nowPractice !== enablePractice && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          nowPractice = await ((await plugin.rem.findOne(remId)) ?? after).getEnablePractice();
+        }
+      }
       const ok =
         (typeName === undefined || nowType === typeName) &&
         (direction === undefined || nowDirection === direction) &&

@@ -1,5 +1,9 @@
-import { BuiltInPowerupCodes, PluginRem, RemType, RNPlugin } from '@remnote/plugin-sdk';
-import { clusterExtraDetailCssId, clusterExtraDetailOverrideKey } from './consts';
+import { BuiltInPowerupCodes, PluginRem, RemType, RNPlugin, WidgetLocation } from '@remnote/plugin-sdk';
+import {
+  clusterExtraDetailCssId,
+  clusterExtraDetailNeededKey,
+  clusterExtraDetailOverrideKey,
+} from './consts';
 
 /* Extra Card Details for the Card Cluster member that is actually being tested.
 
@@ -14,7 +18,14 @@ import { clusterExtraDetailCssId, clusterExtraDetailOverrideKey } from './consts
    tested member's ECDs and sets the session key below; index.tsx then hides
    RemNote's block. registerCSS only works from index (see consts). The rule is
    also gated on the widget's iframe being on the page, so a key left set by a
-   torn-down widget hides nothing once the slot is gone. */
+   torn-down widget hides nothing once the slot is gone.
+
+   The widget is one more frame on every revealed card, which a phone in Super Light
+   Mode (lib/super_light.ts) cannot spare. There it is registered on demand:
+   card_info_bar_light already reads the same two ids to follow the cluster, and sets
+   clusterExtraDetailNeededKey while they name different Rems; index.tsx registers
+   the widget for as long as that holds. The bar knows before the answer is shown, so
+   RemNote's block is hidden from the start instead of being replaced. */
 
 export const CLUSTER_EXTRA_DETAIL_WIDGET = 'cluster_extra_detail';
 
@@ -35,8 +46,47 @@ export async function registerClusterExtraDetailCss(plugin: RNPlugin, override: 
 /** The widget's switch for RemNote's own block. Writes only on a change, because
     every setSession is broadcast to all realms and re-runs index's tracker. */
 export async function setClusterExtraDetailOverride(plugin: RNPlugin, override: boolean) {
-  const current = !!(await plugin.storage.getSession<boolean>(clusterExtraDetailOverrideKey));
-  if (current !== override) await plugin.storage.setSession(clusterExtraDetailOverrideKey, override);
+  await setSessionFlag(plugin, clusterExtraDetailOverrideKey, override);
+}
+
+/** Super Light Mode: whether the card on screen needs the widget at all. */
+export async function setClusterExtraDetailNeeded(plugin: RNPlugin, needed: boolean) {
+  await setSessionFlag(plugin, clusterExtraDetailNeededKey, needed);
+}
+
+async function setSessionFlag(plugin: RNPlugin, key: string, value: boolean) {
+  const current = !!(await plugin.storage.getSession<boolean>(key));
+  if (current !== value) await plugin.storage.setSession(key, value);
+}
+
+/** Index only. */
+export async function registerClusterExtraDetailWidget(plugin: RNPlugin) {
+  await plugin.app.registerWidget(CLUSTER_EXTRA_DETAIL_WIDGET, WidgetLocation.FlashcardExtraDetail, {
+    dimensions: { width: '100%', height: 'auto' },
+  });
+}
+
+/**
+ * Index only, Super Light Mode: returns the function that brings the registration in
+ * line with `needed`. RemNote adds a second copy when a widget is registered twice, so
+ * the state is kept here and the calls run one after the other.
+ */
+export function clusterExtraDetailOnDemand(plugin: RNPlugin): (needed: boolean) => Promise<void> {
+  let registered = false;
+  let queue: Promise<void> = Promise.resolve();
+  return (needed) => {
+    queue = queue.then(async () => {
+      if (needed === registered) return;
+      try {
+        if (needed) await registerClusterExtraDetailWidget(plugin);
+        else await plugin.app.unregisterWidget(CLUSTER_EXTRA_DETAIL_WIDGET, WidgetLocation.FlashcardExtraDetail);
+        registered = needed;
+      } catch (err) {
+        console.warn('[ClusterExtraDetail] could not change the registration:', err);
+      }
+    });
+    return queue;
+  };
 }
 
 /** The Rems RemNote shows as a Rem's Extra details, in the same order: children with

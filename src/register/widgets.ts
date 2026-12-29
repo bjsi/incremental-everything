@@ -2,7 +2,7 @@ import { QueueItemType, ReactRNPlugin, WidgetLocation } from '@remnote/plugin-sd
 import { pageRangeWidgetId, parentSelectorWidgetId, parentPickWidgetId, historyMoveWidgetId, powerupCode, priorityGraphPowerupCode, incremNotesSidebarWidgetId, enableMasteryDrillId, pluginHubWidgetId, onboardingTipsWidgetId, cardVideoPowerupCode, mcScissorsWidgetId, mcAssertionsWidgetId, menuHubWidgetId, READ_ALOUD_POPUP, AUDIO_PLAYLIST_FLOAT, EXTRACT_EDITOR_FLOAT, FIND_FIGURE_POPUP, SEND_IMAGE_POPUP, LINK_FIGURES_POPUP, FIGURE_REFERENCE_POPUP, FIGURE_VIEW_POPUP, FIGURE_SUGGEST_FLOAT, FIGURE_PIN_HOTSPOT, corpusFigureImagesPowerupCode } from '../lib/consts';
 import { getIESetting } from '../lib/settings';
 import { screenFittedHeight, screenFittedWidth } from '../lib/utils';
-import { CLUSTER_EXTRA_DETAIL_WIDGET } from '../lib/cluster_extra_detail';
+import { registerClusterExtraDetailWidget } from '../lib/cluster_extra_detail';
 import { CARD_INFO_BAR_LIGHT_WIDGET } from '../lib/card_info_bar_dock';
 
 /* The regular-queue Mastery Drill bar sits at QueueBelowTopBar. Registering anything
@@ -462,7 +462,7 @@ export async function registerWidgets(plugin: ReactRNPlugin, opts?: { superLight
   });
 
   // Super Light Mode: the slim bar, a smaller bundle that reads the Rem's priority
-  // and nothing else (widgets/card_info_bar_light.tsx).
+  // and the card's own record (widgets/card_info_bar_light.tsx).
   plugin.app.registerWidget(superLight ? CARD_INFO_BAR_LIGHT_WIDGET : 'card_info_bar', WidgetLocation.FlashcardUnder, {
     powerupFilter: 'cardPriority',
     dimensions: {
@@ -483,15 +483,9 @@ export async function registerWidgets(plugin: ReactRNPlugin, opts?: { superLight
 
   // Extra details of the Card Cluster member being tested: RemNote shows the loaded
   // member's instead (lib/cluster_extra_detail). No powerupFilter: RemNote filters
-  // this slot on the loaded member, which says nothing about the tested one.
-  if (!superLight) {
-    plugin.app.registerWidget(CLUSTER_EXTRA_DETAIL_WIDGET, WidgetLocation.FlashcardExtraDetail, {
-      dimensions: {
-        width: '100%',
-        height: 'auto',
-      },
-    });
-  }
+  // this slot on the loaded member, which says nothing about the tested one. In Super
+  // Light Mode index.tsx registers it only for the cards that need it.
+  if (!superLight) void registerClusterExtraDetailWidget(plugin);
 
   plugin.app.registerWidget('editor_review', WidgetLocation.Popup, {
     dimensions: { height: 'auto', width: '500px' },

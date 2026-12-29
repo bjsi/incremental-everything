@@ -30,7 +30,7 @@ Displayed below flashcards in the queue (and, in the Beautiful queue variant, [d
 
 ![Card Toolbar in the Queue](assets/card-priority-display-full-queue.png){ width="900" }
 
-In [Super Light Mode](Full-Mode-x-Light-Mode.md#super-light-mode) (phones) the bar is a slim one: the card's absolute priority, and nothing else. A tap on it opens the priority popup, as on the full bar. It is docked in the Beautiful queue in the same way.
+In [Super Light Mode](Full-Mode-x-Light-Mode.md#super-light-mode) (phones) the bar is a slim one: the card's absolute priority, its repetitions (lapses in red), the time spent on it and its age. A tap on it opens the priority popup, as on the full bar. It is docked in the Beautiful queue in the same way.
 
 #### In the Beautiful queue variant { #card-info-bar-beautiful }
 
@@ -105,6 +105,7 @@ The plugin fixes this without any setup. When the member on screen isn't the one
 
 - Put the Extra Card Details as usual, as children of each member. Nothing changes in your notes.
 - Children of an Extra Card Detail are shown below it, in RemNote's editor, so they can be edited from the queue.
+- In [Super Light Mode](Full-Mode-x-Light-Mode.md#super-light-mode) (phones) this works when the member RemNote loaded has a card priority: the bar under the card is what notices the mismatch.
 - Video explanations ([Link Local Video as Card Extra](Incremental-Video.md#card-video)) still follow the member the queue loaded.
 
 This is a RemNote bug and has been reported to RemNote. Once it is fixed there, this widget will simply stop appearing.
@@ -208,7 +209,7 @@ Both single-Rem popups link to each other, so a Rem that qualifies for two of th
 
 The Single History view is not read-only: a repetition log is only as useful as it is complete, and a good deal of studying happens away from RemNote — a paper read on a train, a chapter in the physical book, a lecture watched elsewhere. Both actions below work on active Incremental Rems *and* on dismissed Rems (where the history lives on the Dismissed powerup).
 
-**➕ Session** *(header button)* — records a study session after the fact. You give it a **date**, the **end time** of the session and the **total time** spent (hours + minutes), plus an optional note. The entry appears in the log with a **📖** indicator as an *external session*, and counts towards the Rem's **reps**, its **total time**, the [Study Dashboard](Study-Dashboard.md) and the scheduler's repetition count — exactly as an in-app editor review (⌨️) does.
+**➕ Session** *(header button)* — records a study session after the fact. You give it a **date**, the **end time** of the session and the **total time** spent (hours + minutes), plus an optional note. The entry appears in the log with a **📖** indicator as an *external session*, and counts towards the Rem's **reps**, its **total time**, the [Study Dashboard](Study-Dashboard.md) and the scheduler's repetition count — exactly as an in-app editor review (⌨️) does. The popup grows to show the whole form, however short the Rem's history is.
 
 ![Add external session button](assets/repetition-history-add-session-button.png){ width="400" }
 
