@@ -2,6 +2,14 @@
 
 This page documents the major changes and improvements for each version of the Incremental RemNote plugin.
 
+## v1.0.322 - December 29th, 2026
+
+### 🐛 Fixed
+
+**Corpus provider: requests say which knowledge base they come from**: The AI helper dropped the knowledge base's id (`kbId`) before calling your [corpus provider](Corpus-Provider.md), so a provider serving several knowledge bases could not tell which one was asking. Every operation except `status` now carries it. Source finders get the same request as before. Thanks to d3lta0ne for the report ([#342](https://github.com/bjsi/incremental-everything/issues/342)). Update `ai_ocr_helper.py` and restart the AI helper.
+
+📖 [Corpus Provider → Which knowledge base is asking](Corpus-Provider.md#kb-id)
+
 ## v1.0.321 - December 27th, 2026
 
 ### 🐛 Fixed

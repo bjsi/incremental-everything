@@ -40,6 +40,16 @@ When there is no `corpus-provider.json`, the helper uses `source-finder.json` (o
 
 For each request, the helper starts the program, writes one JSON object to its standard input, and reads one JSON object from its standard output. Exit code 0 means success; anything else is reported as a failure, with the end of the program's error output. Every request carries `op`, the operation asked for.
 
+### Which knowledge base is asking { #kb-id }
+
+Every operation except `status` also carries `kbId`, the id of the knowledge base the request comes from (the end of its folder's name, `~/remnote/remnote-<kbId>`):
+
+```json
+{ "op": "suggest-parent", "kbId": "5fac…", "items": [ … ] }
+```
+
+A provider that serves several knowledge bases uses it to answer with Rems of the right one; any other can ignore it. The examples below leave it out. It is missing when the plugin could not tell the knowledge base, and with a helper from before v1.0.322. A [source finder](Source-Pins.md#writing-a-source-finder) never gets it: its request keeps the old form.
+
 ### `status` { #op-status }
 
 ```json
@@ -54,7 +64,7 @@ The plugin asks for this once, keeps the answer for a minute, and turns features
 
 ### `find-source` { #op-find-source }
 
-The request and answer are those of [Writing a source finder](Source-Pins.md#writing-a-source-finder), plus `"op": "find-source"`. With the `quote-literal` capability, a book may also carry:
+The request and answer are those of [Writing a source finder](Source-Pins.md#writing-a-source-finder), plus `"op": "find-source"` and [`kbId`](#kb-id). With the `quote-literal` capability, a book may also carry:
 
 - `quote` (optional): the text to look for in that book's PDFs instead of the Rem's own. Use it when you know the Rem's text no longer matches the PDF word for word, for instance because a garbled word was corrected in the quote. The pin still goes on the Rem; only the search uses `quote`.
 

@@ -714,8 +714,9 @@ def _no_provider():
 def handle_corpus(req, entry):
     """POST /corpus {op, …}: one operation of the user's corpus provider
     (docs/Corpus-Provider.md). `status` answers {available, name, version,
-    capabilities}; any other op is passed to the provider as is and its answer
-    returned with available: true. Without a provider, available: false."""
+    capabilities}; any other op is passed to the provider as is, with the `kbId` of the
+    knowledge base it comes from, and its answer returned with available: true. Without
+    a provider, available: false."""
     op = req.get('op')
     entry['op'] = op
     if not op or not isinstance(op, str):
@@ -737,8 +738,7 @@ def handle_corpus(req, entry):
     if legacy:
         return {'available': False, 'reason': f'Your source finder does not offer "{op}" '
                                               f'(set up a corpus provider: docs/Corpus-Provider.md).'}
-    payload = {k: v for k, v in req.items() if k != 'kbId'}
-    out = run_provider(cmd, payload)
+    out = run_provider(cmd, req)
     if not isinstance(out, dict):
         raise RuntimeError('corpus provider: the answer is not a JSON object')
     entry['answer'] = {k: (len(v) if isinstance(v, list) else v) for k, v in out.items()
@@ -748,8 +748,8 @@ def handle_corpus(req, entry):
 
 def handle_find_source(req, entry):
     """Which RemNote PDFs a quote can be pinned from, when no source is open. The
-    provider gets `{op: "find-source", items: [{remId, ancestors, texts}]}` (a
-    legacy source finder: the same without `op`) and answers `{items: [{remId,
+    provider gets `{op: "find-source", kbId, items: [{remId, ancestors, texts}]}` (a
+    legacy source finder: `items` alone) and answers `{items: [{remId,
     books: [{title, cite?, how, detail?, page?, pdfRemIds, quote?}]}]}`, books in
     the order to try. Without one, `available: false`."""
     items = req.get('items') or []
@@ -760,7 +760,7 @@ def handle_find_source(req, entry):
     order = {'items': [{'remId': it.get('remId'), 'ancestors': it.get('ancestors') or [],
                         'texts': it.get('texts') or []} for it in items]}
     if not legacy:
-        order = {'op': 'find-source', **order}
+        order = {'op': 'find-source', **({'kbId': req['kbId']} if req.get('kbId') else {}), **order}
     out = run_provider(cmd, order)
     result = []
     for it in out.get('items') or []:
